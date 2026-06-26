@@ -1,0 +1,52 @@
+set_smart_charging:
+  name: Set smart charging
+  description: Enable or disable MPC-based smart charging control.
+  fields:
+    enabled:
+      name: Enabled
+      description: Set to true to enable MPC smart charging, false to disable.
+      required: true
+      selector:
+        boolean:
+
+set_departure:
+  name: Set departure
+  description: Set the next departure time and required battery level.
+  fields:
+    departure_time:
+      name: Departure time
+      description: ISO 8601 datetime string for the next departure (e.g. "2024-01-15T07:30:00").
+      required: true
+      selector:
+        text:
+    target_soc:
+      name: Target state of charge
+      description: Battery level (%) required at departure time.
+      required: false
+      default: 80
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+
+force_charge:
+  name: Force charge
+  description: Override MPC scheduling and charge at maximum power immediately.
+  fields:
+    duration_minutes:
+      name: Duration
+      description: How many minutes to force charge (0 = indefinite until stopped or car disconnects).
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 480
+          step: 1
+          unit_of_measurement: "min"
+
+recalculate_schedule:
+  name: Recalculate schedule
+  description: Force an immediate MPC solve and update the charging schedule.

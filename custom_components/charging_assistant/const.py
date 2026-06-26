@@ -1,0 +1,116 @@
+"""Constants for the Charging Assistant integration."""
+
+DOMAIN = "charging_assistant"
+NAME = "Charging Assistant"
+
+# ---------------------------------------------------------------------------
+# Config entry keys
+# ---------------------------------------------------------------------------
+CONF_EV_NAME = "ev_name"                          # User-facing name for the EV
+CONF_CHARGER_ENTITY = "charger_entity"            # HA entity_id for charger switch/number
+CONF_SOC_SENSOR = "soc_sensor"                    # HA sensor entity_id for battery SoC (%)
+CONF_BATTERY_CAPACITY = "battery_capacity"        # kWh, usable battery capacity
+CONF_MAX_CHARGE_POWER = "max_charge_power"        # kW, maximum AC charging power
+CONF_MIN_CHARGE_POWER = "min_charge_power"        # kW, minimum charging power (0 = off)
+CONF_CHARGE_EFFICIENCY = "charge_efficiency"      # 0-1, AC->battery charging efficiency
+CONF_CAR_CONNECTED_SENSOR = "car_connected_sensor"  # binary_sensor: car plugged in
+CONF_CHARGER_TYPE = "charger_type"               # "ac_1ph" | "ac_3ph" | "dc"
+
+# Electricity price
+CONF_PRICE_ENTITY = "price_entity"               # HA sensor with spot price + forecast attrs
+CONF_PRICE_NET_TARIFF = "price_net_tariff"       # Fixed grid/net tariff (same unit/kWh)
+CONF_PRICE_SPOT_SURCHARGE = "price_spot_surcharge"  # Fixed surcharge/tax on spot price
+
+# MPC Controller
+CONF_HORIZON = "horizon"                         # MPC horizon (steps)
+CONF_UPDATE_INTERVAL = "update_interval"         # seconds between coordinator updates
+CONF_DEPARTURE_PENALTY = "departure_penalty"     # rho: penalty on missing SoC at departure
+CONF_GRID_LIMIT = "grid_limit"                   # kW: max grid import limit (0 = unlimited)
+CONF_PLOT_HISTORY_HOURS = "plot_history_hours"   # hours of history shown in UI
+CONF_PLOT_FORECAST_HOURS = "plot_forecast_hours" # hours of forecast shown in UI
+
+# Persisted runtime state
+CONF_TARGET_SOC = "target_soc"                   # % target SoC at departure
+CONF_MIN_SOC = "min_soc"                         # % minimum SoC to maintain at all times
+CONF_DEPARTURE_TIME = "departure_time"           # ISO datetime string for next departure
+CONF_PERSISTED_SCHEDULES = "persisted_schedules" # list of recurring departure schedules
+CONF_SMART_CHARGING_ENABLED = "smart_charging_enabled"  # bool: MPC enabled
+
+# ---------------------------------------------------------------------------
+# Departure schedule keys
+# ---------------------------------------------------------------------------
+CONF_SCHEDULE_NAME = "name"
+CONF_SCHEDULE_DAYS = "days"           # list of weekday integers (0=Mon ... 6=Sun)
+CONF_SCHEDULE_TIME = "time"           # "HH:MM" departure time
+CONF_SCHEDULE_TARGET_SOC = "target_soc"  # % target SoC for this departure
+CONF_SCHEDULE_ENABLED = "enabled"    # bool: whether this schedule entry is active
+
+# ---------------------------------------------------------------------------
+# Charger types
+# ---------------------------------------------------------------------------
+CHARGER_TYPE_AC_1PH = "ac_1ph"    # AC single-phase (max ~7.4 kW)
+CHARGER_TYPE_AC_3PH = "ac_3ph"    # AC three-phase (max ~22 kW)
+CHARGER_TYPE_DC = "dc"            # DC fast charging (max hundreds of kW)
+CHARGER_TYPES = (CHARGER_TYPE_AC_1PH, CHARGER_TYPE_AC_3PH, CHARGER_TYPE_DC)
+
+DEFAULT_CHARGER_TYPE = CHARGER_TYPE_AC_1PH
+
+# ---------------------------------------------------------------------------
+# Defaults
+# ---------------------------------------------------------------------------
+DEFAULT_BATTERY_CAPACITY = 60.0        # kWh (representative mid-range EV)
+DEFAULT_MAX_CHARGE_POWER = 7.4         # kW (AC 1-phase 32A)
+DEFAULT_MIN_CHARGE_POWER = 0.0         # kW (can turn off completely)
+DEFAULT_CHARGE_EFFICIENCY = 0.92       # 92% AC->battery efficiency (typical onboard charger)
+DEFAULT_TARGET_SOC = 80.0             # % default target SoC
+DEFAULT_MIN_SOC = 20.0                # % minimum SoC to maintain
+DEFAULT_DEPARTURE_PENALTY = 10000.0   # large penalty to enforce departure constraint
+DEFAULT_GRID_LIMIT = 0.0              # kW (0 = unlimited)
+DEFAULT_HORIZON = 48                  # 48 steps = 24h at 30-min steps
+DEFAULT_UPDATE_INTERVAL = 1800        # 30 minutes between MPC solves
+DEFAULT_PRICE_NET_TARIFF = 0.0
+DEFAULT_PRICE_SPOT_SURCHARGE = 0.0
+DEFAULT_SMART_CHARGING_ENABLED = True
+DEFAULT_PLOT_HISTORY_HOURS = 12.0
+DEFAULT_PLOT_FORECAST_HOURS = 24.0
+
+# ---------------------------------------------------------------------------
+# Coordinator/controller timing
+# ---------------------------------------------------------------------------
+UPDATE_INTERVAL = DEFAULT_UPDATE_INTERVAL
+UI_REFRESH_INTERVAL = 60             # seconds between fast UI refreshes (no MPC solve)
+HISTORY_BUFFER_SIZE = 336            # 7 days x 48 steps/day at 30-min steps
+
+# ---------------------------------------------------------------------------
+# Services
+# ---------------------------------------------------------------------------
+SERVICE_SET_SMART_CHARGING = "set_smart_charging"
+SERVICE_SET_DEPARTURE = "set_departure"
+SERVICE_FORCE_CHARGE = "force_charge"
+SERVICE_RECALCULATE = "recalculate_schedule"
+
+# ---------------------------------------------------------------------------
+# Panel / frontend
+# ---------------------------------------------------------------------------
+PANEL_URL_PATH = "ha-charging-assistant"
+PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
+PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
+PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
+PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
+PANEL_VERSION = "1"   # bump on every frontend change
+
+# ---------------------------------------------------------------------------
+# Sensor attribute / state keys
+# ---------------------------------------------------------------------------
+ATTR_SOC = "soc"
+ATTR_CHARGING_POWER = "charging_power"
+ATTR_OPTIMAL_POWER = "optimal_power"
+ATTR_SESSION_ENERGY = "session_energy"
+ATTR_SESSION_COST = "session_cost"
+ATTR_SAVINGS = "estimated_savings"
+ATTR_NEXT_DEPARTURE = "next_departure"
+ATTR_FORECAST = "forecast"
+ATTR_SYSTEM_ENABLED = "system_enabled"
+ATTR_CAR_CONNECTED = "car_connected"
+ATTR_SOLVE_TIME_MS = "solve_time_ms"
+ATTR_OCP_STATUS = "ocp_status"

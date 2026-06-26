@@ -1,0 +1,87 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Charging Assistant",
+        "description": "Configure your EV and charger. Additional settings (departure schedules, price entity, MPC tuning) are available in the Charging Assistant panel after setup.",
+        "data": {
+          "ev_name": "EV name",
+          "charger_entity": "Charger entity (switch or number)",
+          "soc_sensor": "State of Charge sensor (0–100 %)",
+          "car_connected_sensor": "Car connected sensor (optional)",
+          "battery_capacity": "Usable battery capacity",
+          "max_charge_power": "Maximum charge power",
+          "charger_type": "Charger type"
+        },
+        "data_description": {
+          "charger_entity": "A switch to enable/disable charging, or a number entity to set the charging current.",
+          "soc_sensor": "A sensor reporting the battery state of charge in percent (0–100).",
+          "car_connected_sensor": "A binary sensor that turns on when the car is plugged in.",
+          "battery_capacity": "The usable (net) battery capacity of your EV in kWh.",
+          "max_charge_power": "The maximum AC charging power in kW your charger and EV support."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Charging Assistant",
+        "data": {
+          "ev_name": "EV name",
+          "charger_entity": "Charger entity",
+          "soc_sensor": "State of Charge sensor",
+          "car_connected_sensor": "Car connected sensor",
+          "battery_capacity": "Usable battery capacity",
+          "max_charge_power": "Maximum charge power",
+          "charger_type": "Charger type"
+        }
+      }
+    },
+    "error": {
+      "required": "This field is required.",
+      "entity_not_found": "Entity not found in Home Assistant."
+    },
+    "abort": {
+      "already_configured": "Charging Assistant is already configured.",
+      "reconfigure_successful": "Configuration updated successfully."
+    }
+  },
+  "options": {},
+  "services": {
+    "set_smart_charging": {
+      "name": "Set smart charging",
+      "description": "Enable or disable MPC smart charging.",
+      "fields": {
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether to enable MPC-based smart charging."
+        }
+      }
+    },
+    "set_departure": {
+      "name": "Set departure",
+      "description": "Set the next departure time and target SoC.",
+      "fields": {
+        "departure_time": {
+          "name": "Departure time",
+          "description": "ISO datetime string for the next departure."
+        },
+        "target_soc": {
+          "name": "Target SoC",
+          "description": "Battery level (%) required at departure."
+        }
+      }
+    },
+    "force_charge": {
+      "name": "Force charge",
+      "description": "Override MPC and charge at maximum power immediately.",
+      "fields": {
+        "duration_minutes": {
+          "name": "Duration",
+          "description": "How many minutes to force charge (0 = indefinite until stopped)."
+        }
+      }
+    },
+    "recalculate_schedule": {
+      "name": "Recalculate schedule",
+      "description": "Force an immediate MPC solve and schedule update."
+    }
+  }
+}
