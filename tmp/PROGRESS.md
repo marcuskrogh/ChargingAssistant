@@ -58,3 +58,19 @@
 - Full industrial dark design system CSS with teal #00d4aa accent
 - HAConnection class wraps all 7 WebSocket commands
 - Hash-based SPA router, utils, KPI engine, icon registry
+
+## WP5 — Frontend Panel: Page Modules
+**Status**: COMPLETE
+**Files created**:
+- custom_components/charging_assistant/www/js/pages/overview.js
+- custom_components/charging_assistant/www/js/pages/schedule.js
+- custom_components/charging_assistant/www/js/pages/price-forecast.js
+- custom_components/charging_assistant/www/js/pages/tuning.js
+- custom_components/charging_assistant/www/js/pages/configuration.js
+
+**Notes**:
+- overview.js: KPI cards, SVG SoC gauge, combined SoC+price+power forecast chart, departure setter, force-charge button
+- schedule.js: recurring departure schedule editor (by weekday), visual SVG timeline, save to coordinator
+- price-forecast.js: 48h price bar chart with charge window overlay, stats summary, cheapest window detection
+- tuning.js: controller parameter form (horizon, penalty, tariffs, SoC limits), MPC status display
+- configuration.js: read-only EV info, smart charging toggle, session reset, system info card
