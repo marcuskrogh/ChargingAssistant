@@ -27,3 +27,17 @@
 - BatteryModel: linear SoC integrator, dt-parameterised, supports step() and predict()
 - EVChargingController: LP formulation via HiGHS. N+1 decision vars (N powers + 1 slack). Soft departure SoC constraint via penalty term. Greedy fallback on solver failure.
 - electricity_price.py: adapted from HeatingAssistant. Supports Nord Pool, EDS, Tibber, generic sensors. Zero-order hold alignment to MPC steps.
+
+## WP3 — Coordinator & HA Entities
+**Status**: COMPLETE
+**Files created**:
+- custom_components/charging_assistant/coordinator.py
+- custom_components/charging_assistant/sensor.py
+- custom_components/charging_assistant/switch.py
+- custom_components/charging_assistant/number.py
+- custom_components/charging_assistant/button.py
+- custom_components/charging_assistant/datetime.py
+
+**Notes**: 
+- ChargingAssistantCoordinator: reads SoC + car-connected + price, runs MPC LP, sends charging command (switch: on/off, number: set value), tracks session energy/cost.
+- Platforms: 5 sensors (SoC, optimal power, session energy, session cost, system summary), 1 switch (smart charging enable), 3 numbers (target SoC, min SoC, grid limit), 2 buttons (force charge, recalculate), 1 datetime (departure time).

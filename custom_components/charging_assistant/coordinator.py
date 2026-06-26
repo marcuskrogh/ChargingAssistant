@@ -1,0 +1,466 @@
+"""Data-update coordinator for the Charging Assistant integration."""
+from __future__ import annotations
+
+import logging
+from collections import deque
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as ha_dt
+
+from .const import (
+    ATTR_CAR_CONNECTED,
+    ATTR_CHARGING_POWER,
+    ATTR_OCP_STATUS,
+    ATTR_OPTIMAL_POWER,
+    ATTR_SESSION_COST,
+    ATTR_SESSION_ENERGY,
+    ATTR_SOC,
+    ATTR_SOLVE_TIME_MS,
+    ATTR_SYSTEM_ENABLED,
+    CONF_BATTERY_CAPACITY,
+    CONF_CAR_CONNECTED_SENSOR,
+    CONF_CHARGE_EFFICIENCY,
+    CONF_CHARGER_ENTITY,
+    CONF_DEPARTURE_PENALTY,
+    CONF_EV_NAME,
+    CONF_GRID_LIMIT,
+    CONF_HORIZON,
+    CONF_MAX_CHARGE_POWER,
+    CONF_MIN_CHARGE_POWER,
+    CONF_MIN_SOC,
+    CONF_PERSISTED_SCHEDULES,
+    CONF_PLOT_FORECAST_HOURS,
+    CONF_PLOT_HISTORY_HOURS,
+    CONF_PRICE_ENTITY,
+    CONF_PRICE_NET_TARIFF,
+    CONF_PRICE_SPOT_SURCHARGE,
+    CONF_SMART_CHARGING_ENABLED,
+    CONF_SOC_SENSOR,
+    CONF_TARGET_SOC,
+    CONF_UPDATE_INTERVAL,
+    DEFAULT_BATTERY_CAPACITY,
+    DEFAULT_CHARGE_EFFICIENCY,
+    DEFAULT_DEPARTURE_PENALTY,
+    DEFAULT_GRID_LIMIT,
+    DEFAULT_HORIZON,
+    DEFAULT_MAX_CHARGE_POWER,
+    DEFAULT_MIN_CHARGE_POWER,
+    DEFAULT_MIN_SOC,
+    DEFAULT_PLOT_FORECAST_HOURS,
+    DEFAULT_PLOT_HISTORY_HOURS,
+    DEFAULT_PRICE_NET_TARIFF,
+    DEFAULT_PRICE_SPOT_SURCHARGE,
+    DEFAULT_SMART_CHARGING_ENABLED,
+    DEFAULT_TARGET_SOC,
+    DEFAULT_UPDATE_INTERVAL,
+    DOMAIN,
+    HISTORY_BUFFER_SIZE,
+    UI_REFRESH_INTERVAL,
+    UPDATE_INTERVAL,
+)
+from .battery_model import BatteryModel
+from .controller import EVChargingController, MPCConfig, MPCSolution
+from .electricity_price import build_price_forecast
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class ChargingAssistantCoordinator(DataUpdateCoordinator):
+    """Coordinator that runs the MPC each update cycle."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        data = dict(entry.data)
+        options = dict(entry.options)
+
+        def _get(key, default):
+            return options.get(key, data.get(key, default))
+
+        self._entry = entry
+        self._ev_name: str = str(_get(CONF_EV_NAME, "EV"))
+        self._charger_entity: str = str(_get(CONF_CHARGER_ENTITY, ""))
+        self._soc_sensor: str = str(_get(CONF_SOC_SENSOR, ""))
+        self._car_connected_sensor: str = str(_get(CONF_CAR_CONNECTED_SENSOR, ""))
+        self._price_entity: str = str(_get(CONF_PRICE_ENTITY, ""))
+        self._price_net_tariff: float = float(_get(CONF_PRICE_NET_TARIFF, DEFAULT_PRICE_NET_TARIFF))
+        self._price_spot_surcharge: float = float(_get(CONF_PRICE_SPOT_SURCHARGE, DEFAULT_PRICE_SPOT_SURCHARGE))
+        self._battery_capacity: float = float(_get(CONF_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY))
+        self._max_charge_power: float = float(_get(CONF_MAX_CHARGE_POWER, DEFAULT_MAX_CHARGE_POWER))
+        self._min_charge_power: float = float(_get(CONF_MIN_CHARGE_POWER, DEFAULT_MIN_CHARGE_POWER))
+        self._charge_efficiency: float = float(_get(CONF_CHARGE_EFFICIENCY, DEFAULT_CHARGE_EFFICIENCY))
+        self._horizon: int = int(_get(CONF_HORIZON, DEFAULT_HORIZON))
+        self._update_interval_s: int = int(_get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL))
+        self._departure_penalty: float = float(_get(CONF_DEPARTURE_PENALTY, DEFAULT_DEPARTURE_PENALTY))
+        self._grid_limit: float = float(_get(CONF_GRID_LIMIT, DEFAULT_GRID_LIMIT))
+        self._target_soc_pct: float = float(_get(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
+        self._min_soc_pct: float = float(_get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
+        self._smart_charging_enabled: bool = bool(_get(CONF_SMART_CHARGING_ENABLED, DEFAULT_SMART_CHARGING_ENABLED))
+        self._schedules: List[Dict] = list(_get(CONF_PERSISTED_SCHEDULES, []) or [])
+        self._plot_history_hours: float = float(_get(CONF_PLOT_HISTORY_HOURS, DEFAULT_PLOT_HISTORY_HOURS))
+        self._plot_forecast_hours: float = float(_get(CONF_PLOT_FORECAST_HOURS, DEFAULT_PLOT_FORECAST_HOURS))
+
+        # Runtime state
+        self._current_soc_pct: float = 50.0       # last known SoC in percent
+        self._car_connected: bool = False
+        self._current_price: Optional[float] = None
+        self._last_solution: Optional[MPCSolution] = None
+        self._departure_time: Optional[datetime] = None
+        self._force_charge_until: Optional[datetime] = None
+        self._session_energy_kwh: float = 0.0
+        self._session_cost: float = 0.0
+        self._session_start_soc: Optional[float] = None
+        self._history: deque = deque(maxlen=HISTORY_BUFFER_SIZE)
+
+        # Build battery model and MPC controller
+        self._battery = self._build_battery()
+        self._controller = EVChargingController(MPCConfig(
+            horizon=self._horizon,
+            departure_penalty=self._departure_penalty,
+            grid_limit_kw=self._grid_limit,
+        ))
+
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"charging_assistant_{entry.entry_id}",
+            update_interval=timedelta(seconds=self._update_interval_s),
+        )
+
+    # ------------------------------------------------------------------
+    # Build helpers
+    # ------------------------------------------------------------------
+
+    def _build_battery(self) -> BatteryModel:
+        return BatteryModel(
+            capacity_kwh=self._battery_capacity,
+            charge_efficiency=self._charge_efficiency,
+            dt=float(self._update_interval_s),
+            soc_min=self._min_soc_pct / 100.0,
+            soc_max=1.0,
+            max_charge_power_kw=self._max_charge_power,
+            min_charge_power_kw=self._min_charge_power,
+            soc=self._current_soc_pct / 100.0,
+        )
+
+    # ------------------------------------------------------------------
+    # Main update loop
+    # ------------------------------------------------------------------
+
+    async def _async_update_data(self) -> Dict[str, Any]:
+        """Called by HA every update_interval seconds."""
+        now = ha_dt.now()
+
+        # 1. Read sensors
+        self._current_soc_pct = self._read_soc()
+        self._car_connected = self._read_car_connected()
+        self._battery.soc = self._current_soc_pct / 100.0
+        self._battery.soc_min = self._min_soc_pct / 100.0
+
+        # 2. Check force-charge override
+        force_charging = (
+            self._force_charge_until is not None
+            and now < self._force_charge_until
+        )
+
+        # 3. Compute optimal charging power
+        optimal_power_kw: float = 0.0
+        adder: float = self._price_net_tariff + self._price_spot_surcharge
+
+        if not self._car_connected:
+            optimal_power_kw = 0.0
+            self._session_start_soc = None
+        elif force_charging:
+            optimal_power_kw = self._max_charge_power
+        elif self._smart_charging_enabled:
+            # Build price forecast
+            price_state = self.hass.states.get(self._price_entity) if self._price_entity else None
+            prices = build_price_forecast(
+                price_state,
+                now=now.replace(tzinfo=now.tzinfo),
+                horizon=self._horizon,
+                dt_s=float(self._update_interval_s),
+                adder=adder,
+            )
+
+            # Compute departure step
+            departure_step = self._compute_departure_step(now)
+
+            # Build availability mask (all True — car is connected)
+            avail = [True] * self._horizon
+
+            try:
+                solution = self._controller.solve(
+                    soc_current=self._battery.soc,
+                    battery_model=self._battery,
+                    prices=prices,
+                    availability=avail,
+                    departure_step=departure_step,
+                    target_soc=self._target_soc_pct / 100.0,
+                    soc_min=self._min_soc_pct / 100.0,
+                    soc_max=1.0,
+                )
+                self._last_solution = solution
+                optimal_power_kw = solution.optimal_power_kw[0] if solution.optimal_power_kw else 0.0
+            except Exception as exc:
+                _LOGGER.error("Charging Assistant MPC failed: %s", exc)
+                optimal_power_kw = 0.0
+        else:
+            # Dumb mode: charge at max if battery not full
+            if self._current_soc_pct < (self._target_soc_pct - 0.5):
+                optimal_power_kw = self._max_charge_power
+            else:
+                optimal_power_kw = 0.0
+
+        # 4. Apply charging command
+        if self._car_connected:
+            await self._apply_charging_power(optimal_power_kw)
+            # Track session energy/cost
+            dt_h = self._update_interval_s / 3600.0
+            self._session_energy_kwh += optimal_power_kw * dt_h * self._charge_efficiency
+            if self._current_price is not None:
+                self._session_cost += optimal_power_kw * dt_h * (self._current_price + adder if self._price_entity else 0.0)
+        else:
+            # Reset session on disconnect
+            if self._session_start_soc is not None:
+                self._session_start_soc = None
+                self._session_energy_kwh = 0.0
+                self._session_cost = 0.0
+
+        # 5. Store history point
+        self._history.append({
+            "t": now.isoformat(),
+            "soc": self._current_soc_pct,
+            "power": optimal_power_kw,
+            "car_connected": self._car_connected,
+        })
+
+        # 6. Build and return coordinator data dict
+        return self._build_data_dict(optimal_power_kw, now)
+
+    def _build_data_dict(self, optimal_power_kw: float, now: datetime) -> Dict[str, Any]:
+        sol = self._last_solution
+        return {
+            ATTR_SOC: self._current_soc_pct,
+            ATTR_CAR_CONNECTED: self._car_connected,
+            ATTR_OPTIMAL_POWER: round(optimal_power_kw, 3),
+            ATTR_CHARGING_POWER: round(optimal_power_kw, 3),
+            ATTR_SYSTEM_ENABLED: self._smart_charging_enabled,
+            ATTR_SESSION_ENERGY: round(self._session_energy_kwh, 3),
+            ATTR_SESSION_COST: round(self._session_cost, 4),
+            ATTR_SOLVE_TIME_MS: round(sol.solve_time_ms, 1) if sol else 0.0,
+            ATTR_OCP_STATUS: sol.status if sol else "idle",
+            "departure_time": self._departure_time.isoformat() if self._departure_time else None,
+            "target_soc_pct": self._target_soc_pct,
+            "min_soc_pct": self._min_soc_pct,
+            "force_charging": self._force_charge_until is not None and now < self._force_charge_until,
+            "soc_forecast": sol.soc_trajectory if sol else [],
+            "power_forecast": sol.optimal_power_kw if sol else [],
+            "price_forecast": sol.prices if sol else [],
+            "history": list(self._history),
+        }
+
+    # ------------------------------------------------------------------
+    # HA entity reads/writes
+    # ------------------------------------------------------------------
+
+    def _read_soc(self) -> float:
+        """Read SoC sensor, return percent (0-100)."""
+        if not self._soc_sensor:
+            return self._current_soc_pct
+        state = self.hass.states.get(self._soc_sensor)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return self._current_soc_pct
+        try:
+            return float(np.clip(float(state.state), 0.0, 100.0))
+        except (ValueError, TypeError):
+            return self._current_soc_pct
+
+    def _read_car_connected(self) -> bool:
+        """Read car-connected binary sensor."""
+        if not self._car_connected_sensor:
+            # If no sensor configured, assume connected when charger is on
+            return True
+        state = self.hass.states.get(self._car_connected_sensor)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return self._car_connected
+        return state.state == "on"
+
+    async def _apply_charging_power(self, power_kw: float) -> None:
+        """Send charging command to the charger entity."""
+        if not self._charger_entity:
+            return
+        domain = self._charger_entity.split(".")[0]
+        try:
+            if domain == "switch":
+                if power_kw > 0.01:
+                    await self.hass.services.async_call("switch", "turn_on", {"entity_id": self._charger_entity})
+                else:
+                    await self.hass.services.async_call("switch", "turn_off", {"entity_id": self._charger_entity})
+            elif domain in ("number", "input_number"):
+                # Assume number is in kW; clip to configured limits
+                val = float(np.clip(power_kw, 0.0, self._max_charge_power))
+                await self.hass.services.async_call(
+                    domain, "set_value",
+                    {"entity_id": self._charger_entity, "value": round(val, 2)},
+                )
+        except Exception as exc:
+            _LOGGER.warning("Charging Assistant: failed to apply charging command: %s", exc)
+
+    # ------------------------------------------------------------------
+    # Departure helpers
+    # ------------------------------------------------------------------
+
+    def _compute_departure_step(self, now: datetime) -> Optional[int]:
+        """Return the MPC step index for the next departure, or None."""
+        dep = self._resolve_next_departure(now)
+        if dep is None:
+            return None
+        dt_s = float(self._update_interval_s)
+        delta_s = (dep - now).total_seconds()
+        if delta_s <= 0:
+            return None
+        step = int(delta_s / dt_s)
+        return min(step, self._horizon)
+
+    def _resolve_next_departure(self, now: datetime) -> Optional[datetime]:
+        """Return next departure time from one-shot override or recurring schedule."""
+        # One-shot override takes priority
+        if self._departure_time is not None:
+            if self._departure_time > now:
+                return self._departure_time
+            else:
+                self._departure_time = None  # expired
+
+        # Recurring schedules
+        if not self._schedules:
+            return None
+
+        best: Optional[datetime] = None
+        for sched in self._schedules:
+            if not sched.get("enabled", True):
+                continue
+            days = sched.get("days", list(range(7)))
+            time_str = sched.get("time", "07:00")
+            try:
+                h, m = (int(x) for x in time_str.split(":")[:2])
+            except (ValueError, AttributeError):
+                continue
+            # Find next occurrence
+            for offset in range(8):
+                candidate = (now + timedelta(days=offset)).replace(
+                    hour=h, minute=m, second=0, microsecond=0
+                )
+                if candidate > now and candidate.weekday() in days:
+                    if best is None or candidate < best:
+                        best = candidate
+                    break
+        return best
+
+    # ------------------------------------------------------------------
+    # Public API (called by WS handlers and entities)
+    # ------------------------------------------------------------------
+
+    def set_smart_charging(self, enabled: bool) -> None:
+        self._smart_charging_enabled = enabled
+
+    def set_departure(self, departure_time_str: str, target_soc_pct: float) -> None:
+        try:
+            dt = datetime.fromisoformat(departure_time_str)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=ha_dt.now().tzinfo)
+            self._departure_time = dt
+        except (ValueError, TypeError) as exc:
+            _LOGGER.warning("Charging Assistant: invalid departure time '%s': %s", departure_time_str, exc)
+        self._target_soc_pct = float(np.clip(target_soc_pct, 0.0, 100.0))
+
+    def force_charge(self, duration_minutes: int) -> None:
+        now = ha_dt.now()
+        if duration_minutes <= 0:
+            self._force_charge_until = now + timedelta(hours=24)
+        else:
+            self._force_charge_until = now + timedelta(minutes=duration_minutes)
+
+    def get_schedules(self) -> List[Dict]:
+        return list(self._schedules)
+
+    def save_schedules(self, schedules: List[Dict]) -> None:
+        self._schedules = list(schedules)
+
+    def get_config(self) -> Dict[str, Any]:
+        return {
+            "ev_name": self._ev_name,
+            "battery_capacity": self._battery_capacity,
+            "max_charge_power": self._max_charge_power,
+            "min_charge_power": self._min_charge_power,
+            "charge_efficiency": self._charge_efficiency,
+            "charger_entity": self._charger_entity,
+            "soc_sensor": self._soc_sensor,
+            "car_connected_sensor": self._car_connected_sensor,
+            "price_entity": self._price_entity,
+            "price_net_tariff": self._price_net_tariff,
+            "price_spot_surcharge": self._price_spot_surcharge,
+            "target_soc": self._target_soc_pct,
+            "min_soc": self._min_soc_pct,
+            "grid_limit": self._grid_limit,
+            "departure_penalty": self._departure_penalty,
+            "update_interval": self._update_interval_s,
+            "horizon": self._horizon,
+            "plot_history_hours": self._plot_history_hours,
+            "plot_forecast_hours": self._plot_forecast_hours,
+        }
+
+    def update_config(self, updates: Dict[str, Any]) -> None:
+        mapping = {
+            "price_entity": ("_price_entity", str),
+            "price_net_tariff": ("_price_net_tariff", float),
+            "price_spot_surcharge": ("_price_spot_surcharge", float),
+            "target_soc": ("_target_soc_pct", float),
+            "min_soc": ("_min_soc_pct", float),
+            "grid_limit": ("_grid_limit", float),
+            "departure_penalty": ("_departure_penalty", float),
+            "update_interval": ("_update_interval_s", int),
+            "horizon": ("_horizon", int),
+            "plot_history_hours": ("_plot_history_hours", float),
+            "plot_forecast_hours": ("_plot_forecast_hours", float),
+        }
+        for key, value in updates.items():
+            if key in mapping:
+                attr, cast = mapping[key]
+                setattr(self, attr, cast(value))
+        # Rebuild controller config
+        self._controller.update_config(
+            horizon=self._horizon,
+            departure_penalty=self._departure_penalty,
+            grid_limit_kw=self._grid_limit,
+        )
+
+    def get_panel_state(self) -> Dict[str, Any]:
+        data = self.data or {}
+        return {
+            "soc": data.get(ATTR_SOC, self._current_soc_pct),
+            "car_connected": data.get(ATTR_CAR_CONNECTED, self._car_connected),
+            "optimal_power": data.get(ATTR_OPTIMAL_POWER, 0.0),
+            "session_energy": data.get(ATTR_SESSION_ENERGY, 0.0),
+            "session_cost": data.get(ATTR_SESSION_COST, 0.0),
+            "system_enabled": data.get(ATTR_SYSTEM_ENABLED, self._smart_charging_enabled),
+            "solve_time_ms": data.get(ATTR_SOLVE_TIME_MS, 0.0),
+            "ocp_status": data.get(ATTR_OCP_STATUS, "idle"),
+            "departure_time": data.get("departure_time"),
+            "target_soc_pct": data.get("target_soc_pct", self._target_soc_pct),
+            "min_soc_pct": data.get("min_soc_pct", self._min_soc_pct),
+            "force_charging": data.get("force_charging", False),
+            "soc_forecast": data.get("soc_forecast", []),
+            "power_forecast": data.get("power_forecast", []),
+            "price_forecast": data.get("price_forecast", []),
+            "history": data.get("history", []),
+            "update_interval_s": self._update_interval_s,
+            "horizon": self._horizon,
+            "battery_capacity_kwh": self._battery_capacity,
+            "max_charge_power_kw": self._max_charge_power,
+            "ev_name": self._ev_name,
+        }
