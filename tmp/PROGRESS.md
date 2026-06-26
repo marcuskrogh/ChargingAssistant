@@ -41,3 +41,20 @@
 **Notes**: 
 - ChargingAssistantCoordinator: reads SoC + car-connected + price, runs MPC LP, sends charging command (switch: on/off, number: set value), tracks session energy/cost.
 - Platforms: 5 sensors (SoC, optimal power, session energy, session cost, system summary), 1 switch (smart charging enable), 3 numbers (target SoC, min SoC, grid limit), 2 buttons (force charge, recalculate), 1 datetime (departure time).
+
+## WP4 — Frontend Panel: Core Infrastructure
+**Status**: COMPLETE
+**Files created**:
+- custom_components/charging_assistant/www/charging-assistant-panel.js
+- custom_components/charging_assistant/www/css/industrial.css
+- custom_components/charging_assistant/www/js/ha-connection.js
+- custom_components/charging_assistant/www/js/router.js
+- custom_components/charging_assistant/www/js/utils.js
+- custom_components/charging_assistant/www/js/kpi-engine.js
+- custom_components/charging_assistant/www/charging-assistant-icons.js
+
+**Notes**:
+- Shadow DOM web component HaChargingAssistantPanel with nav: OVERVIEW | SCHEDULE | PRICE FORECAST | TUNING | CONFIGURATION
+- Full industrial dark design system CSS with teal #00d4aa accent
+- HAConnection class wraps all 7 WebSocket commands
+- Hash-based SPA router, utils, KPI engine, icon registry
