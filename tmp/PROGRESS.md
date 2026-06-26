@@ -74,3 +74,19 @@
 - price-forecast.js: 48h price bar chart with charge window overlay, stats summary, cheapest window detection
 - tuning.js: controller parameter form (horizon, penalty, tariffs, SoC limits), MPC status display
 - configuration.js: read-only EV info, smart charging toggle, session reset, system info card
+
+## WP6 — Tests, Documentation & Polish
+**Status**: COMPLETE
+**Files created**:
+- pytest.ini
+- tests/__init__.py
+- tests/test_battery_model.py
+- tests/test_controller.py
+- tests/test_electricity_price.py
+- README.md
+- research/EV_CHARGING_MPC_REFERENCES.md
+
+**Notes**:
+- 30+ unit tests across battery model, MPC controller, and price forecast
+- Full project README with installation guide, control problem formulation, entity table
+- Research references with 12+ annotated academic papers on EV smart charging MPC
