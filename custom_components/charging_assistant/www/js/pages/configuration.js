@@ -1,7 +1,6 @@
 /**
  * configuration.js — EV Configuration page.
- * Shows advisory mode status, entity config, smart charging toggle,
- * session reset, and system info.
+ * Shows advisory mode status, entity config, smart charging toggle, session reset.
  */
 
 function showToast(message, type = 'success') {
@@ -44,8 +43,6 @@ function buildAdvisoryCard(state, config) {
     { label: 'SoC Sensor',           configured: state.has_soc_sensor,           value: config.soc_sensor,           role: 'battery level readings' },
     { label: 'Car Connected Sensor', configured: state.has_car_connected_sensor, value: config.car_connected_sensor, role: 'connection detection' },
   ];
-
-  const allConfigured = entities.every(e => e.configured);
 
   return `
     <div style="background:rgba(255,152,0,0.08);border:1px solid rgba(255,152,0,0.35);
@@ -90,88 +87,65 @@ export async function renderConfiguration(container, state, conn) {
   const evName     = state.ev_name || config.ev_name || '&mdash;';
   const batCap     = state.battery_capacity_kwh  ?? config.battery_capacity  ?? null;
   const maxPower   = state.max_charge_power_kw   ?? config.max_charge_power  ?? null;
-  const histLen    = Array.isArray(state.history) ? state.history.length : null;
   const enabled    = Boolean(state.system_enabled);
-
-  function fmtTimestamp(isoStr) {
-    if (!isoStr) return null;
-    try { return new Date(isoStr).toLocaleString(); } catch { return isoStr; }
-  }
 
   container.innerHTML = `
     <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 20px;">EV Configuration</h2>
 
     ${buildAdvisoryCard(state, config)}
 
-    <div class="grid-2" style="align-items:start;">
-      <div style="display:flex;flex-direction:column;gap:16px;">
+    <div style="display:flex;flex-direction:column;gap:16px;">
 
-        <div class="card">
-          <div class="card-header"><span class="card-title">Vehicle &amp; Integration</span></div>
-          <div class="card-body">
-            ${infoRow('EV Name', evName)}
-            ${infoRow('Battery Capacity', batCap != null ? batCap + ' kWh' : null)}
-            ${infoRow('Max Charge Power', maxPower != null ? maxPower + ' kW' : null)}
-            ${infoRow('Charger Entity',   config.charger_entity,       { indicator: true })}
-            ${infoRow('SoC Sensor',       config.soc_sensor,           { indicator: true })}
-            ${infoRow('Car Connected',    config.car_connected_sensor, { indicator: true })}
-            ${infoRow('Price Entity',     config.price_entity,         { indicator: true })}
-            <p style="font-size:11px;color:#6b7280;margin-top:14px;line-height:1.6;">
-              To change these settings, go to
-              <strong style="color:#9aa0a8;">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
-            </p>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header"><span class="card-title">Smart Charging</span></div>
-          <div class="card-body">
-            <div class="toggle-row">
-              <div>
-                <div class="toggle-label">Enable Smart Charging</div>
-                <div class="toggle-sublabel">Automatically compute optimal schedule from price forecast</div>
-              </div>
-              <input type="checkbox" class="toggle" id="smart-charging-toggle" ${ enabled ? 'checked' : '' }>
-            </div>
-            <p style="font-size:11px;color:#6b7280;margin-top:12px;">
-              Current status:
-              <strong style="color:${ enabled ? '#00d4aa' : '#f44336' };">${ enabled ? 'ENABLED' : 'DISABLED' }</strong>
-              ${ state.advisory_mode ? '&nbsp;&middot;&nbsp;<span style="color:#ff9800;">Advisory mode &mdash; schedule only</span>' : '' }
-            </p>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header"><span class="card-title">Session</span></div>
-          <div class="card-body">
-            <p style="font-size:12px;color:#9aa0a8;margin-bottom:14px;">
-              Resets the session energy and cost counters.
-              ${ state.advisory_mode ? 'In advisory mode these track the estimated values from the optimal schedule.' : '' }
-            </p>
-            <button class="btn-danger" id="btn-reset-session">&#9888; Reset Session</button>
-          </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Vehicle &amp; Integration</span></div>
+        <div class="card-body">
+          ${infoRow('EV Name', evName)}
+          ${infoRow('Battery Capacity', batCap != null ? batCap + ' kWh' : null)}
+          ${infoRow('Max Charge Power', maxPower != null ? maxPower + ' kW' : null)}
+          ${infoRow('Charger Entity',   config.charger_entity,       { indicator: true })}
+          ${infoRow('SoC Sensor',       config.soc_sensor,           { indicator: true })}
+          ${infoRow('Car Connected',    config.car_connected_sensor, { indicator: true })}
+          ${infoRow('Price Entity',     config.price_entity,         { indicator: true })}
+          <p style="font-size:11px;color:#6b7280;margin-top:14px;line-height:1.6;">
+            To change entities, go to
+            <strong style="color:#9aa0a8;">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
+            To change price and tuning parameters, go to the
+            <strong style="color:#9aa0a8;">Tuning</strong> page.
+          </p>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-header"><span class="card-title">System Info</span></div>
+        <div class="card-header"><span class="card-title">Smart Charging</span></div>
         <div class="card-body">
-          ${infoRow('Mode',            state.advisory_mode ? 'Advisory (no charger)' : 'Active (hardware control)', { color: state.advisory_mode ? '#ff9800' : '#00d4aa' })}
-          ${infoRow('OCP Status',      (state.ocp_status || '&mdash;').toUpperCase())}
-          ${infoRow('Solve Time',      state.solve_time_ms != null ? state.solve_time_ms.toFixed(1) + ' ms' : null)}
-          ${infoRow('Horizon',         state.horizon != null ? state.horizon + ' steps' : null)}
-          ${infoRow('Update Interval', state.update_interval_s != null ? (state.update_interval_s / 60) + ' min' : null)}
-          ${infoRow('Battery',         batCap != null ? batCap + ' kWh' : null)}
-          ${infoRow('History Buffer',  histLen != null ? histLen + ' entries' : null)}
-          ${infoRow('Car Connected',   state.car_connected ? 'YES' : 'NO')}
-          ${infoRow('Force Charging',  state.force_charging ? 'ACTIVE' : 'OFF')}
-          ${infoRow('Manual SoC',      state.manual_soc_set ? 'Set (' + Math.round(state.soc) + '%)' : 'Not set (using sensor or default)')}
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-label">Enable Smart Charging</div>
+              <div class="toggle-sublabel">Automatically compute optimal schedule from price forecast</div>
+            </div>
+            <input type="checkbox" class="toggle" id="smart-charging-toggle" ${ enabled ? 'checked' : '' }>
+          </div>
+          <p style="font-size:11px;color:#6b7280;margin-top:12px;">
+            Current status:
+            <strong style="color:${ enabled ? '#00d4aa' : '#f44336' };">\${ enabled ? 'ENABLED' : 'DISABLED' }</strong>
+            ${ state.advisory_mode ? '&nbsp;&middot;&nbsp;<span style="color:#ff9800;">Advisory mode &mdash; schedule only</span>' : '' }
+          </p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">Session</span></div>
+        <div class="card-body">
+          <p style="font-size:12px;color:#9aa0a8;margin-bottom:14px;">
+            Resets the session energy and cost counters.
+            ${ state.advisory_mode ? 'In advisory mode these track the estimated values from the optimal schedule.' : '' }
+          </p>
+          <button class="btn-danger" id="btn-reset-session">&#9888; Reset Session</button>
         </div>
       </div>
     </div>
   `;
 
-  // Smart charging toggle
   const toggle = container.querySelector('#smart-charging-toggle');
   toggle?.addEventListener('change', async () => {
     const nowEnabled = toggle.checked;
@@ -187,13 +161,12 @@ export async function renderConfiguration(container, state, conn) {
     }
   });
 
-  // Session reset
   const resetBtn = container.querySelector('#btn-reset-session');
   resetBtn?.addEventListener('click', async () => {
     if (!confirm('Reset session energy and cost counters? This cannot be undone.')) return;
     resetBtn.disabled = true; resetBtn.textContent = 'Resetting...';
     try {
-      await conn.sendCommand('charging_assistant/reset_session', {});
+      await conn.resetSession();
       showToast('Session reset successfully.');
     } catch (err) {
       showToast('Failed to reset session.', 'error');

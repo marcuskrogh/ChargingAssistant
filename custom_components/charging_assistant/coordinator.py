@@ -254,6 +254,11 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
     def _build_data_dict(self, optimal_power_kw: float, now: datetime) -> Dict[str, Any]:
         sol = self._last_solution
+        # Surface a clear status when smart charging is on but no price source is configured
+        if self._smart_charging_enabled and not self._price_entity:
+            ocp_status = "no_price_data"
+        else:
+            ocp_status = sol.status if sol else "idle"
         return {
             ATTR_SOC: self._current_soc_pct,
             ATTR_CAR_CONNECTED: self._car_connected,
@@ -263,7 +268,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             ATTR_SESSION_ENERGY: round(self._session_energy_kwh, 3),
             ATTR_SESSION_COST: round(self._session_cost, 4),
             ATTR_SOLVE_TIME_MS: round(sol.solve_time_ms, 1) if sol else 0.0,
-            ATTR_OCP_STATUS: sol.status if sol else "idle",
+            ATTR_OCP_STATUS: ocp_status,
             "departure_time": self._departure_time.isoformat() if self._departure_time else None,
             "target_soc_pct": self._target_soc_pct,
             "min_soc_pct": self._min_soc_pct,
@@ -484,5 +489,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "has_soc_sensor": bool(self._soc_sensor),
             "has_charger_entity": bool(self._charger_entity),
             "has_car_connected_sensor": bool(self._car_connected_sensor),
+            "has_price_entity": bool(self._price_entity),
             "manual_soc_set": self._manual_soc_pct is not None,
         }

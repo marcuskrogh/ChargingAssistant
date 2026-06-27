@@ -41,7 +41,6 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
   function xAt(i) { return padL + i * (chartW / n); }
   const barW = chartW / n;
 
-  // Y-axis ticks
   let yAxis = '';
   const yTicks = 5;
   for (let t = 0; t <= yTicks; t++) {
@@ -53,14 +52,12 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
                 stroke="#363b44" stroke-width="0.5" stroke-dasharray="3,3"/>`;
   }
 
-  // Average line
   const avgY = yAt(avg);
   const avgLine = `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${W - padR}" y2="${avgY.toFixed(1)}"
                      stroke="#9aa0a8" stroke-width="1" stroke-dasharray="4,4" opacity="0.7"/>
                    <text x="${W - padR - 2}" y="${(avgY - 4).toFixed(1)}" font-size="9"
                      fill="#9aa0a8" text-anchor="end">avg</text>`;
 
-  // Bars
   let bars = '';
   const labels = buildTimeLabels(n, dtSeconds);
   for (let i = 0; i < n; i++) {
@@ -73,7 +70,6 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
               width="${(barW - 1).toFixed(1)}" height="${bh.toFixed(1)}"
               fill="${color}" rx="1" opacity="0.85"/>`;
 
-    // Hatching overlay for planned charging windows
     const pw = parseFloat(powerForecast[i]);
     if (!isNaN(pw) && pw > 0.05) {
       bars += `
@@ -89,7 +85,6 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
     }
   }
 
-  // X-axis labels
   let xLabels = '';
   const step = Math.max(1, Math.round(n / 8));
   for (let i = 0; i < n; i += step) {
@@ -99,11 +94,9 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
     xLabels += `<text x="${bx.toFixed(1)}" y="${H - 6}" font-size="9" fill="#6b7280" text-anchor="middle">${txt}</text>`;
   }
 
-  // Y axis label
   const yLabel = `<text x="10" y="${(padT + chartH/2).toFixed(1)}" font-size="9" fill="#6b7280"
                     text-anchor="middle" transform="rotate(-90,10,${(padT + chartH/2).toFixed(1)})">€/kWh</text>`;
 
-  // Legend
   const legend = `
     <rect x="${padL}" y="2" width="10" height="8" fill="#81c784" rx="1"/><text x="${padL+14}" y="9" font-size="9" fill="#9aa0a8">Low</text>
     <rect x="${padL+42}" y="2" width="10" height="8" fill="#ff9800" rx="1"/><text x="${padL+56}" y="9" font-size="9" fill="#9aa0a8">Med</text>
@@ -174,7 +167,6 @@ export function renderPriceForecast(container, state, conn) {
   const avgP     = mean(prices);
   const currentP = prices[0] ?? null;
 
-  // Cheapest window (lowest 3-step mean)
   let cheapestStart = null;
   if (prices.length >= 3) {
     let bestMean = Infinity;
@@ -205,8 +197,27 @@ export function renderPriceForecast(container, state, conn) {
        </table>`
     : `<p style="color:#6b7280;font-size:13px;">No charging windows planned.</p>`;
 
+  const noPriceBanner = prices.length === 0 ? `
+    <div style="background:rgba(244,67,54,0.08);border:1px solid rgba(244,67,54,0.3);
+                border-radius:8px;padding:14px 18px;margin-bottom:20px;
+                display:flex;align-items:flex-start;gap:12px;">
+      <span style="font-size:20px;line-height:1.2;">&#9888;</span>
+      <div>
+        <div style="font-weight:700;font-size:12px;color:#f44336;letter-spacing:0.08em;margin-bottom:5px;">
+          NO PRICE DATA
+        </div>
+        <div style="font-size:12px;color:#9aa0a8;line-height:1.7;">
+          No electricity price entity is configured. Go to the
+          <strong style="color:#e8eaed;">Tuning</strong> page to set the electricity price entity,
+          or open <strong style="color:#9aa0a8;">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
+          Smart charging is disabled until a price entity is provided.
+        </div>
+      </div>
+    </div>` : '';
+
   container.innerHTML = `
-    <!-- Title -->
+    ${noPriceBanner}
+
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
       <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0;">Electricity Price Forecast</h2>
       ${ currentP != null
@@ -217,7 +228,6 @@ export function renderPriceForecast(container, state, conn) {
         : '' }
     </div>
 
-    <!-- Stats row -->
     <div class="kpi-grid" style="margin-bottom:24px;">
       <div class="kpi-card">
         <div class="kpi-value" style="color:#81c784;font-size:18px;">${minP != null ? formatPrice(minP) : '—'}</div>
@@ -237,18 +247,16 @@ export function renderPriceForecast(container, state, conn) {
       </div>
     </div>
 
-    <!-- Price chart -->
     <div class="card" style="margin-bottom:24px;">
       <div class="card-header">
         <span class="card-title">Price Forecast</span>
-        <span style="font-size:11px;color:#6b7280;">${prices.length} steps · hatched = planned charging</span>
+        <span style="font-size:11px;color:#6b7280;">${prices.length} steps &middot; hatched = planned charging</span>
       </div>
       <div class="card-body">
         ${buildPriceChart(prices, powerForecast, dtSeconds)}
       </div>
     </div>
 
-    <!-- Charging windows -->
     <div class="card">
       <div class="card-header">
         <span class="card-title">Planned Charging Windows</span>

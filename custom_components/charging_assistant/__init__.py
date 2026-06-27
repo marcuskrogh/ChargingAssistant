@@ -58,6 +58,21 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["sensor", "switch", "number", "button", "datetime"]
 
+# Maps tuning-page update keys to their CONF_* constants for persistence
+_UPDATE_CONFIG_CONF_MAP = {
+    "price_entity": CONF_PRICE_ENTITY,
+    "price_net_tariff": CONF_PRICE_NET_TARIFF,
+    "price_spot_surcharge": CONF_PRICE_SPOT_SURCHARGE,
+    "target_soc": CONF_TARGET_SOC,
+    "min_soc": CONF_MIN_SOC,
+    "grid_limit": CONF_GRID_LIMIT,
+    "departure_penalty": CONF_DEPARTURE_PENALTY,
+    "update_interval": CONF_UPDATE_INTERVAL,
+    "horizon": CONF_HORIZON,
+    "plot_history_hours": CONF_PLOT_HISTORY_HOURS,
+    "plot_forecast_hours": CONF_PLOT_FORECAST_HOURS,
+}
+
 
 def _get_coordinator(hass: HomeAssistant):
     """Return the active coordinator or raise RuntimeError."""
@@ -170,7 +185,7 @@ def _register_services(hass: HomeAssistant, entry: ConfigEntry, coordinator) -> 
 def _register_websocket_api(hass: HomeAssistant) -> None:
     """Register WebSocket commands used by the custom panel."""
 
-    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_state"})
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_panel_state"})
     @websocket_api.async_response
     async def ws_get_state(hass, connection, msg):
         try:
@@ -241,6 +256,13 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
             ]
             updates = {k: msg[k] for k in update_keys if k in msg}
             c.update_config(updates)
+            # Persist to config entry so settings survive restarts
+            entry = c._entry
+            new_data = {**entry.data}
+            for k, v in updates.items():
+                if k in _UPDATE_CONFIG_CONF_MAP:
+                    new_data[_UPDATE_CONFIG_CONF_MAP[k]] = v
+            hass.config_entries.async_update_entry(entry, data=new_data)
             connection.send_result(msg["id"], {"ok": True})
         except Exception as err:
             connection.send_error(msg["id"], "update_config_failed", str(err))

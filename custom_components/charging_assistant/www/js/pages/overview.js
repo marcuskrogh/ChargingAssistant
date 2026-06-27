@@ -174,7 +174,6 @@ function buildForecastChart(state) {
     priceBars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${(barW - 1).toFixed(1)}" height="${bh.toFixed(1)}" fill="#81c784" opacity="0.25" rx="1"/>`;
   }
 
-  // Power fill — highlight charging windows
   const maxPower = Math.max(...powerForecast.slice(0, n).map(Number).filter(v => !isNaN(v) && v > 0), 0.01);
   const pwrPts = [];
   for (let i = 0; i < n; i++) {
@@ -185,7 +184,6 @@ function buildForecastChart(state) {
     ? `<polygon points="${padL.toFixed(1)},${(padT + chartH).toFixed(1)} ${pwrPts.join(' ')} ${xAt(n-1).toFixed(1)},${(padT + chartH).toFixed(1)}"
          fill="rgba(0,212,170,0.22)" stroke="#00d4aa" stroke-width="1.5"/>` : '';
 
-  // SoC polyline
   const socPts = [];
   for (let i = 0; i < n; i++) {
     const s = parseFloat(socForecast[i]);
@@ -194,7 +192,6 @@ function buildForecastChart(state) {
   const socLine = socPts.length >= 2
     ? `<polyline points="${socPts.join(' ')}" fill="none" stroke="#4fc3f7" stroke-width="2" stroke-linejoin="round"/>` : '';
 
-  // X-axis time labels
   const labels = buildTimeLabels(n, dtSeconds);
   let xLabels = '', yLabels = '';
   const step = Math.max(1, Math.round(n / 8));
@@ -222,7 +219,7 @@ function buildForecastChart(state) {
   `;
 }
 
-// ── Charging schedule table (derived from power_forecast) ──────────────────
+// ── Charging schedule table ────────────────────────────────────────────────
 
 function buildChargingScheduleCard(state) {
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
@@ -230,7 +227,6 @@ function buildChargingScheduleCard(state) {
   const dtSeconds = state.update_interval_s || 1800;
   const now = new Date();
 
-  // Find contiguous charging blocks
   const blocks = [];
   let inBlock = false, blockStart = 0;
   for (let i = 0; i <= powerForecast.length; i++) {
@@ -470,35 +466,10 @@ export function renderOverview(container, state, conn) {
 
     ${buildChargingScheduleCard(state)}
     ${buildDepartureCard(state)}
-
-    <div class="card">
-      <div class="card-header"><span class="card-title">Solver Status</span></div>
-      <div class="card-body" style="display:flex;gap:24px;flex-wrap:wrap;">
-        <div>
-          <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">OCP STATUS</div>
-          <div style="font-family:monospace;font-size:14px;color:${
-            kpis.ocpStatus === 'optimal' ? '#00d4aa' : kpis.ocpStatus === 'idle' ? '#9aa0a8' : '#f44336'
-          };">${(kpis.ocpStatus || '&mdash;').toUpperCase()}</div>
-        </div>
-        <div>
-          <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">SOLVE TIME</div>
-          <div style="font-family:monospace;font-size:14px;color:#e8eaed;">${kpis.solveMs != null ? kpis.solveMs.toFixed(1) + ' ms' : '&mdash;'}</div>
-        </div>
-        <div>
-          <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">CURRENT PRICE</div>
-          <div style="font-family:monospace;font-size:14px;color:#81c784;">${kpis.priceNow != null ? formatPrice(kpis.priceNow) : '&mdash;'}</div>
-        </div>
-        <div>
-          <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">AVG PRICE</div>
-          <div style="font-family:monospace;font-size:14px;color:#9aa0a8;">${kpis.avgForecastPrice != null ? formatPrice(kpis.avgForecastPrice) : '&mdash;'}</div>
-        </div>
-      </div>
-    </div>
   `;
 
   // ── Event listeners ────────────────────────────────────────────────────
 
-  // Manual SoC slider + number sync
   const socSlider = container.querySelector('#soc-slider');
   const socNumber = container.querySelector('#soc-number-input');
   if (socSlider && socNumber) {
@@ -523,7 +494,6 @@ export function renderOverview(container, state, conn) {
     });
   }
 
-  // Force charge / advisory
   const forceChargeBtn = container.querySelector('#btn-force-charge');
   if (forceChargeBtn) {
     forceChargeBtn.addEventListener('click', async () => {
@@ -540,7 +510,6 @@ export function renderOverview(container, state, conn) {
     });
   }
 
-  // Departure form
   const showFormBtn = container.querySelector('#btn-show-departure-form');
   const depForm     = container.querySelector('#departure-form');
   showFormBtn?.addEventListener('click', () => {
