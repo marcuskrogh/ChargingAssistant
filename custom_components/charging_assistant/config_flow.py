@@ -25,6 +25,7 @@ from .const import (
     CONF_EV_NAME,
     CONF_MAX_CHARGE_POWER,
     CONF_MIN_CHARGE_POWER,
+    CONF_PRICE_ENTITY,
     CONF_SOC_SENSOR,
     DEFAULT_BATTERY_CAPACITY,
     DEFAULT_CHARGE_EFFICIENCY,
@@ -62,6 +63,7 @@ def _ev_schema(defaults: Dict[str, Any]) -> vol.Schema:
     charger_val = defaults.get(CONF_CHARGER_ENTITY, "") or ""
     soc_val = defaults.get(CONF_SOC_SENSOR, "") or ""
     connected_val = defaults.get(CONF_CAR_CONNECTED_SENSOR, "") or ""
+    price_val = defaults.get(CONF_PRICE_ENTITY, "") or ""
 
     return vol.Schema({
         vol.Required(CONF_EV_NAME, default=defaults.get(CONF_EV_NAME, "My EV")): TextSelector(),
@@ -73,6 +75,9 @@ def _ev_schema(defaults: Dict[str, Any]) -> vol.Schema:
         ),
         _optional_entity_key(CONF_CAR_CONNECTED_SENSOR, connected_val): EntitySelector(
             EntitySelectorConfig(domain=["binary_sensor"])
+        ),
+        _optional_entity_key(CONF_PRICE_ENTITY, price_val): EntitySelector(
+            EntitySelectorConfig(domain=["sensor"])
         ),
         vol.Required(CONF_BATTERY_CAPACITY, default=float(defaults.get(CONF_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY))): _number_box(
             min_value=5.0, max_value=200.0, step=0.5, unit="kWh"
@@ -101,6 +106,7 @@ class ChargingAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_CHARGER_ENTITY: user_input.get(CONF_CHARGER_ENTITY) or "",
                 CONF_SOC_SENSOR: user_input.get(CONF_SOC_SENSOR) or "",
                 CONF_CAR_CONNECTED_SENSOR: user_input.get(CONF_CAR_CONNECTED_SENSOR) or "",
+                CONF_PRICE_ENTITY: user_input.get(CONF_PRICE_ENTITY) or "",
                 CONF_BATTERY_CAPACITY: float(user_input[CONF_BATTERY_CAPACITY]),
                 CONF_MAX_CHARGE_POWER: float(user_input[CONF_MAX_CHARGE_POWER]),
                 CONF_MIN_CHARGE_POWER: float(DEFAULT_MIN_CHARGE_POWER),
@@ -122,6 +128,7 @@ class ChargingAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             new_data[CONF_CHARGER_ENTITY] = user_input.get(CONF_CHARGER_ENTITY) or ""
             new_data[CONF_SOC_SENSOR] = user_input.get(CONF_SOC_SENSOR) or ""
             new_data[CONF_CAR_CONNECTED_SENSOR] = user_input.get(CONF_CAR_CONNECTED_SENSOR) or ""
+            new_data[CONF_PRICE_ENTITY] = user_input.get(CONF_PRICE_ENTITY) or ""
             new_data[CONF_BATTERY_CAPACITY] = float(user_input[CONF_BATTERY_CAPACITY])
             new_data[CONF_MAX_CHARGE_POWER] = float(user_input[CONF_MAX_CHARGE_POWER])
             return self.async_update_reload_and_abort(entry, data=new_data, reason="reconfigure_successful")
