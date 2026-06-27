@@ -3,7 +3,7 @@
  * Electricity Price Forecast page — 48h bar chart, stats, charging windows.
  */
 
-import { formatPrice, formatTime, buildTimeLabels, mean } from '../utils.js';
+import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol } from '../utils.js';
 
 // ── Stats helper ───────────────────────────────────────────────────────────
 
@@ -16,14 +16,14 @@ function stddev(arr) {
 
 // ── Price bar chart ────────────────────────────────────────────────────────
 
-function buildPriceChart(prices, powerForecast, dtSeconds) {
+function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   const n = prices.length;
   if (n === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
 
   const validPrices = prices.filter(v => !isNaN(v));
   if (validPrices.length === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
 
-  const W = 580, H = 240;
+  const W = 580, H = 360;
   const padL = 48, padR = 12, padT = 16, padB = 36;
   const chartW = W - padL - padR;
   const chartH = H - padT - padB;
@@ -93,7 +93,7 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
   }
 
   const yLabel = `<text x="10" y="${(padT + chartH/2).toFixed(1)}" font-size="9" fill="#6b7280"
-                    text-anchor="middle" transform="rotate(-90,10,${(padT + chartH/2).toFixed(1)})">€/kWh</text>`;
+                    text-anchor="middle" transform="rotate(-90,10,${(padT + chartH/2).toFixed(1)})">${currency}/kWh</text>`;
 
   const legend = `
     <rect x="${padL}" y="2" width="10" height="8" fill="#81c784" rx="1"/><text x="${padL+14}" y="9" font-size="9" fill="#9aa0a8">Low</text>
@@ -167,6 +167,7 @@ function dayLabel(isoString) {
 // ── Main render ────────────────────────────────────────────────────────────
 
 export function renderPriceForecast(container, state, conn) {
+  const currency      = currencySymbol(state);
   const prices        = Array.isArray(state.price_forecast) ? state.price_forecast.map(Number) : [];
   const validPrices   = prices.filter(v => !isNaN(v));
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
@@ -212,19 +213,19 @@ export function renderPriceForecast(container, state, conn) {
     <div style="display:flex;gap:24px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid #363b44;border-top:1px solid #363b44;margin-bottom:20px;">
       <div>
         <div style="${labelStyle}">Min</div>
-        <div style="font-family:monospace;font-size:16px;color:#4caf50;">${minP != null ? formatPrice(minP) : '—'}</div>
+        <div style="font-family:monospace;font-size:16px;color:#4caf50;">${minP != null ? formatPrice(minP, currency) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Now</div>
-        <div style="font-family:monospace;font-size:18px;font-weight:600;color:#e8eaed;">${nowP != null ? formatPrice(nowP) : '—'}</div>
+        <div style="font-family:monospace;font-size:18px;font-weight:600;color:#e8eaed;">${nowP != null ? formatPrice(nowP, currency) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Avg</div>
-        <div style="font-family:monospace;font-size:16px;color:#e8eaed;">${avgP != null ? formatPrice(avgP) : '—'}</div>
+        <div style="font-family:monospace;font-size:16px;color:#e8eaed;">${avgP != null ? formatPrice(avgP, currency) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Max</div>
-        <div style="font-family:monospace;font-size:16px;color:#f44336;">${maxP != null ? formatPrice(maxP) : '—'}</div>
+        <div style="font-family:monospace;font-size:16px;color:#f44336;">${maxP != null ? formatPrice(maxP, currency) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Cheapest Window</div>
@@ -242,7 +243,7 @@ export function renderPriceForecast(container, state, conn) {
               <div style="font-family:monospace;font-size:14px;font-weight:600;color:#e8eaed;">${formatTime(w.startTime)} – ${formatTime(w.endTime)}</div>
             </div>
             <div style="font-size:11px;color:#9aa0a8;white-space:nowrap;">~${w.energyKwh.toFixed(2)} kWh</div>
-            <div style="font-family:monospace;font-size:12px;color:#4caf50;white-space:nowrap;">${formatPrice(w.avgPrice)}</div>
+            <div style="font-family:monospace;font-size:12px;color:#4caf50;white-space:nowrap;">${formatPrice(w.avgPrice, currency)}</div>
           </div>`).join('')}
       </div>`
     : unplugged
@@ -258,7 +259,7 @@ export function renderPriceForecast(container, state, conn) {
 
     <div style="margin-bottom:20px;">
       <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 4px;">Electricity Price Forecast</h2>
-      <p style="font-size:12px;color:#6b7280;margin:0;">Electricity spot price (€/kWh)</p>
+      <p style="font-size:12px;color:#6b7280;margin:0;">Electricity spot price (${currency}/kWh)</p>
     </div>
 
     ${statsRow}
@@ -269,7 +270,7 @@ export function renderPriceForecast(container, state, conn) {
         <span style="font-size:11px;color:#6b7280;">${validPrices.length} steps &middot; ${chartHint}</span>
       </div>
       <div class="card-body">
-        ${buildPriceChart(prices, powerForecast, dtSeconds)}
+        ${buildPriceChart(prices, powerForecast, dtSeconds, currency)}
       </div>
     </div>
 

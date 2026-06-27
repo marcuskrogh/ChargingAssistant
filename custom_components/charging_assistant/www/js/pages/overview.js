@@ -5,7 +5,7 @@
  * WP2: Redesigned hero status section with new CSS classes from industrial.css.
  */
 
-import { formatPrice, formatPower, formatEnergy, formatSoc, formatTime, buildTimeLabels } from '../utils.js';
+import { formatPrice, formatPower, formatEnergy, formatSoc, formatTime, buildTimeLabels, currencySymbol } from '../utils.js';
 import { computeKpis } from '../kpi-engine.js';
 
 // ── Toast ──────────────────────────────────────────────────────────────────
@@ -114,8 +114,8 @@ function buildGaugeSvg(socPct, targetSocPct, minSocPct, isCharging) {
   const fillColor   = isCharging ? '#00d4aa' : '#546e7a';
 
   return `
-    <svg viewBox="0 0 220 160" xmlns="http://www.w3.org/2000/svg"
-         style="width:220px;height:160px;display:block;margin:0 auto;">
+    <svg viewBox="0 0 220 200" xmlns="http://www.w3.org/2000/svg"
+         style="width:260px;height:200px;display:block;margin:0 auto;">
       <path d="${arcPath(startAngle, startAngle + totalArc, R)}"
             fill="none" stroke="#363b44" stroke-width="${strokeW}" stroke-linecap="round"/>
       ${ soc > 0 ? `<path d="${arcPath(startAngle, socAngle, R)}"
@@ -143,6 +143,7 @@ function buildGaugeSvg(socPct, targetSocPct, minSocPct, isCharging) {
 // ── Stacked forecast charts (WP3) ──────────────────────────────────────────
 
 function buildForecastChart(state) {
+  const currency      = currencySymbol(state);
   const horizon       = state.horizon || 24;
   const socForecast   = Array.isArray(state.soc_forecast)   ? state.soc_forecast   : [];
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
@@ -178,7 +179,7 @@ function buildForecastChart(state) {
   }
 
   // ── Chart 1: Price bars + charging overlay ──────────────────────────────
-  const PH = 110, pPadT = 8, pPadB = 4;
+  const PH = 180, pPadT = 12, pPadB = 8;
   const pChartH = PH - pPadT - pPadB;
 
   function priceY(p) {
@@ -220,7 +221,7 @@ function buildForecastChart(state) {
     : '';
 
   const maxPriceLabel = validPrices.length
-    ? `<text x="${(padL + 2).toFixed(1)}" y="${(pPadT + 10).toFixed(1)}" font-size="8" fill="#6b7280">${maxPrice.toFixed(2)} €/kWh</text>`
+    ? `<text x="${(padL + 2).toFixed(1)}" y="${(pPadT + 10).toFixed(1)}" font-size="9" fill="#6b7280">${maxPrice.toFixed(2)} ${currency}/kWh</text>`
     : '';
 
   const priceSvg = `
@@ -240,7 +241,7 @@ function buildForecastChart(state) {
   const axisSvg = `<svg viewBox="0 0 ${W} ${axisH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${axisH}px;display:block;">${xLabels}</svg>`;
 
   // ── Chart 2: SoC trajectory ─────────────────────────────────────────────
-  const SH = 80, sPadT = 8, sPadB = 4;
+  const SH = 140, sPadT = 12, sPadB = 8;
   const sChartH = SH - sPadT - sPadB;
   const minSocPct    = state.min_soc_pct    ?? 20;
   const targetSocPct = state.target_soc_pct ?? 80;
@@ -287,6 +288,7 @@ function buildForecastChart(state) {
 // ── Charging schedule table (kept as fallback) ─────────────────────────────
 
 function buildChargingScheduleCard(state) {
+  const currency = currencySymbol(state);
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtSeconds = state.update_interval_s || 1800;
@@ -347,7 +349,7 @@ function buildChargingScheduleCard(state) {
                      padding:3px 9px;border-radius:4px;letter-spacing:0.05em;">PLUG IN</span>
       </td>
       <td style="padding:10px 12px;font-family:monospace;font-size:12px;color:#81c784;text-align:right;">
-        ${ b.avgPrice != null ? (b.avgPrice * 100).toFixed(1) + '&#162;/kWh' : '&mdash;' }
+        ${ b.avgPrice != null ? formatPrice(b.avgPrice, currency) : '&mdash;' }
       </td>
       <td style="padding:10px 12px;font-family:monospace;font-size:12px;color:#4fc3f7;text-align:right;">
         ~${b.energyKwh.toFixed(1)} kWh
@@ -608,6 +610,7 @@ function wireSmartChargingControl(container, state, conn, onUpdated) {
 // ── Hero Status card (WP2) ─────────────────────────────────────────────────
 
 function buildHeroStatus(state, kpis, conn) {
+  const currency  = currencySymbol(state);
   const soc       = kpis.socPct;   // may be null when sensor is unavailable
   const minSoc    = kpis.minSocPct    ?? 20;
   const targetSoc = kpis.targetSocPct ?? 80;
@@ -698,7 +701,7 @@ function buildHeroStatus(state, kpis, conn) {
 
   const targetSocStr = `${Math.round(targetSoc)}%`;
 
-  const priceStr = kpis.priceNow != null ? formatPrice(kpis.priceNow) : null;
+  const priceStr = kpis.priceNow != null ? formatPrice(kpis.priceNow, currency) : null;
 
   // Force-charge button (inline in hero, only when plugged in)
   const forceBtn = kpis.pluggedIn
@@ -767,7 +770,7 @@ function buildHeroStatus(state, kpis, conn) {
             <div class="session-kpi__label">${kpis.pluggedIn ? 'Session Energy' : 'Last Session Energy'}</div>
           </div>
           <div class="session-kpi">
-            <div class="session-kpi__value">${kpis.sessionCost != null ? kpis.sessionCost.toFixed(2) : '0.00'} <span style="font-size:12px;font-weight:400;">&euro;</span></div>
+            <div class="session-kpi__value">${kpis.sessionCost != null ? kpis.sessionCost.toFixed(2) : '0.00'} <span style="font-size:12px;font-weight:400;">${currency}</span></div>
             <div class="session-kpi__label">${kpis.pluggedIn ? 'Session Cost' : 'Last Session Cost'}</div>
           </div>
           ${ forceBtn ? `<div class="session-kpi" style="align-self:flex-end;">${forceBtn}</div>` : '' }

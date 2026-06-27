@@ -30,6 +30,14 @@ const FIELDS = [
     description: 'Entity ID of the sensor reporting the current electricity spot price (e.g. sensor.nordpool_kwh_se3)',
   },
   {
+    id: 'currency',
+    label: 'Currency symbol',
+    type: 'text',
+    configKey: 'currency',
+    stateKey: 'currency',
+    description: 'Display currency (e.g. kr, €, $). Leave empty to auto-detect from the price entity.',
+  },
+  {
     id: 'horizon',
     label: 'Horizon (steps)',
     type: 'number', min: 12, max: 168, step: 1,
@@ -56,14 +64,14 @@ const FIELDS = [
   },
   {
     id: 'price_net_tariff',
-    label: 'Price net tariff adder (€/kWh)',
+    label: 'Price net tariff adder (/kWh)',
     type: 'number', min: -1, max: 2, step: 0.001,
     configKey: 'price_net_tariff',
     description: 'Fixed adder applied to spot price for true grid cost',
   },
   {
     id: 'price_spot_surcharge',
-    label: 'Price spot surcharge (€/kWh)',
+    label: 'Price spot surcharge (/kWh)',
     type: 'number', min: -1, max: 2, step: 0.001,
     configKey: 'price_spot_surcharge',
     description: 'Additional surcharge on top of spot price',

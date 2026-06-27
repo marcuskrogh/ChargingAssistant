@@ -20,6 +20,7 @@ CONF_CHARGER_TYPE = "charger_type"               # "ac_1ph" | "ac_3ph" | "dc"
 CONF_PRICE_ENTITY = "price_entity"               # HA sensor with spot price + forecast attrs
 CONF_PRICE_NET_TARIFF = "price_net_tariff"       # Fixed grid/net tariff (same unit/kWh)
 CONF_PRICE_SPOT_SURCHARGE = "price_spot_surcharge"  # Fixed surcharge/tax on spot price
+CONF_CURRENCY = "currency"                       # Optional currency symbol override (auto-detect if empty)
 
 # MPC Controller
 CONF_HORIZON = "horizon"                         # MPC horizon (steps)
@@ -70,6 +71,7 @@ DEFAULT_HORIZON = 48                  # 48 steps = 24h at 30-min steps
 DEFAULT_UPDATE_INTERVAL = 1800        # 30 minutes between MPC solves
 DEFAULT_PRICE_NET_TARIFF = 0.0
 DEFAULT_PRICE_SPOT_SURCHARGE = 0.0
+DEFAULT_CURRENCY = ""                          # empty = auto-detect from price entity
 DEFAULT_SMART_CHARGING_ENABLED = True
 DEFAULT_PLOT_HISTORY_HOURS = 12.0
 DEFAULT_PLOT_FORECAST_HOURS = 24.0
@@ -97,7 +99,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "1"   # bump on every frontend change
+PANEL_VERSION = "2"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

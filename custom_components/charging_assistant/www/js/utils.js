@@ -97,6 +97,18 @@ export function formatCost(value, currency = '€') {
   return `${currency}${num.toFixed(2)}`;
 }
 
+/**
+ * Resolve the currency symbol from panel state (falls back to €).
+ * @param {Object} state
+ * @returns {string}
+ */
+export function currencySymbol(state) {
+  if (state && typeof state.currency === 'string' && state.currency.trim()) {
+    return state.currency.trim();
+  }
+  return '€';
+}
+
 // ── Time label generation ──────────────────────────────────────────────────
 
 /**

@@ -32,9 +32,7 @@ class SmartChargingSwitch(CoordinatorEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool:
-        if self.coordinator.data is None:
-            return False
-        return bool(self.coordinator.data.get(ATTR_SYSTEM_ENABLED, False))
+        return bool(self.coordinator._smart_charging_enabled)
 
     async def async_turn_on(self, **kwargs) -> None:
         self.coordinator.set_smart_charging(True)

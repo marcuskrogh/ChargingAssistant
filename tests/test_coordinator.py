@@ -310,3 +310,64 @@ async def test_price_forecast_without_smart_charging(
     mock_controller_solve.solve.assert_not_called()
     assert data["price_forecast"] == MOCK_PRICES
     assert data[ATTR_OPTIMAL_POWER] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_panel_state_reads_live_soc_when_data_stale(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """get_panel_state returns fresh SoC even when coordinator.data is outdated."""
+    hass = _make_hass(car_connected=False, soc="55")
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+    coordinator.data = data
+
+    # Sensor updates but coordinator has not refreshed yet
+    hass.states.get.side_effect = lambda entity_id: {
+        "binary_sensor.car_plugged_in": _make_state("binary_sensor.car_plugged_in", "off"),
+        "sensor.ev_soc": _make_state("sensor.ev_soc", "72"),
+        "sensor.electricity_price": _make_state("sensor.electricity_price", "0.12"),
+    }.get(entity_id)
+
+    panel = coordinator.get_panel_state()
+    assert panel["soc"] == 72.0
+    assert panel["plugged_in"] is False
+
+
+@pytest.mark.asyncio
+async def test_panel_state_smart_charging_reflects_live_flag(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """get_panel_state uses live smart-charging flag, not stale coordinator.data."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+    coordinator.data = data
+    assert coordinator.get_panel_state()["system_enabled"] is True
+
+    coordinator.set_smart_charging(False)
+    assert coordinator.get_panel_state()["system_enabled"] is False
+
+
+@pytest.mark.asyncio
+async def test_soc_forecast_converted_to_percent_in_panel(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """MPC soc_trajectory fractions are exposed as percent in panel state."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+    coordinator.data = data
+
+    panel = coordinator.get_panel_state()
+    assert panel["soc_forecast"][0] == pytest.approx(50.0)
+    assert panel["soc_forecast"][-1] == pytest.approx(74.0)
