@@ -1,0 +1,312 @@
+"""Unit tests for ChargingAssistantCoordinator unplugged planning behaviour."""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import types
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+COMP = ROOT / "custom_components" / "charging_assistant"
+NOW = datetime(2024, 6, 15, 8, 0, 0, tzinfo=timezone.utc)
+
+
+class _DataUpdateCoordinator:
+    def __init__(self, hass, logger, name, update_interval):
+        self.hass = hass
+        self.data = None
+
+
+def _install_ha_mocks() -> None:
+    """Install minimal Home Assistant module stubs for isolated imports."""
+    ha = types.ModuleType("homeassistant")
+    ha.__path__ = []
+
+    modules = {
+        "homeassistant.config_entries": {"ConfigEntry": MagicMock},
+        "homeassistant.core": {"HomeAssistant": MagicMock, "ServiceCall": MagicMock},
+        "homeassistant.exceptions": {
+            "ConfigEntryNotReady": type("ConfigEntryNotReady", (Exception,), {}),
+        },
+        "homeassistant.helpers": {},
+        "homeassistant.helpers.update_coordinator": {
+            "DataUpdateCoordinator": _DataUpdateCoordinator,
+            "UpdateFailed": type("UpdateFailed", (Exception,), {}),
+        },
+        "homeassistant.helpers.storage": {"Store": MagicMock},
+        "homeassistant.helpers.entity_platform": {"AddEntitiesCallback": MagicMock},
+        "homeassistant.helpers.selector": {},
+        "homeassistant.components": types.ModuleType("homeassistant.components"),
+        "homeassistant.components.http": {"StaticPathConfig": MagicMock},
+        "homeassistant.components.frontend": {
+            "async_register_extra_urls": MagicMock(),
+            "async_register_built_in_panel": MagicMock(),
+        },
+        "homeassistant.components.sensor": {
+            "SensorEntity": object,
+            "SensorDeviceClass": MagicMock(),
+            "SensorStateClass": MagicMock(),
+        },
+        "homeassistant.components.number": {
+            "NumberEntity": object,
+            "NumberMode": MagicMock(),
+        },
+        "homeassistant.components.switch": {"SwitchEntity": object},
+        "homeassistant.components.button": {"ButtonEntity": object},
+        "homeassistant.components.datetime": {"DateTimeEntity": object},
+        "homeassistant.components.websocket_api": {
+            "async_register_command": MagicMock(),
+            "websocket_command": lambda fn: fn,
+            "async_response": lambda fn: fn,
+        },
+        "homeassistant.const": {
+            "PERCENTAGE": "%",
+            "UnitOfPower": MagicMock(),
+            "UnitOfEnergy": MagicMock(),
+        },
+        "homeassistant.util": {},
+        "homeassistant.util.dt": {},
+    }
+
+    for module_name, attrs in modules.items():
+        mod = modules[module_name] if isinstance(attrs, types.ModuleType) else types.ModuleType(module_name)
+        if not isinstance(attrs, types.ModuleType):
+            for attr, value in attrs.items():
+                setattr(mod, attr, value)
+        sys.modules[module_name] = mod
+
+    sys.modules["homeassistant"] = ha
+    sys.modules["homeassistant.util.dt"].now = MagicMock(return_value=NOW)
+
+
+def _load_package_module(module_name: str, filename: str):
+    fq_name = f"custom_components.charging_assistant.{module_name}"
+    spec = importlib.util.spec_from_file_location(fq_name, COMP / filename)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[fq_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _bootstrap_charging_assistant():
+    _install_ha_mocks()
+    sys.path.insert(0, str(ROOT))
+
+    cc_pkg = types.ModuleType("custom_components")
+    cc_pkg.__path__ = [str(ROOT / "custom_components")]
+    ca_pkg = types.ModuleType("custom_components.charging_assistant")
+    ca_pkg.__path__ = [str(COMP)]
+    sys.modules["custom_components"] = cc_pkg
+    sys.modules["custom_components.charging_assistant"] = ca_pkg
+
+    const = _load_package_module("const", "const.py")
+    _load_package_module("battery_model", "battery_model.py")
+    _load_package_module("controller", "controller.py")
+    _load_package_module("electricity_price", "electricity_price.py")
+    coordinator = _load_package_module("coordinator", "coordinator.py")
+    return const, coordinator
+
+
+const, coordinator_mod = _bootstrap_charging_assistant()
+
+ATTR_CAR_CONNECTED = const.ATTR_CAR_CONNECTED
+ATTR_OPTIMAL_POWER = const.ATTR_OPTIMAL_POWER
+ATTR_SESSION_COST = const.ATTR_SESSION_COST
+ATTR_SESSION_ENERGY = const.ATTR_SESSION_ENERGY
+CONF_CAR_CONNECTED_SENSOR = const.CONF_CAR_CONNECTED_SENSOR
+CONF_HORIZON = const.CONF_HORIZON
+CONF_PRICE_ENTITY = const.CONF_PRICE_ENTITY
+CONF_SMART_CHARGING_ENABLED = const.CONF_SMART_CHARGING_ENABLED
+CONF_SOC_SENSOR = const.CONF_SOC_SENSOR
+CONF_UPDATE_INTERVAL = const.CONF_UPDATE_INTERVAL
+DEFAULT_UPDATE_INTERVAL = const.DEFAULT_UPDATE_INTERVAL
+
+from custom_components.charging_assistant.controller import MPCSolution
+
+ChargingAssistantCoordinator = coordinator_mod.ChargingAssistantCoordinator
+
+
+HORIZON = 12
+MOCK_PRICES = [0.12 + 0.01 * i for i in range(HORIZON)]
+MOCK_POWER = [7.4 if i < 3 else 0.0 for i in range(HORIZON)]
+MOCK_SOC = [0.5 + 0.02 * i for i in range(HORIZON + 1)]
+
+
+def _make_state(entity_id: str, state: str) -> SimpleNamespace:
+    return SimpleNamespace(entity_id=entity_id, state=state, attributes={})
+
+
+def _make_entry(
+    *,
+    smart_charging: bool = True,
+    price_entity: str = "sensor.electricity_price",
+    car_connected_sensor: str = "binary_sensor.car_plugged_in",
+    soc_sensor: str = "sensor.ev_soc",
+) -> MagicMock:
+    entry = MagicMock()
+    entry.entry_id = "test_entry"
+    entry.data = {
+        CONF_SMART_CHARGING_ENABLED: smart_charging,
+        CONF_PRICE_ENTITY: price_entity,
+        CONF_CAR_CONNECTED_SENSOR: car_connected_sensor,
+        CONF_SOC_SENSOR: soc_sensor,
+        CONF_HORIZON: HORIZON,
+        CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL,
+    }
+    entry.options = {}
+    return entry
+
+
+def _make_hass(
+  *,
+  car_connected: bool = False,
+  soc: str = "55",
+) -> MagicMock:
+    hass = MagicMock()
+    states = {
+        "binary_sensor.car_plugged_in": _make_state(
+            "binary_sensor.car_plugged_in", "on" if car_connected else "off"
+        ),
+        "sensor.ev_soc": _make_state("sensor.ev_soc", soc),
+        "sensor.electricity_price": _make_state("sensor.electricity_price", "0.12"),
+    }
+    hass.states.get.side_effect = lambda entity_id: states.get(entity_id)
+    hass.services.async_call = AsyncMock()
+    return hass
+
+
+def _make_solution() -> MPCSolution:
+    return MPCSolution(
+        optimal_power_kw=list(MOCK_POWER),
+        soc_trajectory=list(MOCK_SOC),
+        total_cost=1.23,
+        departure_slack=0.0,
+        status="optimal",
+        solve_time_ms=4.2,
+        prices=list(MOCK_PRICES),
+    )
+
+
+@pytest.fixture
+def mock_build_price_forecast():
+    with patch(
+        "custom_components.charging_assistant.coordinator.build_price_forecast",
+        return_value=list(MOCK_PRICES),
+    ) as mocked:
+        yield mocked
+
+
+@pytest.fixture
+def mock_controller_solve():
+    with patch(
+        "custom_components.charging_assistant.coordinator.EVChargingController"
+    ) as controller_cls:
+        controller = MagicMock()
+        controller.solve.return_value = _make_solution()
+        controller_cls.return_value = controller
+        yield controller
+
+
+def _make_coordinator(
+    hass: MagicMock,
+    entry: MagicMock,
+    controller: MagicMock,
+) -> ChargingAssistantCoordinator:
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator.hass = hass
+    coordinator.data = None
+    coordinator._controller = controller
+    coordinator._session_energy_kwh = 5.5
+    coordinator._session_cost = 1.25
+    return coordinator
+
+
+@pytest.mark.asyncio
+async def test_mpc_runs_when_unplugged_with_smart_charging(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """MPC populates forecasts while unplugged; applied power stays at zero."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+    coordinator.data = data
+
+    mock_build_price_forecast.assert_called_once()
+    mock_controller_solve.solve.assert_called_once()
+    solve_kwargs = mock_controller_solve.solve.call_args.kwargs
+    assert solve_kwargs["availability"] == [True] * HORIZON
+    assert solve_kwargs["prices"] == MOCK_PRICES
+
+    assert data["power_forecast"] == MOCK_POWER
+    assert data["price_forecast"] == MOCK_PRICES
+    assert data["soc_forecast"] == MOCK_SOC
+    assert data[ATTR_OPTIMAL_POWER] == 0.0
+    assert data[ATTR_CAR_CONNECTED] is False
+
+    panel = coordinator.get_panel_state()
+    assert panel["plugged_in"] is False
+    assert panel["car_reachable"] is True
+    assert panel["price_now"] == MOCK_PRICES[0]
+    assert panel["power_forecast"] == MOCK_POWER
+    assert panel["price_forecast"] == MOCK_PRICES
+
+
+@pytest.mark.asyncio
+async def test_applied_power_from_solution_when_plugged_in(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Applied optimal power follows MPC when the car is plugged in."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == MOCK_POWER[0]
+    assert data[ATTR_CAR_CONNECTED] is True
+    assert coordinator.get_panel_state()["plugged_in"] is True
+
+
+@pytest.mark.asyncio
+async def test_session_counters_not_reset_on_unplug(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Session energy and cost are preserved when the car disconnects."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_SESSION_ENERGY] == 5.5
+    assert data[ATTR_SESSION_COST] == 1.25
+
+
+@pytest.mark.asyncio
+async def test_price_forecast_without_smart_charging(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Price forecast is built even when smart charging is disabled."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry(smart_charging=False)
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+
+    mock_build_price_forecast.assert_called_once()
+    mock_controller_solve.solve.assert_not_called()
+    assert data["price_forecast"] == MOCK_PRICES
+    assert data[ATTR_OPTIMAL_POWER] == 0.0

@@ -18,13 +18,15 @@ import { mean } from './utils.js';
  * KPI object shape:
  * {
  *   socPct:            number|null,   // Current state of charge (0–100)
- *   carConnected:      boolean,       // Whether EV is plugged in
+ *   pluggedIn:         boolean,       // Whether EV cable is connected
+ *   carConnected:      boolean,       // Alias for pluggedIn
+ *   carReachable:      boolean,       // SoC sensor or manual SoC available
  *   isCharging:        boolean,       // Whether power > 0 and car connected
  *   chargingPower:     number|null,   // Current charging power in kW
  *   sessionEnergy:     number|null,   // Energy delivered this session (kWh)
  *   sessionCost:       number|null,   // Cost of this session (currency units)
  *   estimatedFullTime: string|null,   // ISO string of projected target-SoC time
- *   priceNow:          number|null,   // Current electricity price (first forecast step)
+ *   priceNow:          number|null,   // Current electricity price (€/kWh)
  *   avgForecastPrice:  number|null,   // Mean price over the forecast horizon
  *   ocpStatus:         string,        // OCP solver status string
  *   solveMs:           number|null,   // Last solve time in milliseconds
@@ -44,9 +46,11 @@ export function computeKpis(state) {
   }
 
   const socPct = _num(state.soc);
-  const carConnected = Boolean(state.car_connected);
+  const pluggedIn = Boolean(state.plugged_in ?? state.car_connected);
+  const carConnected = pluggedIn;
+  const carReachable = Boolean(state.car_reachable);
   const chargingPower = _num(state.optimal_power);
-  const isCharging = carConnected && chargingPower != null && chargingPower > 0.05;
+  const isCharging = pluggedIn && chargingPower != null && chargingPower > 0.05;
   const sessionEnergy = _num(state.session_energy);
   const sessionCost = _num(state.session_cost);
   const solveMs = _num(state.solve_time_ms);
@@ -60,9 +64,9 @@ export function computeKpis(state) {
   const maxChargePower = _num(state.max_charge_power_kw);
   const evName = typeof state.ev_name === 'string' ? state.ev_name : 'EV';
 
-  // Price forecast — first element is current step.
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
-  const priceNow = priceForecast.length > 0 ? _num(priceForecast[0]) : null;
+  const priceNow = _num(state.price_now)
+    ?? (priceForecast.length > 0 ? _num(priceForecast[0]) : null);
   const avgForecastPrice = mean(priceForecast);
 
   // Estimated time to reach target SoC.
@@ -70,7 +74,9 @@ export function computeKpis(state) {
 
   return {
     socPct,
+    pluggedIn,
     carConnected,
+    carReachable,
     isCharging,
     chargingPower,
     sessionEnergy,
@@ -137,7 +143,9 @@ function _estimateFullTime(state, socPct, targetSocPct, chargingPower, batteryCa
 function _emptyKpis() {
   return {
     socPct: null,
+    pluggedIn: false,
     carConnected: false,
+    carReachable: false,
     isCharging: false,
     chargingPower: null,
     sessionEnergy: null,

@@ -549,9 +549,65 @@ function buildDepartureInline(state) {
   `;
 }
 
+// ── Smart Charging power button (WP3) ──────────────────────────────────────
+
+export function buildSmartChargingControl(state, _conn) {
+  const enabled    = Boolean(state.system_enabled);
+  const hasPrice   = Boolean(state.has_price_entity);
+  const cannotEnable = !enabled && !hasPrice;
+  const btnClass   = enabled ? 'power-btn--on' : 'power-btn--off';
+  const statusClass = enabled ? 'power-btn__status--on' : 'power-btn__status--off';
+  const statusText = enabled ? 'SMART CHARGING ON' : 'SMART CHARGING OFF';
+  const tooltip    = cannotEnable
+    ? 'Configure an electricity price entity in Tuning to enable smart charging'
+    : (enabled ? 'Tap to turn off smart charging' : 'Tap to turn on smart charging');
+
+  return `
+    <div class="power-btn-group">
+      <div class="power-btn__label">Smart Charging</div>
+      <button type="button"
+              class="power-btn ${btnClass}"
+              id="smart-charging-power-btn"
+              ${ cannotEnable ? 'disabled' : '' }
+              title="${tooltip}"
+              aria-label="${statusText}">
+        ${ enabled ? 'ON' : 'OFF' }
+      </button>
+      <div class="power-btn__status ${statusClass}">${statusText}</div>
+    </div>
+  `;
+}
+
+function wireSmartChargingControl(container, state, conn, onUpdated) {
+  const powerBtn = container.querySelector('#smart-charging-power-btn');
+  if (!powerBtn) return;
+
+  powerBtn.addEventListener('click', async () => {
+    const nowEnabled = Boolean(state.system_enabled);
+    const next       = !nowEnabled;
+
+    if (next && !state.has_price_entity) {
+      showToast('Configure an electricity price entity in Tuning to enable smart charging.', 'error');
+      return;
+    }
+
+    powerBtn.disabled = true;
+    try {
+      const result = await conn.setSmartCharging(next);
+      if (result == null) throw new Error('setSmartCharging failed');
+      showToast(`Smart charging ${ next ? 'enabled' : 'disabled' }.`);
+      const newState = await conn.getState();
+      onUpdated(newState);
+    } catch (e) {
+      showToast('Failed to update smart charging.', 'error');
+      powerBtn.disabled = !nowEnabled && !state.has_price_entity;
+    }
+  });
+}
+
 // ── Hero Status card (WP2) ─────────────────────────────────────────────────
 
-function buildHeroStatus(state, kpis) {
+function buildHeroStatus(state, kpis, conn) {
   const soc       = kpis.socPct;   // may be null when sensor is unavailable
   const minSoc    = kpis.minSocPct    ?? 20;
   const targetSoc = kpis.targetSocPct ?? 80;
@@ -570,10 +626,20 @@ function buildHeroStatus(state, kpis) {
   let modeLabel  = 'SMART IDLE';
   let modeDetail = '';
 
-  if (!kpis.carConnected) {
-    modeClass  = 'mode-strip--disconnected';
-    modeLabel  = 'CAR AWAY';
-    modeDetail = 'Connect vehicle to resume smart charging';
+  if (!kpis.pluggedIn) {
+    modeClass  = 'mode-strip--unplugged';
+    modeLabel  = 'NOT PLUGGED IN';
+    const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
+    const dtSeconds = state.update_interval_s || 1800;
+    const now = new Date();
+    const nextChargeIdx = powerForecast.findIndex(p => p > 0.01);
+    if (nextChargeIdx >= 0) {
+      const nextStart = new Date(now.getTime() + nextChargeIdx * dtSeconds * 1000);
+      const timeStr   = nextStart.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit', hour12:false });
+      modeDetail = `Next charge window: ${timeStr}`;
+    } else {
+      modeDetail = 'Schedule ready — plug in to start charging';
+    }
   } else if (kpis.forceCharging) {
     modeClass = 'mode-strip--charging';
     modeLabel = 'FORCE CHARGING';
@@ -632,8 +698,10 @@ function buildHeroStatus(state, kpis) {
 
   const targetSocStr = `${Math.round(targetSoc)}%`;
 
-  // Force-charge button (inline in hero, only when connected)
-  const forceBtn = kpis.carConnected
+  const priceStr = kpis.priceNow != null ? formatPrice(kpis.priceNow) : null;
+
+  // Force-charge button (inline in hero, only when plugged in)
+  const forceBtn = kpis.pluggedIn
     ? (kpis.forceCharging
         ? `<button class="btn-danger btn-sm" id="btn-force-charge">&#9889; FORCE CHARGING ACTIVE</button>`
         : `<button class="btn-secondary btn-sm" id="btn-force-charge">&#9889; ${state.advisory_mode ? 'Force Advisory 1h' : 'Force Charge 1h'}</button>`)
@@ -643,14 +711,14 @@ function buildHeroStatus(state, kpis) {
     <div class="hero-status" style="margin-bottom:16px;">
       <!-- Large SoC number — nav bar already shows vehicle name and connection status -->
       <div class="hero-status__soc-display">
-        <span class="hero-status__soc-value" style="${!kpis.carConnected && soc != null ? 'color:#6b7280;' : ''}">${soc != null ? Math.round(soc) : '&mdash;'}</span>
-        <span class="hero-status__soc-unit">%${ !state.has_soc_sensor ? '<span style="font-size:11px;color:#ff9800;margin-left:4px;">manual</span>' : '' }${ !kpis.carConnected && soc != null ? '<span style="font-size:10px;color:#6b7280;margin-left:6px;">last reading</span>' : '' }</span>
+        <span class="hero-status__soc-value" style="${!kpis.pluggedIn && soc != null ? 'color:#6b7280;' : ''}">${soc != null ? Math.round(soc) : '&mdash;'}</span>
+        <span class="hero-status__soc-unit">%${ !state.has_soc_sensor ? '<span style="font-size:11px;color:#ff9800;margin-left:4px;">manual</span>' : '' }${ !kpis.pluggedIn && soc != null ? '<span style="font-size:10px;color:#6b7280;margin-left:6px;">last reading</span>' : '' }</span>
       </div>
 
       ${ soc != null ? `
       <!-- Horizontal SoC bar -->
       <div class="soc-bar" style="margin-bottom:14px;">
-        <div class="soc-bar__fill ${socFillClass}" style="width:${Math.max(0,Math.min(100,soc)).toFixed(1)}%;${ !kpis.carConnected ? 'background:#4a5058;' : '' }"></div>
+        <div class="soc-bar__fill ${socFillClass}" style="width:${Math.max(0,Math.min(100,soc)).toFixed(1)}%;${ !kpis.pluggedIn ? 'background:#4a5058;' : '' }"></div>
         <div class="soc-bar__marker" style="left:${minMarkerLeft};" title="Min SoC: ${Math.round(minSoc)}%"></div>
         <div class="soc-bar__marker" style="left:${targetMarkerLeft};border-color:#ff9800;" title="Target SoC: ${Math.round(targetSoc)}%"></div>
       </div>` : '' }
@@ -661,12 +729,22 @@ function buildHeroStatus(state, kpis) {
         ${ modeDetail ? `<span class="mode-strip__detail">${modeDetail}</span>` : '' }
       </div>
 
-      <!-- Secondary metrics row — only show charging power when car is connected -->
+      <!-- Smart charging power button (primary action) -->
+      <div style="display:flex;justify-content:center;margin-bottom:16px;">
+        ${buildSmartChargingControl(state, conn)}
+      </div>
+
+      <!-- Secondary metrics row -->
       <div class="hero-status__metrics">
-        ${ kpis.carConnected ? `
+        ${ kpis.pluggedIn ? `
         <div class="hero-metric">
           <div class="hero-metric__value">${chargingPowerStr}</div>
           <div class="hero-metric__label">Charging Power</div>
+        </div>` : '' }
+        ${ priceStr ? `
+        <div class="hero-metric">
+          <div class="hero-metric__value" style="font-size:15px;">${priceStr}</div>
+          <div class="hero-metric__label">Electricity Price</div>
         </div>` : '' }
         <div class="hero-metric">
           <div class="hero-metric__value" style="font-size:15px;">${departureStr}</div>
@@ -686,11 +764,11 @@ function buildHeroStatus(state, kpis) {
         <div class="session-kpi-row">
           <div class="session-kpi">
             <div class="session-kpi__value">${kpis.sessionEnergy != null ? kpis.sessionEnergy.toFixed(1) : '0.0'} <span style="font-size:12px;font-weight:400;">kWh</span></div>
-            <div class="session-kpi__label">${kpis.carConnected ? 'Session Energy' : 'Last Session Energy'}</div>
+            <div class="session-kpi__label">${kpis.pluggedIn ? 'Session Energy' : 'Last Session Energy'}</div>
           </div>
           <div class="session-kpi">
             <div class="session-kpi__value">${kpis.sessionCost != null ? kpis.sessionCost.toFixed(2) : '0.00'} <span style="font-size:12px;font-weight:400;">&euro;</span></div>
-            <div class="session-kpi__label">${kpis.carConnected ? 'Session Cost' : 'Last Session Cost'}</div>
+            <div class="session-kpi__label">${kpis.pluggedIn ? 'Session Cost' : 'Last Session Cost'}</div>
           </div>
           ${ forceBtn ? `<div class="session-kpi" style="align-self:flex-end;">${forceBtn}</div>` : '' }
         </div>
@@ -703,26 +781,30 @@ function buildHeroStatus(state, kpis) {
 
 export function renderOverview(container, state, conn) {
   const kpis = computeKpis(state);
-  const disconnected = !kpis.carConnected;
+  const unplugged = !kpis.pluggedIn;
 
   container.innerHTML = `
     ${buildAdvisoryBanner(state)}
-    ${buildHeroStatus(state, kpis)}
-    ${disconnected ? '' : buildManualSocCard(state)}
+    ${buildHeroStatus(state, kpis, conn)}
+    ${buildManualSocCard(state)}
 
     <div class="card" style="margin-bottom:16px;">
       <div class="card-header">
-        <span class="card-title">${disconnected ? 'Price Forecast' : '48h Forecast'}</span>
-        <span style="font-size:11px;color:#6b7280;">${disconnected ? 'Best times to plug in' : 'Price &amp; Charging Plan'}</span>
+        <span class="card-title">${unplugged ? 'Price Forecast' : '48h Forecast'}</span>
+        <span style="font-size:11px;color:#6b7280;">${unplugged ? 'Electricity price &amp; when to plug in' : 'Price &amp; Charging Plan'}</span>
       </div>
       <div class="card-body">${buildForecastChart(state)}</div>
     </div>
 
-    ${buildChargeWindowsCard(state, disconnected ? 'Best Charge Windows' : 'Upcoming Charge Windows')}
+    ${buildChargeWindowsCard(state, unplugged ? 'Best Charge Windows' : 'Upcoming Charge Windows')}
     ${buildDepartureInline(state)}
   `;
 
   // ── Event listeners ────────────────────────────────────────────────────
+
+  wireSmartChargingControl(container, state, conn, (newState) => {
+    renderOverview(container, newState, conn);
+  });
 
   // Session details toggle
   const sessionToggleBtn = container.querySelector('#btn-toggle-session');

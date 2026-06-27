@@ -232,9 +232,11 @@
   animation: dot-pulse 2s ease-in-out infinite;
 }
 
-.status-dot.amber {
+.status-dot.amber,
+.live-dot--amber {
   background: var(--status-amber);
   box-shadow: 0 0 6px var(--status-amber);
+  animation: none;
 }
 
 .status-dot.red,
@@ -271,6 +273,32 @@
 
 .live-label--stopped {
   color: var(--status-red);
+}
+
+.live-label--amber {
+  color: var(--status-amber);
+}
+
+/* Secondary nav status badge (car reachability) */
+.panel-nav__status-badge {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.panel-nav__status-badge--offline {
+  color: var(--text-dim);
+  background: rgba(107, 114, 128, 0.12);
+  border: 1px solid rgba(107, 114, 128, 0.2);
+}
+
+.panel-nav__status-badge--live {
+  color: var(--text-dim);
+  background: rgba(107, 114, 128, 0.08);
+  border: 1px solid rgba(107, 114, 128, 0.15);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1116,6 +1144,11 @@ input[type="checkbox"].toggle:checked::after {
   border: 1px solid rgba(107, 114, 128, 0.15);
 }
 
+.mode-strip--unplugged {
+  background: rgba(255, 152, 0, 0.08);
+  border: 1px solid rgba(255, 152, 0, 0.25);
+}
+
 .mode-strip__label {
   font-size: 12px;
   font-weight: 700;
@@ -1141,6 +1174,10 @@ input[type="checkbox"].toggle:checked::after {
 
 .mode-strip--disconnected .mode-strip__label {
   color: var(--text-dim);
+}
+
+.mode-strip--unplugged .mode-strip__label {
+  color: var(--status-amber);
 }
 
 .mode-strip__detail {
@@ -1327,6 +1364,103 @@ input[type="checkbox"].toggle:checked::after {
 
 .toggle-link:hover {
   color: var(--text-secondary);
+}
+
+/* ── Smart Charging Power Button ────────────────────────────────────────── */
+
+.power-btn-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.power-btn__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.power-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 140px;
+  height: 52px;
+  padding: 0 28px;
+  border-radius: 26px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    border-color var(--transition),
+    box-shadow var(--transition),
+    color var(--transition);
+  font-family: var(--font-sans);
+}
+
+.power-btn--off {
+  background: var(--bg-primary);
+  border: 2px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.power-btn--off:hover:not(:disabled) {
+  border-color: var(--text-dim);
+  color: var(--text-primary);
+}
+
+.power-btn--on {
+  background: rgba(0, 212, 170, 0.15);
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 12px rgba(0, 212, 170, 0.25);
+  animation: power-pulse 2s ease-in-out infinite;
+}
+
+.power-btn--on:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.power-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  animation: none;
+}
+
+.power-btn__status {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.power-btn__status--on {
+  color: var(--accent);
+}
+
+.power-btn__status--off {
+  color: var(--text-dim);
+}
+
+@keyframes power-pulse {
+  0%, 100% {
+    border-color: rgba(0, 212, 170, 0.5);
+    box-shadow: 0 0 8px rgba(0, 212, 170, 0.2);
+  }
+  50% {
+    border-color: rgba(0, 212, 170, 1);
+    box-shadow:
+      0 0 16px rgba(0, 212, 170, 0.45),
+      0 0 24px rgba(0, 212, 170, 0.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .power-btn--on { animation: none; }
 }
 
 /* ── Responsive additions ───────────────────────────────────────────────── */

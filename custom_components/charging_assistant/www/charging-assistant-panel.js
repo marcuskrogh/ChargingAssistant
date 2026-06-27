@@ -242,6 +242,7 @@ class HaChargingAssistantPanel extends HTMLElement {
               <span class="live-dot live-dot--stopped" id="conn-dot"></span>
               <span class="live-label live-label--stopped" id="conn-label">CONNECTING</span>
             </div>
+            <div class="panel-nav__status-badge" id="reachability-badge" hidden></div>
           </div>
           <button class="panel-nav__toggle" id="nav-toggle"
                   aria-label="Toggle navigation" aria-expanded="false">
@@ -314,20 +315,37 @@ class HaChargingAssistantPanel extends HTMLElement {
     if (nameEl && this._state.ev_name) {
       nameEl.textContent = this._state.ev_name.toUpperCase();
     }
-    // Update connection indicator.
+    // Update plug status indicator.
     const dot = this.shadowRoot.getElementById('conn-dot');
     const label = this.shadowRoot.getElementById('conn-label');
-    const connected = this._state.car_connected;
+    const pluggedIn = Boolean(this._state.plugged_in ?? this._state.car_connected);
     if (dot) {
-      dot.className = connected
+      dot.className = pluggedIn
         ? 'live-dot live-dot--live'
-        : 'live-dot live-dot--stopped';
+        : 'live-dot live-dot--amber';
     }
     if (label) {
-      label.textContent = connected ? 'CONNECTED' : 'AWAY';
-      label.className = connected
+      label.textContent = pluggedIn ? 'PLUGGED IN' : 'NOT PLUGGED IN';
+      label.className = pluggedIn
         ? 'live-label live-label--live'
-        : 'live-label live-label--stopped';
+        : 'live-label live-label--amber';
+    }
+    // Secondary car reachability badge (informational only).
+    const reachBadge = this.shadowRoot.getElementById('reachability-badge');
+    if (reachBadge) {
+      const carReachable = this._state.car_reachable;
+      if (carReachable === false) {
+        reachBadge.hidden = false;
+        reachBadge.className = 'panel-nav__status-badge panel-nav__status-badge--offline';
+        reachBadge.textContent = 'CAR OFFLINE';
+      } else if (carReachable === true && this._state.has_soc_sensor) {
+        reachBadge.hidden = false;
+        reachBadge.className = 'panel-nav__status-badge panel-nav__status-badge--live';
+        reachBadge.textContent = 'DATA LIVE';
+      } else {
+        reachBadge.hidden = true;
+        reachBadge.textContent = '';
+      }
     }
   }
 }
