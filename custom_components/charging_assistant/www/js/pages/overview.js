@@ -383,7 +383,7 @@ function buildChargingScheduleCard(state) {
 
 // ── Charge Windows card (WP2 — visual pill layout) ─────────────────────────
 
-function buildChargeWindowsCard(state) {
+function buildChargeWindowsCard(state, title = 'Upcoming Charge Windows') {
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtSeconds = state.update_interval_s || 1800;
@@ -419,7 +419,7 @@ function buildChargeWindowsCard(state) {
   if (powerForecast.length === 0) {
     return `
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-header"><span class="card-title">Upcoming Charge Windows</span></div>
+        <div class="card-header"><span class="card-title">${title}</span></div>
         <div class="card-body"><p style="font-size:12px;color:#6b7280;">No forecast data yet. Waiting for next update cycle...</p></div>
       </div>`;
   }
@@ -427,7 +427,7 @@ function buildChargeWindowsCard(state) {
   if (blocks.length === 0) {
     return `
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-header"><span class="card-title">Upcoming Charge Windows</span></div>
+        <div class="card-header"><span class="card-title">${title}</span></div>
         <div class="card-body"><p style="font-size:12px;color:#6b7280;">No charging windows in the forecast. Battery may already be at target, or prices are uniformly high.</p></div>
       </div>`;
   }
@@ -457,7 +457,7 @@ function buildChargeWindowsCard(state) {
   return `
     <div class="card" style="margin-bottom:16px;">
       <div class="card-header">
-        <span class="card-title">Upcoming Charge Windows</span>
+        <span class="card-title">${title}</span>
         <span style="font-size:11px;color:#9aa0a8;">${blocks.length} window${ blocks.length !== 1 ? 's' : '' }</span>
       </div>
       <div class="card-body">
@@ -552,22 +552,18 @@ function buildDepartureInline(state) {
 // ── Hero Status card (WP2) ─────────────────────────────────────────────────
 
 function buildHeroStatus(state, kpis) {
-  const soc       = kpis.socPct  ?? 0;
+  const soc       = kpis.socPct;   // may be null when sensor is unavailable
   const minSoc    = kpis.minSocPct    ?? 20;
   const targetSoc = kpis.targetSocPct ?? 80;
 
   // SoC bar fill colour class
-  const socFillClass = soc < minSoc    ? 'soc-bar__fill--low'
+  const socFillClass = soc == null      ? ''
+                     : soc < minSoc    ? 'soc-bar__fill--low'
                      : soc < targetSoc ? 'soc-bar__fill--medium'
                      : '';
 
   const minMarkerLeft    = `${Math.min(100, Math.max(0, minSoc))}%`;
   const targetMarkerLeft = `${Math.min(100, Math.max(0, targetSoc))}%`;
-
-  // Connection badge
-  const connBadge = kpis.carConnected
-    ? `<span class="badge-connected">&#9679; CONNECTED</span>`
-    : `<span class="badge-disconnected">&#9679; DISCONNECTED</span>`;
 
   // Mode strip content
   let modeClass  = 'mode-strip--idle';
@@ -576,8 +572,8 @@ function buildHeroStatus(state, kpis) {
 
   if (!kpis.carConnected) {
     modeClass  = 'mode-strip--disconnected';
-    modeLabel  = 'CAR DISCONNECTED';
-    modeDetail = 'Plug in to start smart charging';
+    modeLabel  = 'CAR AWAY';
+    modeDetail = 'Connect vehicle to resume smart charging';
   } else if (kpis.forceCharging) {
     modeClass = 'mode-strip--charging';
     modeLabel = 'FORCE CHARGING';
@@ -636,31 +632,28 @@ function buildHeroStatus(state, kpis) {
 
   const targetSocStr = `${Math.round(targetSoc)}%`;
 
-  // Force-charge button (inline in hero)
-  const forceBtn = kpis.forceCharging
-    ? `<button class="btn-danger btn-sm" id="btn-force-charge">&#9889; FORCE CHARGING ACTIVE</button>`
-    : `<button class="btn-secondary btn-sm" id="btn-force-charge">&#9889; ${state.advisory_mode ? 'Force Advisory 1h' : 'Force Charge 1h'}</button>`;
+  // Force-charge button (inline in hero, only when connected)
+  const forceBtn = kpis.carConnected
+    ? (kpis.forceCharging
+        ? `<button class="btn-danger btn-sm" id="btn-force-charge">&#9889; FORCE CHARGING ACTIVE</button>`
+        : `<button class="btn-secondary btn-sm" id="btn-force-charge">&#9889; ${state.advisory_mode ? 'Force Advisory 1h' : 'Force Charge 1h'}</button>`)
+    : '';
 
   return `
     <div class="hero-status" style="margin-bottom:16px;">
-      <!-- Header row: vehicle name + connection badge -->
-      <div class="hero-status__header">
-        <span class="hero-status__vehicle">${kpis.evName}</span>
-        ${connBadge}
-      </div>
-
-      <!-- Large SoC number -->
+      <!-- Large SoC number — nav bar already shows vehicle name and connection status -->
       <div class="hero-status__soc-display">
-        <span class="hero-status__soc-value">${kpis.socPct != null ? Math.round(kpis.socPct) : '&mdash;'}</span>
-        <span class="hero-status__soc-unit">%${ !state.has_soc_sensor ? '<span style="font-size:11px;color:#ff9800;margin-left:4px;">manual</span>' : '' }</span>
+        <span class="hero-status__soc-value" style="${!kpis.carConnected && soc != null ? 'color:#6b7280;' : ''}">${soc != null ? Math.round(soc) : '&mdash;'}</span>
+        <span class="hero-status__soc-unit">%${ !state.has_soc_sensor ? '<span style="font-size:11px;color:#ff9800;margin-left:4px;">manual</span>' : '' }${ !kpis.carConnected && soc != null ? '<span style="font-size:10px;color:#6b7280;margin-left:6px;">last reading</span>' : '' }</span>
       </div>
 
+      ${ soc != null ? `
       <!-- Horizontal SoC bar -->
       <div class="soc-bar" style="margin-bottom:14px;">
-        <div class="soc-bar__fill ${socFillClass}" style="width:${Math.max(0,Math.min(100,soc)).toFixed(1)}%;"></div>
+        <div class="soc-bar__fill ${socFillClass}" style="width:${Math.max(0,Math.min(100,soc)).toFixed(1)}%;${ !kpis.carConnected ? 'background:#4a5058;' : '' }"></div>
         <div class="soc-bar__marker" style="left:${minMarkerLeft};" title="Min SoC: ${Math.round(minSoc)}%"></div>
         <div class="soc-bar__marker" style="left:${targetMarkerLeft};border-color:#ff9800;" title="Target SoC: ${Math.round(targetSoc)}%"></div>
-      </div>
+      </div>` : '' }
 
       <!-- Mode strip -->
       <div class="mode-strip ${modeClass}" style="margin-bottom:14px;">
@@ -668,12 +661,13 @@ function buildHeroStatus(state, kpis) {
         ${ modeDetail ? `<span class="mode-strip__detail">${modeDetail}</span>` : '' }
       </div>
 
-      <!-- Secondary metrics row -->
+      <!-- Secondary metrics row — only show charging power when car is connected -->
       <div class="hero-status__metrics">
+        ${ kpis.carConnected ? `
         <div class="hero-metric">
           <div class="hero-metric__value">${chargingPowerStr}</div>
           <div class="hero-metric__label">Charging Power</div>
-        </div>
+        </div>` : '' }
         <div class="hero-metric">
           <div class="hero-metric__value" style="font-size:15px;">${departureStr}</div>
           <div class="hero-metric__label">Next Departure</div>
@@ -692,15 +686,13 @@ function buildHeroStatus(state, kpis) {
         <div class="session-kpi-row">
           <div class="session-kpi">
             <div class="session-kpi__value">${kpis.sessionEnergy != null ? kpis.sessionEnergy.toFixed(1) : '0.0'} <span style="font-size:12px;font-weight:400;">kWh</span></div>
-            <div class="session-kpi__label">Session Energy</div>
+            <div class="session-kpi__label">${kpis.carConnected ? 'Session Energy' : 'Last Session Energy'}</div>
           </div>
           <div class="session-kpi">
             <div class="session-kpi__value">${kpis.sessionCost != null ? kpis.sessionCost.toFixed(2) : '0.00'} <span style="font-size:12px;font-weight:400;">&euro;</span></div>
-            <div class="session-kpi__label">Session Cost</div>
+            <div class="session-kpi__label">${kpis.carConnected ? 'Session Cost' : 'Last Session Cost'}</div>
           </div>
-          <div class="session-kpi" style="align-self:flex-end;">
-            ${forceBtn}
-          </div>
+          ${ forceBtn ? `<div class="session-kpi" style="align-self:flex-end;">${forceBtn}</div>` : '' }
         </div>
       </div>
     </div>
@@ -711,21 +703,22 @@ function buildHeroStatus(state, kpis) {
 
 export function renderOverview(container, state, conn) {
   const kpis = computeKpis(state);
+  const disconnected = !kpis.carConnected;
 
   container.innerHTML = `
     ${buildAdvisoryBanner(state)}
     ${buildHeroStatus(state, kpis)}
-    ${buildManualSocCard(state)}
+    ${disconnected ? '' : buildManualSocCard(state)}
 
     <div class="card" style="margin-bottom:16px;">
       <div class="card-header">
-        <span class="card-title">48h Forecast</span>
-        <span style="font-size:11px;color:#6b7280;">Price &amp; Charging Plan</span>
+        <span class="card-title">${disconnected ? 'Price Forecast' : '48h Forecast'}</span>
+        <span style="font-size:11px;color:#6b7280;">${disconnected ? 'Best times to plug in' : 'Price &amp; Charging Plan'}</span>
       </div>
       <div class="card-body">${buildForecastChart(state)}</div>
     </div>
 
-    ${buildChargeWindowsCard(state)}
+    ${buildChargeWindowsCard(state, disconnected ? 'Best Charge Windows' : 'Upcoming Charge Windows')}
     ${buildDepartureInline(state)}
   `;
 
