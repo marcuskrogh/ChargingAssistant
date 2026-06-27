@@ -324,7 +324,7 @@ class HaChargingAssistantPanel extends HTMLElement {
         : 'live-dot live-dot--stopped';
     }
     if (label) {
-      label.textContent = connected ? 'CONNECTED' : 'DISCONNECTED';
+      label.textContent = connected ? 'CONNECTED' : 'AWAY';
       label.className = connected
         ? 'live-label live-label--live'
         : 'live-label live-label--stopped';
