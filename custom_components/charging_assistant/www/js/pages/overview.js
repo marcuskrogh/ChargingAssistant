@@ -1,6 +1,8 @@
 /**
  * overview.js — EV status, KPIs, SoC gauge, forecast chart,
  * charging schedule table, departure setter, force-charge.
+ *
+ * WP2: Redesigned hero status section with new CSS classes from industrial.css.
  */
 
 import { formatPrice, formatPower, formatEnergy, formatSoc, formatTime, buildTimeLabels } from '../utils.js';
@@ -22,29 +24,24 @@ function showToast(message, type = 'success') {
   setTimeout(() => toast.remove(), 3000);
 }
 
-// ── Advisory mode banner ────────────────────────────────────────────────────
+// ── Advisory mode banner (compact, 2-line) ─────────────────────────────────
 
 function buildAdvisoryBanner(state) {
   if (!state.advisory_mode) return '';
   const missingItems = [];
-  if (!state.has_charger_entity)     missingItems.push('charger entity');
-  if (!state.has_soc_sensor)         missingItems.push('SoC sensor');
-  if (!state.has_car_connected_sensor) missingItems.push('car connected sensor');
+  if (!state.has_charger_entity)        missingItems.push('charger entity');
+  if (!state.has_soc_sensor)            missingItems.push('SoC sensor');
+  if (!state.has_car_connected_sensor)  missingItems.push('car connected sensor');
+  const missingStr = missingItems.length ? ` Missing: ${missingItems.join(', ')}.` : '';
   return `
-    <div style="background:rgba(255,152,0,0.1);border:1px solid rgba(255,152,0,0.4);
-                border-radius:8px;padding:14px 18px;margin-bottom:20px;
-                display:flex;align-items:flex-start;gap:12px;">
-      <span style="font-size:20px;line-height:1.2;">&#9889;</span>
-      <div>
-        <div style="font-weight:700;font-size:12px;color:#ff9800;letter-spacing:0.08em;margin-bottom:5px;">
-          ADVISORY MODE
-        </div>
-        <div style="font-size:12px;color:#9aa0a8;line-height:1.7;">
-          Charging Assistant is computing the optimal schedule but is not controlling any hardware
-          ${ missingItems.length ? '(missing: ' + missingItems.join(', ') + ')' : '' }.
-          Follow the <strong style="color:#e8eaed;">Charging Schedule</strong> below to plug in and out at the optimal times.
-          ${ !state.has_soc_sensor ? '<br>Set your current battery level below to get an accurate schedule.' : '' }
-        </div>
+    <div style="background:rgba(255,152,0,0.08);border-left:3px solid #ff9800;
+                border-radius:4px;padding:10px 14px;margin-bottom:14px;
+                display:flex;align-items:center;gap:10px;font-size:12px;">
+      <span style="font-size:16px;line-height:1;">&#9889;</span>
+      <div style="color:#c8a96e;line-height:1.5;">
+        <strong style="color:#ff9800;">Advisory mode</strong>${missingStr}
+        Follow the charging schedule below.
+        ${ !state.has_soc_sensor ? ' Set your current battery level in the card below.' : '' }
       </div>
     </div>
   `;
@@ -86,7 +83,7 @@ function buildManualSocCard(state) {
   `;
 }
 
-// ── SoC gauge SVG ─────────────────────────────────────────────────────────
+// ── SoC gauge SVG (kept for WP3 use, not rendered in main flow) ────────────
 
 function buildGaugeSvg(socPct, targetSocPct, minSocPct, isCharging) {
   const R = 80, cx = 110, cy = 110, strokeW = 14;
@@ -143,7 +140,7 @@ function buildGaugeSvg(socPct, targetSocPct, minSocPct, isCharging) {
   `;
 }
 
-// ── Forecast chart ─────────────────────────────────────────────────────────
+// ── Stacked forecast charts (WP3) ──────────────────────────────────────────
 
 function buildForecastChart(state) {
   const horizon       = state.horizon || 24;
@@ -155,71 +152,139 @@ function buildForecastChart(state) {
   const n = Math.min(horizon, Math.max(socForecast.length, priceForecast.length, 1));
   if (n === 0) return '<p style="color:#6b7280;font-size:12px;">No forecast data.</p>';
 
-  const W = 580, H = 200, padL = 36, padR = 10, padT = 12, padB = 30;
-  const chartW = W - padL - padR, chartH = H - padT - padB;
+  const W = 560, padL = 6, padR = 6;
+  const chartW = W - padL - padR;
+  const barW   = chartW / n;
 
-  const prices = priceForecast.slice(0, n).map(Number).filter(v => !isNaN(v));
-  const maxPrice = prices.length ? Math.max(...prices) * 1.15 : 0.5;
+  function xCenter(i) { return padL + i * barW + barW / 2; }
 
-  function socY(pct)  { return padT + chartH - (Math.max(0, Math.min(100, pct)) / 100) * chartH; }
-  function priceY(p)  { return padT + chartH - (Math.max(0, p) / maxPrice) * chartH; }
-  function xAt(i)     { return padL + (i / (n - 1 || 1)) * chartW; }
+  const prices   = priceForecast.slice(0, n).map(Number);
+  const validPrices = prices.filter(v => !isNaN(v));
+  const minPrice = validPrices.length ? Math.min(...validPrices) : 0;
+  const maxPrice = validPrices.length ? Math.max(...validPrices) * 1.08 : 0.5;
+  const avgPrice = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
+
+  // Shared X-axis time labels (rendered once, between the two charts)
+  const timeLabels = buildTimeLabels(n, dtSeconds);
+  const labelStep  = Math.max(1, Math.round(n / 6));
+  let xLabels = '';
+  for (let i = 0; i < n; i += labelStep) {
+    const d   = new Date(timeLabels[i]);
+    const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+    const isNewDay = d.getHours() === 0 && d.getMinutes() === 0;
+    xLabels += `<text x="${xCenter(i).toFixed(1)}" y="14"
+      font-size="9" fill="${isNewDay ? '#9aa0a8' : '#6b7280'}"
+      text-anchor="middle" font-weight="${isNewDay ? '600' : '400'}">${txt}</text>`;
+  }
+
+  // ── Chart 1: Price bars + charging overlay ──────────────────────────────
+  const PH = 110, pPadT = 8, pPadB = 4;
+  const pChartH = PH - pPadT - pPadB;
+
+  function priceY(p) {
+    return pPadT + pChartH - (Math.max(0, p) / (maxPrice || 1)) * pChartH;
+  }
+
+  function barColor(p) {
+    if (isNaN(p) || !validPrices.length) return '#6b7280';
+    const range = maxPrice - minPrice || 1;
+    const ratio = (p - minPrice) / range;
+    if (ratio < 0.33) return '#4caf50';
+    if (ratio < 0.66) return '#ff9800';
+    return '#f44336';
+  }
 
   let priceBars = '';
   for (let i = 0; i < n; i++) {
-    const p = parseFloat(priceForecast[i]);
+    const p  = prices[i];
     if (isNaN(p)) continue;
-    const barW = chartW / n;
-    const bx = padL + i * barW, by = priceY(p), bh = padT + chartH - by;
-    priceBars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${(barW - 1).toFixed(1)}" height="${bh.toFixed(1)}" fill="#81c784" opacity="0.25" rx="1"/>`;
+    const bx = padL + i * barW;
+    const by = priceY(p);
+    const bh = pPadT + pChartH - by;
+    const pw = parseFloat(powerForecast[i]);
+    const charging = !isNaN(pw) && pw > 0.05;
+
+    priceBars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${(barW - 0.5).toFixed(1)}" height="${bh.toFixed(1)}" fill="${barColor(p)}" rx="1" opacity="0.75"/>`;
+    if (charging) {
+      // Teal top cap on charging bars so charging periods are unmistakably clear
+      priceBars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${(barW - 0.5).toFixed(1)}" height="${Math.min(bh, 4).toFixed(1)}" fill="#00d4aa" rx="1"/>`;
+      priceBars += `<rect x="${bx.toFixed(1)}" y="${(by + Math.min(bh, 4)).toFixed(1)}" width="${(barW - 0.5).toFixed(1)}" height="${Math.max(0, bh - 4).toFixed(1)}" fill="rgba(0,212,170,0.3)" rx="0"/>`;
+    }
   }
 
-  const maxPower = Math.max(...powerForecast.slice(0, n).map(Number).filter(v => !isNaN(v) && v > 0), 0.01);
-  const pwrPts = [];
-  for (let i = 0; i < n; i++) {
-    const pw = parseFloat(powerForecast[i]);
-    if (!isNaN(pw)) pwrPts.push(`${xAt(i).toFixed(1)},${(padT + chartH - (Math.max(0, pw) / maxPower) * chartH).toFixed(1)}`);
+  const avgY    = priceY(avgPrice);
+  const avgLine = validPrices.length
+    ? `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${avgY.toFixed(1)}"
+         stroke="#9aa0a8" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
+       <text x="${(W - padR - 2).toFixed(1)}" y="${(avgY - 3).toFixed(1)}" font-size="8" fill="#6b7280" text-anchor="end">avg</text>`
+    : '';
+
+  const maxPriceLabel = validPrices.length
+    ? `<text x="${(padL + 2).toFixed(1)}" y="${(pPadT + 10).toFixed(1)}" font-size="8" fill="#6b7280">${maxPrice.toFixed(2)} €/kWh</text>`
+    : '';
+
+  const priceSvg = `
+    <div class="chart-mini" style="margin-bottom:0;">
+      <div class="chart-mini__title">Price
+        <span style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-weight:400;color:#6b7280;">
+          <span style="display:inline-block;width:10px;height:4px;background:#00d4aa;border-radius:2px;"></span>= charging
+        </span>
+      </div>
+      <svg viewBox="0 0 ${W} ${PH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${PH}px;display:block;overflow:visible;">
+        ${priceBars}${avgLine}${maxPriceLabel}
+      </svg>
+    </div>`;
+
+  // Shared time axis between the two charts
+  const axisH = 20;
+  const axisSvg = `<svg viewBox="0 0 ${W} ${axisH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${axisH}px;display:block;">${xLabels}</svg>`;
+
+  // ── Chart 2: SoC trajectory ─────────────────────────────────────────────
+  const SH = 80, sPadT = 8, sPadB = 4;
+  const sChartH = SH - sPadT - sPadB;
+  const minSocPct    = state.min_soc_pct    ?? 20;
+  const targetSocPct = state.target_soc_pct ?? 80;
+
+  function socY(pct) {
+    return sPadT + sChartH - (Math.max(0, Math.min(100, pct)) / 100) * sChartH;
   }
-  const powerFill = pwrPts.length >= 2
-    ? `<polygon points="${padL.toFixed(1)},${(padT + chartH).toFixed(1)} ${pwrPts.join(' ')} ${xAt(n-1).toFixed(1)},${(padT + chartH).toFixed(1)}"
-         fill="rgba(0,212,170,0.22)" stroke="#00d4aa" stroke-width="1.5"/>` : '';
 
   const socPts = [];
   for (let i = 0; i < n; i++) {
     const s = parseFloat(socForecast[i]);
-    if (!isNaN(s)) socPts.push(`${xAt(i).toFixed(1)},${socY(s).toFixed(1)}`);
-  }
-  const socLine = socPts.length >= 2
-    ? `<polyline points="${socPts.join(' ')}" fill="none" stroke="#4fc3f7" stroke-width="2" stroke-linejoin="round"/>` : '';
-
-  const labels = buildTimeLabels(n, dtSeconds);
-  let xLabels = '', yLabels = '';
-  const step = Math.max(1, Math.round(n / 8));
-  for (let i = 0; i < n; i += step) {
-    const d = new Date(labels[i]);
-    const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-    xLabels += `<text x="${xAt(i).toFixed(1)}" y="${H - 6}" font-size="9" fill="#6b7280" text-anchor="middle">${txt}</text>`;
-  }
-  for (const tick of [0, 25, 50, 75, 100]) {
-    const ty = socY(tick);
-    yLabels += `<text x="${padL - 4}" y="${ty.toFixed(1)}" font-size="9" fill="#6b7280" text-anchor="end" dominant-baseline="middle">${tick}</text>`;
-    yLabels += `<line x1="${padL}" y1="${ty.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#363b44" stroke-width="0.5" stroke-dasharray="3,3"/>`;
+    if (!isNaN(s)) socPts.push(`${xCenter(i).toFixed(1)},${socY(s).toFixed(1)}`);
   }
 
-  return `
-    <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${H}px;display:block;">
-      <rect x="${padL}" y="2" width="10" height="6" fill="rgba(0,212,170,0.22)" stroke="#00d4aa" stroke-width="1"/>
-      <text x="${padL + 14}" y="8" font-size="9" fill="#9aa0a8">Power</text>
-      <line x1="${padL + 55}" y1="5" x2="${padL + 65}" y2="5" stroke="#4fc3f7" stroke-width="2"/>
-      <text x="${padL + 69}" y="8" font-size="9" fill="#9aa0a8">SoC %</text>
-      <rect x="${padL + 110}" y="2" width="10" height="6" fill="#81c784" opacity="0.5"/>
-      <text x="${padL + 124}" y="8" font-size="9" fill="#9aa0a8">Price</text>
-      ${yLabels}${priceBars}${powerFill}${socLine}${xLabels}
-    </svg>
-  `;
+  let socContent = '';
+  if (socPts.length >= 2) {
+    const firstX = xCenter(0), lastX = xCenter(socPts.length - 1);
+    const bottomY = sPadT + sChartH;
+    socContent += `<polygon points="${firstX.toFixed(1)},${bottomY.toFixed(1)} ${socPts.join(' ')} ${lastX.toFixed(1)},${bottomY.toFixed(1)}"
+                     fill="rgba(79,195,247,0.1)" stroke="none"/>`;
+    socContent += `<polyline points="${socPts.join(' ')}" fill="none" stroke="#4fc3f7" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+
+  const minY    = socY(minSocPct);
+  const tgtY    = socY(targetSocPct);
+  socContent += `<line x1="${padL}" y1="${minY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${minY.toFixed(1)}"
+                   stroke="#f44336" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
+                 <text x="${(W-padR-2).toFixed(1)}" y="${(minY-3).toFixed(1)}" font-size="8" fill="#f44336" text-anchor="end">min ${Math.round(minSocPct)}%</text>`;
+  socContent += `<line x1="${padL}" y1="${tgtY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${tgtY.toFixed(1)}"
+                   stroke="#ff9800" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
+                 <text x="${(W-padR-2).toFixed(1)}" y="${(tgtY-3).toFixed(1)}" font-size="8" fill="#ff9800" text-anchor="end">target ${Math.round(targetSocPct)}%</text>`;
+
+  const socSvg = socPts.length >= 2 ? `
+    <div class="chart-mini">
+      <div class="chart-mini__title">Battery Trajectory</div>
+      <svg viewBox="0 0 ${W} ${SH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${SH}px;display:block;overflow:visible;">
+        ${socContent}
+      </svg>
+    </div>` : '';
+
+  return `<div class="chart-stack">${priceSvg}${axisSvg}${socSvg}</div>`;
 }
 
-// ── Charging schedule table ────────────────────────────────────────────────
+// ── Charging schedule table (kept as fallback) ─────────────────────────────
 
 function buildChargingScheduleCard(state) {
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
@@ -316,10 +381,100 @@ function buildChargingScheduleCard(state) {
   `;
 }
 
-// ── Departure card ─────────────────────────────────────────────────────────
+// ── Charge Windows card (WP2 — visual pill layout) ─────────────────────────
 
-function buildDepartureCard(state) {
-  const depTime  = state.departure_time || null;
+function buildChargeWindowsCard(state) {
+  const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
+  const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
+  const dtSeconds = state.update_interval_s || 1800;
+  const now = new Date();
+
+  // Re-use same block-detection logic as buildChargingScheduleCard
+  const blocks = [];
+  let inBlock = false, blockStart = 0;
+  for (let i = 0; i <= powerForecast.length; i++) {
+    const charging = i < powerForecast.length && powerForecast[i] > 0.01;
+    if (charging && !inBlock) { inBlock = true; blockStart = i; }
+    else if (!charging && inBlock) {
+      inBlock = false;
+      const startTime = new Date(now.getTime() + blockStart * dtSeconds * 1000);
+      const endTime   = new Date(now.getTime() + i * dtSeconds * 1000);
+      const bPrices   = priceForecast.slice(blockStart, i).map(Number).filter(v => !isNaN(v));
+      const bPowers   = powerForecast.slice(blockStart, i).map(Number).filter(v => !isNaN(v));
+      const avgPrice  = bPrices.length ? bPrices.reduce((a,b)=>a+b,0)/bPrices.length : null;
+      const energyKwh = bPowers.reduce((a,p) => a + p * dtSeconds / 3600, 0);
+      blocks.push({ startTime, endTime, avgPrice, energyKwh });
+    }
+  }
+
+  const isToday = d => d.toDateString() === now.toDateString();
+  const isTomorrow = d => {
+    const t = new Date(now); t.setDate(t.getDate() + 1);
+    return d.toDateString() === t.toDateString();
+  };
+  const fmtTime = d => d.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit', hour12:false });
+  const fmtDay  = d => isToday(d) ? 'Today' : isTomorrow(d) ? 'Tomorrow'
+    : d.toLocaleDateString(undefined, { weekday:'short', month:'short', day:'numeric' });
+
+  if (powerForecast.length === 0) {
+    return `
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header"><span class="card-title">Upcoming Charge Windows</span></div>
+        <div class="card-body"><p style="font-size:12px;color:#6b7280;">No forecast data yet. Waiting for next update cycle...</p></div>
+      </div>`;
+  }
+
+  if (blocks.length === 0) {
+    return `
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header"><span class="card-title">Upcoming Charge Windows</span></div>
+        <div class="card-body"><p style="font-size:12px;color:#6b7280;">No charging windows in the forecast. Battery may already be at target, or prices are uniformly high.</p></div>
+      </div>`;
+  }
+
+  const SHOW_DEFAULT = 3;
+  const visible = blocks.slice(0, SHOW_DEFAULT);
+  const hidden  = blocks.slice(SHOW_DEFAULT);
+
+  const renderWindow = (b, idx, hidden = false) => `
+    <div class="charge-window${hidden ? ' charge-window--hidden' : ''}"
+         data-window-idx="${idx}"
+         style="${hidden ? 'display:none;' : ''}">
+      <div style="flex:1">
+        <div class="charge-window__day">${fmtDay(b.startTime)}</div>
+        <div class="charge-window__time">${fmtTime(b.startTime)} &ndash; ${fmtTime(b.endTime)}</div>
+      </div>
+      <div class="charge-window__energy">~${b.energyKwh.toFixed(1)} kWh</div>
+      <div class="charge-window__price">${b.avgPrice != null ? (b.avgPrice * 100).toFixed(1) + '&#162;/kWh' : '&mdash;'}</div>
+    </div>`;
+
+  const visibleHtml  = visible.map((b, i) => renderWindow(b, i, false)).join('');
+  const hiddenHtml   = hidden.map((b, i) => renderWindow(b, SHOW_DEFAULT + i, true)).join('');
+  const moreBtn      = hidden.length > 0
+    ? `<button class="toggle-link" id="btn-show-all-windows" style="margin-top:10px;">+${hidden.length} more</button>`
+    : '';
+
+  return `
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">Upcoming Charge Windows</span>
+        <span style="font-size:11px;color:#9aa0a8;">${blocks.length} window${ blocks.length !== 1 ? 's' : '' }</span>
+      </div>
+      <div class="card-body">
+        <div class="charge-windows">
+          ${visibleHtml}
+          ${hiddenHtml}
+        </div>
+        ${moreBtn}
+      </div>
+    </div>
+  `;
+}
+
+// ── Departure inline card (WP2 — always-visible with inline edit) ──────────
+
+function buildDepartureInline(state) {
+  const depTime   = state.departure_time || null;
   const targetSoc = state.target_soc_pct ?? 80;
 
   function toLocalInput(isoStr) {
@@ -337,21 +492,44 @@ function buildDepartureCard(state) {
     const ms = new Date(isoStr).getTime() - Date.now();
     if (ms <= 0) return 'Departure passed';
     const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
-    return h > 0 ? `${h}h ${m}m remaining` : `${m}m remaining`;
+    return h > 0 ? `in ${h}h ${m}m` : `in ${m}m`;
   }
+
+  function shortDepTime(isoStr) {
+    if (!isoStr) return '';
+    try {
+      const d = new Date(isoStr);
+      if (isNaN(d)) return '';
+      const time = d.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit', hour12:false });
+      const day  = d.toLocaleDateString(undefined, { weekday:'short' });
+      return `${time} ${day}`;
+    } catch { return ''; }
+  }
+
+  const remaining = timeRemaining(depTime);
+  const shortTime = shortDepTime(depTime);
+
+  const depDisplay = depTime
+    ? `<div class="departure-inline">
+        <div style="flex:1">
+          <div class="departure-inline__remaining">${remaining || ''}</div>
+          <div class="departure-inline__time">${shortTime}</div>
+        </div>
+        <span class="departure-inline__target">&rarr; ${Math.round(targetSoc)}%</span>
+      </div>`
+    : `<div style="color:var(--text-dim,#9aa0a8);font-size:13px;">
+        No departure set &mdash;
+        <button class="toggle-link" id="btn-edit-departure-empty">Set departure time</button>
+      </div>`;
 
   return `
     <div class="card" style="margin-bottom:16px;">
       <div class="card-header">
         <span class="card-title">Next Departure</span>
-        <button class="btn-secondary btn-sm" id="btn-show-departure-form">Set Departure</button>
+        <button class="btn-secondary btn-sm" id="btn-edit-departure">Edit</button>
       </div>
       <div class="card-body">
-        ${ depTime
-          ? `<div style="font-size:14px;color:#e8eaed;margin-bottom:6px;">&#128336; ${formatTime(depTime)}</div>
-             <div style="font-size:12px;color:#9aa0a8;">Target: ${Math.round(targetSoc)}% SoC</div>
-             ${ timeRemaining(depTime) ? `<div style="font-size:11px;color:#6b7280;margin-top:4px;">${timeRemaining(depTime)}</div>` : '' }`
-          : '<div style="font-size:12px;color:#6b7280;">No departure set.</div>' }
+        ${depDisplay}
         <div id="departure-form" style="display:none;margin-top:16px;padding-top:16px;border-top:1px solid #363b44;">
           <div class="form-group">
             <label class="form-label">Departure time</label>
@@ -371,105 +549,198 @@ function buildDepartureCard(state) {
   `;
 }
 
+// ── Hero Status card (WP2) ─────────────────────────────────────────────────
+
+function buildHeroStatus(state, kpis) {
+  const soc       = kpis.socPct  ?? 0;
+  const minSoc    = kpis.minSocPct    ?? 20;
+  const targetSoc = kpis.targetSocPct ?? 80;
+
+  // SoC bar fill colour class
+  const socFillClass = soc < minSoc    ? 'soc-bar__fill--low'
+                     : soc < targetSoc ? 'soc-bar__fill--medium'
+                     : '';
+
+  const minMarkerLeft    = `${Math.min(100, Math.max(0, minSoc))}%`;
+  const targetMarkerLeft = `${Math.min(100, Math.max(0, targetSoc))}%`;
+
+  // Connection badge
+  const connBadge = kpis.carConnected
+    ? `<span class="badge-connected">&#9679; CONNECTED</span>`
+    : `<span class="badge-disconnected">&#9679; DISCONNECTED</span>`;
+
+  // Mode strip content
+  let modeClass  = 'mode-strip--idle';
+  let modeLabel  = 'SMART IDLE';
+  let modeDetail = '';
+
+  if (!kpis.carConnected) {
+    modeClass  = 'mode-strip--disconnected';
+    modeLabel  = 'CAR DISCONNECTED';
+    modeDetail = 'Plug in to start smart charging';
+  } else if (kpis.forceCharging) {
+    modeClass = 'mode-strip--charging';
+    modeLabel = 'FORCE CHARGING';
+    // Estimate remaining force-charge time from departure or fixed 60m window
+    modeDetail = 'Active &mdash; override in effect';
+  } else if (state.advisory_mode) {
+    modeClass  = 'mode-strip--advisory';
+    modeLabel  = 'ADVISORY MODE';
+    modeDetail = 'Follow the schedule below';
+  } else if (!kpis.systemEnabled) {
+    modeClass  = 'mode-strip--manual';
+    modeLabel  = 'MANUAL CONTROL';
+    modeDetail = 'Smart charging disabled';
+  } else if (kpis.isCharging) {
+    modeClass = 'mode-strip--charging';
+    modeLabel = 'CHARGING';
+    const pwrStr = kpis.chargingPower != null ? ` &middot; ${kpis.chargingPower.toFixed(1)} kW` : '';
+    const etaStr = kpis.estimatedFullTime
+      ? ` &middot; Est. full by ${new Date(kpis.estimatedFullTime).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',hour12:false})}`
+      : '';
+    modeDetail = pwrStr || etaStr ? `${pwrStr}${etaStr}`.replace(/^ &middot; /, '') : '';
+  } else {
+    // Smart idle — look for next charge window
+    modeClass  = 'mode-strip--idle';
+    modeLabel  = 'SMART IDLE';
+    // Try to get next charge window start from power_forecast
+    const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
+    const dtSeconds = state.update_interval_s || 1800;
+    const now = new Date();
+    const nextChargeIdx = powerForecast.findIndex(p => p > 0.01);
+    if (nextChargeIdx >= 0) {
+      const nextStart = new Date(now.getTime() + nextChargeIdx * dtSeconds * 1000);
+      const timeStr   = nextStart.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit', hour12:false });
+      modeDetail = `Next charge window: ${timeStr}`;
+    } else {
+      modeDetail = 'Waiting for optimal price window';
+    }
+  }
+
+  // Secondary metrics
+  const chargingPowerStr = (kpis.chargingPower != null && kpis.chargingPower > 0)
+    ? `${kpis.chargingPower.toFixed(1)} kW`
+    : '&mdash;';
+
+  let departureStr = '&mdash;';
+  if (kpis.departureTime) {
+    try {
+      const d = new Date(kpis.departureTime);
+      if (!isNaN(d)) {
+        const time = d.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit', hour12:false });
+        const day  = d.toLocaleDateString(undefined, { weekday:'short' });
+        departureStr = `${time} ${day}`;
+      }
+    } catch { /* ignore */ }
+  }
+
+  const targetSocStr = `${Math.round(targetSoc)}%`;
+
+  // Force-charge button (inline in hero)
+  const forceBtn = kpis.forceCharging
+    ? `<button class="btn-danger btn-sm" id="btn-force-charge">&#9889; FORCE CHARGING ACTIVE</button>`
+    : `<button class="btn-secondary btn-sm" id="btn-force-charge">&#9889; ${state.advisory_mode ? 'Force Advisory 1h' : 'Force Charge 1h'}</button>`;
+
+  return `
+    <div class="hero-status" style="margin-bottom:16px;">
+      <!-- Header row: vehicle name + connection badge -->
+      <div class="hero-status__header">
+        <span class="hero-status__vehicle">${kpis.evName}</span>
+        ${connBadge}
+      </div>
+
+      <!-- Large SoC number -->
+      <div class="hero-status__soc-display">
+        <span class="hero-status__soc-value">${kpis.socPct != null ? Math.round(kpis.socPct) : '&mdash;'}</span>
+        <span class="hero-status__soc-unit">%${ !state.has_soc_sensor ? '<span style="font-size:11px;color:#ff9800;margin-left:4px;">manual</span>' : '' }</span>
+      </div>
+
+      <!-- Horizontal SoC bar -->
+      <div class="soc-bar" style="margin-bottom:14px;">
+        <div class="soc-bar__fill ${socFillClass}" style="width:${Math.max(0,Math.min(100,soc)).toFixed(1)}%;"></div>
+        <div class="soc-bar__marker" style="left:${minMarkerLeft};" title="Min SoC: ${Math.round(minSoc)}%"></div>
+        <div class="soc-bar__marker" style="left:${targetMarkerLeft};border-color:#ff9800;" title="Target SoC: ${Math.round(targetSoc)}%"></div>
+      </div>
+
+      <!-- Mode strip -->
+      <div class="mode-strip ${modeClass}" style="margin-bottom:14px;">
+        <span class="mode-strip__label">${modeLabel}</span>
+        ${ modeDetail ? `<span class="mode-strip__detail">${modeDetail}</span>` : '' }
+      </div>
+
+      <!-- Secondary metrics row -->
+      <div class="hero-status__metrics">
+        <div class="hero-metric">
+          <div class="hero-metric__value">${chargingPowerStr}</div>
+          <div class="hero-metric__label">Charging Power</div>
+        </div>
+        <div class="hero-metric">
+          <div class="hero-metric__value" style="font-size:15px;">${departureStr}</div>
+          <div class="hero-metric__label">Next Departure</div>
+        </div>
+        <div class="hero-metric">
+          <div class="hero-metric__value">${targetSocStr}</div>
+          <div class="hero-metric__label">Target SoC</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Session details (collapsible) -->
+    <div style="margin-bottom:16px;">
+      <button class="toggle-link" id="btn-toggle-session">Session details &#9660;</button>
+      <div id="session-details-panel" style="display:none;margin-top:10px;">
+        <div class="session-kpi-row">
+          <div class="session-kpi">
+            <div class="session-kpi__value">${kpis.sessionEnergy != null ? kpis.sessionEnergy.toFixed(1) : '0.0'} <span style="font-size:12px;font-weight:400;">kWh</span></div>
+            <div class="session-kpi__label">Session Energy</div>
+          </div>
+          <div class="session-kpi">
+            <div class="session-kpi__value">${kpis.sessionCost != null ? kpis.sessionCost.toFixed(2) : '0.00'} <span style="font-size:12px;font-weight:400;">&euro;</span></div>
+            <div class="session-kpi__label">Session Cost</div>
+          </div>
+          <div class="session-kpi" style="align-self:flex-end;">
+            ${forceBtn}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 // ── Main render ────────────────────────────────────────────────────────────
 
 export function renderOverview(container, state, conn) {
   const kpis = computeKpis(state);
 
-  const connBadge = kpis.carConnected
-    ? `<span class="badge-connected">&#9679; CONNECTED</span>`
-    : `<span class="badge-disconnected">&#9679; DISCONNECTED</span>`;
-
-  const chargeBadge = kpis.isCharging
-    ? `<span class="badge-charging">&#9889; CHARGING</span>`
-    : kpis.systemEnabled
-      ? `<span class="badge-idle">&#9711; SMART IDLE</span>`
-      : `<span class="badge-idle">&#9711; MANUAL</span>`;
-
-  const advisoryBadge = state.advisory_mode
-    ? `<span style="font-size:10px;font-weight:700;color:#ff9800;letter-spacing:0.06em;padding:3px 8px;background:rgba(255,152,0,0.12);border-radius:4px;">ADVISORY</span>`
-    : '';
-
-  const forceBtn = state.force_charging
-    ? `<button class="btn-danger" id="btn-force-charge">&#9889; FORCE ${ state.advisory_mode ? 'ADVISORY' : 'CHARGE' } ACTIVE</button>`
-    : `<button class="btn-secondary" id="btn-force-charge">&#9889; ${ state.advisory_mode ? 'Force Advisory 1h' : 'Force Charge 1h' }</button>`;
-
   container.innerHTML = `
     ${buildAdvisoryBanner(state)}
-
-    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:20px;">
-      <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0;">${kpis.evName}</h2>
-      ${connBadge} ${chargeBadge} ${advisoryBadge}
-      <span style="margin-left:auto;">${forceBtn}</span>
-    </div>
-
-    <div class="kpi-grid" style="margin-bottom:24px;">
-      <div class="kpi-card">
-        <div class="kpi-value" style="color:${ kpis.isCharging ? '#00d4aa' : '#e8eaed' };">
-          ${kpis.socPct != null ? Math.round(kpis.socPct) : '&mdash;'}
-        </div>
-        <div class="kpi-label">State of Charge</div>
-        <div class="kpi-unit">%${ !state.has_soc_sensor ? ' <span style="color:#ff9800;font-size:9px;">manual</span>' : '' }</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-value">${kpis.chargingPower != null ? kpis.chargingPower.toFixed(1) : '0.0'}</div>
-        <div class="kpi-label">${ state.advisory_mode ? 'Optimal Power' : 'Charging Power' }</div>
-        <div class="kpi-unit">kW</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-value">${kpis.sessionEnergy != null ? kpis.sessionEnergy.toFixed(1) : '0.0'}</div>
-        <div class="kpi-label">Session Energy</div>
-        <div class="kpi-unit">kWh</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-value">${kpis.sessionCost != null ? kpis.sessionCost.toFixed(2) : '0.00'}</div>
-        <div class="kpi-label">Session Cost</div>
-        <div class="kpi-unit">&euro;</div>
-      </div>
-    </div>
-
+    ${buildHeroStatus(state, kpis)}
     ${buildManualSocCard(state)}
 
-    <div class="grid-2" style="margin-bottom:24px;align-items:start;">
-      <div class="card">
-        <div class="card-header"><span class="card-title">Battery Status</span></div>
-        <div class="card-body" style="padding-top:8px;">
-          ${buildGaugeSvg(kpis.socPct, kpis.targetSocPct, kpis.minSocPct, kpis.isCharging)}
-          <div style="display:flex;justify-content:space-around;margin-top:12px;">
-            <div style="text-align:center;">
-              <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;">MIN</div>
-              <div style="font-family:monospace;color:#f44336;font-size:14px;">${Math.round(kpis.minSocPct ?? 20)}%</div>
-            </div>
-            <div style="text-align:center;">
-              <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;">CURRENT</div>
-              <div style="font-family:monospace;color:${ kpis.isCharging ? '#00d4aa' : '#e8eaed' };font-size:14px;">${Math.round(kpis.socPct ?? 0)}%</div>
-            </div>
-            <div style="text-align:center;">
-              <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;">TARGET</div>
-              <div style="font-family:monospace;color:#ff9800;font-size:14px;">${Math.round(kpis.targetSocPct ?? 80)}%</div>
-            </div>
-          </div>
-          ${ kpis.estimatedFullTime
-            ? `<div style="margin-top:12px;text-align:center;font-size:11px;color:#9aa0a8;">Est. full: <strong style="color:#00d4aa;">${formatTime(kpis.estimatedFullTime)}</strong></div>`
-            : '' }
-        </div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">48h Forecast</span>
+        <span style="font-size:11px;color:#6b7280;">Price &amp; Charging Plan</span>
       </div>
-
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">48h Forecast</span>
-          <span style="font-size:11px;color:#6b7280;">SoC &middot; Power &middot; Price</span>
-        </div>
-        <div class="card-body">${buildForecastChart(state)}</div>
-      </div>
+      <div class="card-body">${buildForecastChart(state)}</div>
     </div>
 
-    ${buildChargingScheduleCard(state)}
-    ${buildDepartureCard(state)}
+    ${buildChargeWindowsCard(state)}
+    ${buildDepartureInline(state)}
   `;
 
   // ── Event listeners ────────────────────────────────────────────────────
 
+  // Session details toggle
+  const sessionToggleBtn = container.querySelector('#btn-toggle-session');
+  const sessionPanel     = container.querySelector('#session-details-panel');
+  sessionToggleBtn?.addEventListener('click', () => {
+    const open = sessionPanel.style.display !== 'none';
+    sessionPanel.style.display = open ? 'none' : 'block';
+    sessionToggleBtn.textContent = open ? 'Session details ▾' : 'Session details ▴';
+  });
+
+  // Manual SoC slider + number sync
   const socSlider = container.querySelector('#soc-slider');
   const socNumber = container.querySelector('#soc-number-input');
   if (socSlider && socNumber) {
@@ -494,6 +765,7 @@ export function renderOverview(container, state, conn) {
     });
   }
 
+  // Force charge button
   const forceChargeBtn = container.querySelector('#btn-force-charge');
   if (forceChargeBtn) {
     forceChargeBtn.addEventListener('click', async () => {
@@ -510,14 +782,25 @@ export function renderOverview(container, state, conn) {
     });
   }
 
-  const showFormBtn = container.querySelector('#btn-show-departure-form');
-  const depForm     = container.querySelector('#departure-form');
-  showFormBtn?.addEventListener('click', () => {
+  // Departure form toggle — Edit button (when departure is already set)
+  const depForm = container.querySelector('#departure-form');
+  const editDepBtn = container.querySelector('#btn-edit-departure');
+  editDepBtn?.addEventListener('click', () => {
     depForm.style.display = depForm.style.display === 'none' ? 'block' : 'none';
   });
-  container.querySelector('#btn-cancel-departure')?.addEventListener('click', () => {
-    depForm.style.display = 'none';
+
+  // Departure form toggle — "Set departure time" link (when no departure set)
+  const editDepEmptyBtn = container.querySelector('#btn-edit-departure-empty');
+  editDepEmptyBtn?.addEventListener('click', () => {
+    if (depForm) depForm.style.display = depForm.style.display === 'none' ? 'block' : 'none';
   });
+
+  // Departure form cancel
+  container.querySelector('#btn-cancel-departure')?.addEventListener('click', () => {
+    if (depForm) depForm.style.display = 'none';
+  });
+
+  // Departure form save
   container.querySelector('#btn-save-departure')?.addEventListener('click', async () => {
     const timeInput = container.querySelector('#dep-time-input');
     const socInput  = container.querySelector('#dep-soc-input');
@@ -536,4 +819,20 @@ export function renderOverview(container, state, conn) {
       saveBtn.disabled = false; saveBtn.textContent = 'Save';
     }
   });
+
+  // Charge windows "+N more" toggle
+  const showAllWindowsBtn = container.querySelector('#btn-show-all-windows');
+  if (showAllWindowsBtn) {
+    let windowsExpanded = false;
+    showAllWindowsBtn.addEventListener('click', () => {
+      windowsExpanded = !windowsExpanded;
+      const hiddenWindows = container.querySelectorAll('.charge-window--hidden');
+      hiddenWindows.forEach(el => {
+        el.style.display = windowsExpanded ? 'flex' : 'none';
+      });
+      showAllWindowsBtn.textContent = windowsExpanded
+        ? 'Show less'
+        : `+${hiddenWindows.length} more`;
+    });
+  }
 }

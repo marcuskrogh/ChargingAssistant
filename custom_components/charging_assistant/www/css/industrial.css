@@ -988,3 +988,355 @@ input[type="checkbox"].toggle:checked::after {
 .gap-8       { gap: 8px; }
 .gap-12      { gap: 12px; }
 .gap-16      { gap: 16px; }
+
+/* ── Hero Status Card ───────────────────────────────────────────────────── */
+
+.hero-status {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow-lg);
+  margin-bottom: 20px;
+}
+
+.hero-status__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.hero-status__vehicle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.03em;
+}
+
+.hero-status__soc-display {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.hero-status__soc-value {
+  font-family: var(--font-mono);
+  font-size: 52px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.hero-status__soc-unit {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  padding-bottom: 8px;
+}
+
+.hero-status__metrics {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* ── SoC Progress Bar ───────────────────────────────────────────────────── */
+
+.soc-bar {
+  height: 12px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+  margin-bottom: 8px;
+}
+
+.soc-bar__fill {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.8s ease;
+  background: var(--accent);
+}
+
+.soc-bar__fill--low {
+  background: var(--status-red);
+}
+
+.soc-bar__fill--medium {
+  background: var(--status-amber);
+}
+
+.soc-bar__marker {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+}
+
+/* ── Mode Strip ─────────────────────────────────────────────────────────── */
+
+.mode-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 16px;
+}
+
+.mode-strip--charging {
+  background: rgba(0, 212, 170, 0.12);
+  border: 1px solid rgba(0, 212, 170, 0.3);
+}
+
+.mode-strip--idle {
+  background: rgba(107, 114, 128, 0.1);
+  border: 1px solid rgba(107, 114, 128, 0.2);
+}
+
+.mode-strip--advisory {
+  background: rgba(255, 152, 0, 0.1);
+  border: 1px solid rgba(255, 152, 0, 0.3);
+}
+
+.mode-strip--manual {
+  background: rgba(255, 193, 7, 0.08);
+  border: 1px solid rgba(255, 193, 7, 0.25);
+}
+
+.mode-strip--disconnected {
+  background: rgba(107, 114, 128, 0.08);
+  border: 1px solid rgba(107, 114, 128, 0.15);
+}
+
+.mode-strip__label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  white-space: nowrap;
+}
+
+.mode-strip--charging .mode-strip__label {
+  color: var(--accent);
+}
+
+.mode-strip--idle .mode-strip__label {
+  color: var(--text-secondary);
+}
+
+.mode-strip--advisory .mode-strip__label {
+  color: var(--status-amber);
+}
+
+.mode-strip--manual .mode-strip__label {
+  color: #ffc107;
+}
+
+.mode-strip--disconnected .mode-strip__label {
+  color: var(--text-dim);
+}
+
+.mode-strip__detail {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Hero Secondary Metrics ─────────────────────────────────────────────── */
+
+.hero-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hero-metric__value {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.hero-metric__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+/* ── Stacked Mini-Charts ────────────────────────────────────────────────── */
+
+.chart-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.chart-mini {
+  width: 100%;
+  position: relative;
+}
+
+.chart-mini__title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+/* ── Charge Windows ─────────────────────────────────────────────────────── */
+
+.charge-windows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.charge-window {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--accent);
+}
+
+.charge-window__time {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex: 1;
+}
+
+.charge-window__day {
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-bottom: 2px;
+}
+
+.charge-window__price {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--status-green);
+  white-space: nowrap;
+}
+
+.charge-window__energy {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* ── Inline Departure Display ───────────────────────────────────────────── */
+
+.departure-inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-sm);
+  flex-wrap: wrap;
+}
+
+.departure-inline__time {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.departure-inline__remaining {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.departure-inline__target {
+  font-size: 11px;
+  color: var(--status-amber);
+  background: rgba(255, 152, 0, 0.1);
+  padding: 2px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+/* ── Session Details ────────────────────────────────────────────────────── */
+
+.session-details {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.session-kpi-row {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.session-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-kpi__value {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.session-kpi__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+/* ── Toggle Link ────────────────────────────────────────────────────────── */
+
+.toggle-link {
+  font-size: 11px;
+  color: var(--text-dim);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+}
+
+.toggle-link:hover {
+  color: var(--text-secondary);
+}
+
+/* ── Responsive additions ───────────────────────────────────────────────── */
+
+@media (max-width: 768px) {
+  .hero-status__soc-value {
+    font-size: 40px;
+  }
+
+  .hero-status__metrics {
+    gap: 12px;
+  }
+}

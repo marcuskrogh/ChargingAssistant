@@ -1,8 +1,8 @@
 /**
  * schedule.js
- * Recurring Departure Schedule editor page.
+ * Weekly Schedule editor page.
  * Loads schedules from the backend, renders an editable list with
- * day-of-week checkboxes, time + SoC inputs, and a SVG weekly timeline.
+ * day-of-week checkboxes, time + SoC inputs, and a plain-text summary.
  */
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -26,73 +26,86 @@ function showToast(message, type = 'success') {
   setTimeout(() => toast.remove(), 3000);
 }
 
-// ── SVG weekly timeline ────────────────────────────────────────────────────
+// ── Day compression helper ─────────────────────────────────────────────────
 
-function buildTimeline(schedules) {
-  const W = 580, H = 110;
-  const padL = 36, padR = 10, padT = 10, padB = 18;
-  const chartW = W - padL - padR;
-  const rowH   = (H - padT - padB) / 7;
+/**
+ * Converts a sorted array of day indices (0=Mon…6=Sun) into a compact
+ * human-readable string.
+ *
+ * Examples:
+ *   [0,1,2,3,4]     → "Mon–Fri"
+ *   [5,6]           → "Sat–Sun"
+ *   [0,1,2,3,4,5,6] → "Every day"
+ *   [0,2,4]         → "Mon, Wed, Fri"
+ *   [3]             → "Thu"
+ */
+function compressDays(days) {
+  if (!days || days.length === 0) return '';
+  const sorted = [...days].sort((a, b) => a - b);
 
-  // Time to x position (0–24h)
-  function timeX(timeStr) {
-    if (!timeStr) return padL;
-    const [h, m] = timeStr.split(':').map(Number);
-    return padL + ((h + m / 60) / 24) * chartW;
-  }
+  if (sorted.length === 7) return 'Every day';
 
-  // Hour grid lines
-  let grid = '';
-  for (let h = 0; h <= 24; h += 6) {
-    const x = padL + (h / 24) * chartW;
-    grid += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${H - padB}"
-              stroke="#363b44" stroke-width="0.5" stroke-dasharray="2,2"/>`;
-    grid += `<text x="${x}" y="${H - 4}" font-size="8" fill="#6b7280" text-anchor="middle">${String(h).padStart(2,'0')}:00</text>`;
-  }
-
-  // Day labels + rows
-  let rows = '';
-  for (let d = 0; d < 7; d++) {
-    const y = padT + d * rowH;
-    rows += `<text x="${padL - 4}" y="${y + rowH/2}" font-size="9" fill="#6b7280"
-              text-anchor="end" dominant-baseline="middle">${DAY_NAMES[d]}</text>`;
-    rows += `<rect x="${padL}" y="${y + 2}" width="${chartW}" height="${rowH - 4}"
-              fill="#22262e" rx="2"/>`;
-  }
-
-  // Schedule blocks
-  let blocks = '';
-  for (const sch of schedules) {
-    if (!sch.enabled) continue;
-    const days = Array.isArray(sch.days) ? sch.days : [];
-    const x = timeX(sch.time);
-    for (const d of days) {
-      if (d < 0 || d > 6) continue;
-      const y = padT + d * rowH;
-      // Draw a vertical marker at departure time
-      blocks += `
-        <rect x="${(x - 3).toFixed(1)}" y="${(y + 2).toFixed(1)}"
-              width="6" height="${(rowH - 4).toFixed(1)}"
-              fill="#00d4aa" rx="2" opacity="0.85"/>
-        <title>Day ${DAY_FULL[d]}: ${sch.time} → ${sch.target_soc ?? 80}% SoC</title>
-      `;
-      // Implied charging window: 6h before departure in teal
-      const chargingX = timeX(sch.time) - (6 / 24) * chartW;
-      if (chargingX >= padL) {
-        blocks += `<rect x="${chargingX.toFixed(1)}" y="${(y + 4).toFixed(1)}"
-                        width="${(x - chargingX).toFixed(1)}" height="${(rowH - 8).toFixed(1)}"
-                        fill="#00d4aa" rx="2" opacity="0.15"/>`;
-      }
+  // Check for a single contiguous run
+  if (sorted.length > 1) {
+    let contiguous = true;
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] !== sorted[i - 1] + 1) { contiguous = false; break; }
+    }
+    if (contiguous) {
+      const first = DAY_NAMES[sorted[0]];
+      const last  = DAY_NAMES[sorted[sorted.length - 1]];
+      return `${first}–${last}`;
     }
   }
 
+  // Fallback: comma-separated day names
+  return sorted.map(d => DAY_NAMES[d]).join(', ');
+}
+
+// ── Plain-text schedule summary ────────────────────────────────────────────
+
+function buildScheduleSummary(schedules) {
+  const enabled = (schedules || []).filter(s => s.enabled && Array.isArray(s.days) && s.days.length);
+
+  if (!enabled.length) {
+    return `
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header"><span class="card-title">Schedule Summary</span></div>
+        <div class="card-body">
+          <p style="font-size:13px;color:#6b7280;margin:0;">No schedules configured.</p>
+        </div>
+      </div>
+    `;
+  }
+
+  // Group by time + soc so identical slots merge their days
+  const groups = new Map();
+  for (const sch of enabled) {
+    const key = `${sch.time || '07:00'}|${sch.target_soc ?? 80}`;
+    if (!groups.has(key)) {
+      groups.set(key, { time: sch.time || '07:00', soc: sch.target_soc ?? 80, days: [] });
+    }
+    for (const d of sch.days) {
+      if (!groups.get(key).days.includes(d)) groups.get(key).days.push(d);
+    }
+  }
+
+  const items = [...groups.values()]
+    .map(g => {
+      const label = compressDays(g.days);
+      return `<div style="font-size:13px;color:#e8eaed;">${label} at ${g.time} → ${g.soc}%</div>`;
+    })
+    .join('');
+
   return `
-    <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
-         style="width:100%;height:${H}px;display:block;">
-      ${grid}
-      ${rows}
-      ${blocks}
-    </svg>
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><span class="card-title">Schedule Summary</span></div>
+      <div class="card-body">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${items}
+        </div>
+      </div>
+    </div>
   `;
 }
 
@@ -104,8 +117,8 @@ function scheduleRowHtml(sch, idx) {
     `<label style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;">
        <input type="checkbox" data-day="${d}" class="day-cb"
               ${ days.includes(d) ? 'checked' : '' }
-              style="width:16px;height:16px;accent-color:#00d4aa;cursor:pointer;">
-       <span style="font-size:9px;color:#9aa0a8;">${name}</span>
+              style="width:18px;height:18px;accent-color:#00d4aa;cursor:pointer;">
+       <span style="font-size:11px;color:#9aa0a8;">${name}</span>
      </label>`
   ).join('');
 
@@ -113,26 +126,26 @@ function scheduleRowHtml(sch, idx) {
     <div class="schedule-row card" data-idx="${idx}" style="margin-bottom:12px;">
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;">
         <!-- Enabled toggle -->
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;" title="Enable/disable this schedule">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
           <input type="checkbox" class="toggle sch-enabled" ${ sch.enabled ? 'checked' : '' }>
           <span style="font-size:12px;color:#9aa0a8;">ON</span>
         </label>
 
         <!-- Days -->
-        <div style="display:flex;gap:8px;align-items:center;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;background:var(--bg-primary,#1a1d23);padding:10px;border-radius:6px;">
           ${dayBoxes}
         </div>
 
         <!-- Time -->
         <div class="form-group" style="margin:0;min-width:110px;">
-          <label class="form-label" style="font-size:9px;">Departure</label>
+          <label class="form-label" style="font-size:11px;">Departure</label>
           <input type="time" class="form-input sch-time" value="${sch.time || '07:00'}"
                  style="padding:6px 8px;font-size:13px;">
         </div>
 
         <!-- Target SoC -->
         <div class="form-group" style="margin:0;min-width:90px;">
-          <label class="form-label" style="font-size:9px;">Target SoC %</label>
+          <label class="form-label" style="font-size:11px;">Target SoC %</label>
           <input type="number" class="form-input sch-soc" min="0" max="100" step="1"
                  value="${sch.target_soc ?? 80}" style="padding:6px 8px;font-size:13px;">
         </div>
@@ -177,24 +190,19 @@ export async function renderSchedule(container, state, conn) {
   function redraw() {
     const listHtml = schedules.length
       ? schedules.map((sch, i) => scheduleRowHtml(sch, i)).join('')
-      : `<p style="color:#6b7280;font-size:13px;margin:16px 0;">No schedules. Click "Add Schedule" to create one.</p>`;
+      : `<p style="color:#6b7280;font-size:13px;margin:16px 0;">No schedules yet. Add one to let the system plan optimal charging times for your regular departures.</p>`;
 
     container.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
-        <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0;">Recurring Departure Schedule</h2>
+        <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0;">Weekly Schedule</h2>
         <div style="display:flex;gap:8px;">
           <button class="btn-secondary" id="btn-add-schedule">+ Add Schedule</button>
           <button class="btn-primary" id="btn-save-schedules">Save All</button>
         </div>
       </div>
 
-      <!-- Timeline -->
-      <div class="card" style="margin-bottom:20px;">
-        <div class="card-header"><span class="card-title">Weekly Timeline</span>
-          <span style="font-size:11px;color:#6b7280;">Departure markers &amp; charge windows</span>
-        </div>
-        <div class="card-body">${buildTimeline(schedules)}</div>
-      </div>
+      <!-- Summary -->
+      ${buildScheduleSummary(schedules)}
 
       <!-- Schedule list -->
       <div id="schedule-list">${listHtml}</div>
