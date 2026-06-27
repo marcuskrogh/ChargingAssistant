@@ -11,7 +11,10 @@ import {
   CHART_FONT,
   priceZoneThresholds,
   buildPriceZoneBackground,
-  buildPriceLine,
+  buildPriceStepLine,
+  buildChargingBands,
+  buildPriceChartLegend,
+  buildSocTrajectoryChart,
   chargingIndices,
 } from '../chart-helpers.js';
 
@@ -19,13 +22,7 @@ import {
 
 function showToast(message, type = 'success') {
   const toast = document.createElement('div');
-  toast.style.cssText = `
-    position:fixed;bottom:24px;right:24px;z-index:9999;
-    padding:12px 20px;border-radius:6px;font-size:13px;font-weight:600;
-    background:${ type === 'success' ? '#00d4aa' : '#f44336' };
-    color:${ type === 'success' ? '#0d1117' : '#fff' };
-    box-shadow:0 4px 16px rgba(0,0,0,0.4);pointer-events:none;
-  `;
+  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
   toast.textContent = message;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 3000);
@@ -41,12 +38,10 @@ function buildAdvisoryBanner(state) {
   if (!state.has_car_connected_sensor)  missingItems.push('car connected sensor');
   const missingStr = missingItems.length ? ` Missing: ${missingItems.join(', ')}.` : '';
   return `
-    <div style="background:rgba(255,152,0,0.08);border-left:3px solid #ff9800;
-                border-radius:4px;padding:10px 14px;margin-bottom:14px;
-                display:flex;align-items:center;gap:10px;font-size:12px;">
-      <span style="font-size:16px;line-height:1;">&#9889;</span>
-      <div style="color:#c8a96e;line-height:1.5;">
-        <strong style="color:#ff9800;">Advisory mode</strong>${missingStr}
+    <div class="banner-advisory">
+      <span class="banner-advisory__icon">&#9889;</span>
+      <div class="banner-advisory__body">
+        <strong class="banner-advisory__title">Advisory mode</strong>${missingStr}
         Follow the charging schedule below.
         ${ !state.has_soc_sensor ? ' Set your current battery level in the card below.' : '' }
       </div>
@@ -60,10 +55,10 @@ function buildManualSocCard(state) {
   if (state.has_soc_sensor) return '';
   const currentSoc = Math.round(state.soc ?? 50);
   return `
-    <div class="card" style="margin-bottom:16px;border-color:rgba(255,152,0,0.3);">
+    <div class="card card--manual-soc">
       <div class="card-header">
         <span class="card-title">Battery Level</span>
-        <span style="font-size:10px;color:#ff9800;letter-spacing:0.06em;font-weight:600;">MANUAL INPUT</span>
+        <span class="manual-input-badge">MANUAL INPUT</span>
       </div>
       <div class="card-body">
         <p style="font-size:12px;color:#9aa0a8;margin-bottom:14px;">
@@ -127,8 +122,8 @@ function buildGaugeSvg(socPct, targetSocPct, minSocPct, isCharging) {
             fill="none" stroke="#363b44" stroke-width="${strokeW}" stroke-linecap="round"/>
       ${ soc > 0 ? `<path d="${arcPath(startAngle, socAngle, R)}"
             fill="none" stroke="${fillColor}" stroke-width="${strokeW}" stroke-linecap="round"/>` : '' }
-      <path d="${tickPath(minAngle, R - strokeW - 2, R + 4)}" stroke="#f44336" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="${tickPath(targetAngle, R - strokeW - 2, R + 4)}" stroke="#ff9800" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="${tickPath(minAngle, R - strokeW - 2, R + 4)}" stroke="var(--alarm)" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="${tickPath(targetAngle, R - strokeW - 2, R + 4)}" stroke="var(--warning)" stroke-width="2.5" stroke-linecap="round"/>
       <text x="${polarToXY(startAngle + 2, R + 18).x.toFixed(1)}" y="${polarToXY(startAngle + 2, R + 18).y.toFixed(1)}"
             font-size="9" fill="#6b7280" text-anchor="middle" dominant-baseline="middle">0</text>
       <text x="${polarToXY(startAngle + totalArc - 2, R + 18).x.toFixed(1)}" y="${polarToXY(startAngle + totalArc - 2, R + 18).y.toFixed(1)}"
@@ -139,9 +134,9 @@ function buildGaugeSvg(socPct, targetSocPct, minSocPct, isCharging) {
       <text x="${cx}" y="${cy + 22}"
             font-size="10" font-weight="600" letter-spacing="0.08em"
             fill="#6b7280" text-anchor="middle">STATE OF CHARGE</text>
-      <line x1="${cx - 40}" y1="148" x2="${cx - 30}" y2="148" stroke="#f44336" stroke-width="2"/>
+      <line x1="${cx - 40}" y1="148" x2="${cx - 30}" y2="148" stroke="var(--alarm)" stroke-width="2"/>
       <text x="${cx - 26}" y="148" font-size="9" fill="#9aa0a8" dominant-baseline="middle">MIN</text>
-      <line x1="${cx + 8}" y1="148" x2="${cx + 18}" y2="148" stroke="#ff9800" stroke-width="2"/>
+      <line x1="${cx + 8}" y1="148" x2="${cx + 18}" y2="148" stroke="var(--warning)" stroke-width="2"/>
       <text x="${cx + 22}" y="148" font-size="9" fill="#9aa0a8" dominant-baseline="middle">TARGET</text>
     </svg>
   `;
@@ -165,6 +160,8 @@ function buildForecastChart(state) {
   const chartW = W - padL - padR;
   const barW   = chartW / n;
 
+  function xLeft(i)   { return padL + i * barW; }
+  function xRight(i)  { return padL + (i + 1) * barW; }
   function xCenter(i) { return padL + i * barW + barW / 2; }
 
   const prices   = priceForecast.slice(0, n).map(Number);
@@ -200,13 +197,9 @@ function buildForecastChart(state) {
     ? buildPriceZoneBackground(padL, W - padR, pPadT, pChartH, priceY, lo, hi)
     : '';
 
-  const pricePts = [];
-  for (let i = 0; i < n; i++) {
-    const p = prices[i];
-    if (!isNaN(p)) pricePts.push(`${xCenter(i).toFixed(1)},${priceY(p).toFixed(1)}`);
-  }
   const chargeIdx = chargingIndices(powerForecast, n);
-  const priceLine = buildPriceLine(pricePts, chargeIdx, xCenter, priceY, prices);
+  const chargingBands = buildChargingBands(chargeIdx, xLeft, xRight, pPadT, pPadT + pChartH);
+  const priceLine = buildPriceStepLine(prices, xLeft, xRight, priceY, n);
 
   let yTicks = '';
   const yTickCount = 3;
@@ -226,13 +219,10 @@ function buildForecastChart(state) {
 
   const priceSvg = `
     <div class="chart-mini" style="margin-bottom:0;">
-      <div class="chart-mini__title">Price
-        <span style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-weight:400;color:#6b7280;">
-          <span style="display:inline-block;width:8px;height:8px;background:#00d4aa;border-radius:50%;"></span>= charging
-        </span>
-      </div>
+      <div class="chart-mini__title">Price</div>
+      ${buildPriceChartLegend()}
       <svg class="chart-svg" viewBox="0 0 ${W} ${PH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${PH}px;display:block;overflow:visible;">
-        ${zoneBg}${yTicks}${avgLine}${priceLine}
+        ${zoneBg}${chargingBands}${yTicks}${avgLine}${priceLine}
       </svg>
     </div>`;
 
@@ -241,46 +231,20 @@ function buildForecastChart(state) {
   const axisSvg = `<svg class="chart-svg" viewBox="0 0 ${W} ${axisH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${axisH}px;display:block;">${xLabels}</svg>`;
 
   // ── Chart 2: SoC trajectory ─────────────────────────────────────────────
-  const SH = 140, sPadT = 12, sPadB = 8;
-  const sChartH = SH - sPadT - sPadB;
-  const minSocPct    = state.min_soc_pct    ?? 20;
-  const targetSocPct = state.target_soc_pct ?? 80;
-
-  function socY(pct) {
-    return sPadT + sChartH - (Math.max(0, Math.min(100, pct)) / 100) * sChartH;
-  }
-
-  const socPts = [];
-  for (let i = 0; i < n; i++) {
-    const s = parseFloat(socForecast[i]);
-    if (!isNaN(s)) socPts.push(`${xCenter(i).toFixed(1)},${socY(s).toFixed(1)}`);
-  }
-
-  let socContent = '';
-  if (socPts.length >= 2) {
-    const firstX = xCenter(0), lastX = xCenter(socPts.length - 1);
-    const bottomY = sPadT + sChartH;
-    socContent += `<polygon points="${firstX.toFixed(1)},${bottomY.toFixed(1)} ${socPts.join(' ')} ${lastX.toFixed(1)},${bottomY.toFixed(1)}"
-                     fill="rgba(79,195,247,0.1)" stroke="none"/>`;
-    socContent += `<polyline points="${socPts.join(' ')}" fill="none" stroke="#4fc3f7" stroke-width="2" stroke-linejoin="round"/>`;
-  }
-
-  const minY    = socY(minSocPct);
-  const tgtY    = socY(targetSocPct);
-  socContent += `<line x1="${padL}" y1="${minY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${minY.toFixed(1)}"
-                   stroke="#f44336" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
-                 <text x="${(W-padR-2).toFixed(1)}" y="${(minY-4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="#f44336" text-anchor="end">min ${Math.round(minSocPct)}%</text>`;
-  socContent += `<line x1="${padL}" y1="${tgtY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${tgtY.toFixed(1)}"
-                   stroke="#ff9800" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
-                 <text x="${(W-padR-2).toFixed(1)}" y="${(tgtY-4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="#ff9800" text-anchor="end">target ${Math.round(targetSocPct)}%</text>`;
-
-  const socSvg = socPts.length >= 2 ? `
-    <div class="chart-mini">
-      <div class="chart-mini__title">Battery Trajectory</div>
-      <svg class="chart-svg" viewBox="0 0 ${W} ${SH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${SH}px;display:block;overflow:visible;">
-        ${socContent}
-      </svg>
-    </div>` : '';
+  const socSvg = buildSocTrajectoryChart({
+    socForecast,
+    powerForecast,
+    n,
+    xLeft,
+    xRight,
+    xCenter,
+    minSocPct: state.min_soc_pct ?? 20,
+    targetSocPct: state.target_soc_pct ?? 80,
+    horizon,
+    W,
+    padL,
+    padR,
+  });
 
   return `<div class="chart-stack">${priceSvg}${axisSvg}${socSvg}</div>`;
 }
@@ -554,28 +518,26 @@ function buildDepartureInline(state) {
 // ── Smart Charging power button (WP3) ──────────────────────────────────────
 
 export function buildSmartChargingControl(state, _conn) {
-  const enabled    = Boolean(state.system_enabled);
-  const hasPrice   = Boolean(state.has_price_entity);
+  const enabled      = Boolean(state.system_enabled);
+  const hasPrice     = Boolean(state.has_price_entity);
   const cannotEnable = !enabled && !hasPrice;
-  const btnClass   = enabled ? 'power-btn--on' : 'power-btn--off';
-  const statusClass = enabled ? 'power-btn__status--on' : 'power-btn__status--off';
-  const statusText = enabled ? 'SMART CHARGING ON' : 'SMART CHARGING OFF';
-  const tooltip    = cannotEnable
+  const toggleClass  = enabled ? 'smart-charging-bar__toggle--on' : 'smart-charging-bar__toggle--off';
+  const statusText   = enabled ? 'Smart charging on' : 'Smart charging off';
+  const tooltip      = cannotEnable
     ? 'Configure an electricity price entity in Tuning to enable smart charging'
     : (enabled ? 'Tap to turn off smart charging' : 'Tap to turn on smart charging');
 
   return `
-    <div class="power-btn-group">
-      <div class="power-btn__label">Smart Charging</div>
+    <div class="smart-charging-bar">
+      <span class="smart-charging-bar__label">Smart Charging</span>
       <button type="button"
-              class="power-btn ${btnClass}"
+              class="smart-charging-bar__toggle ${toggleClass}"
               id="smart-charging-power-btn"
               ${ cannotEnable ? 'disabled' : '' }
               title="${tooltip}"
               aria-label="${statusText}">
         ${ enabled ? 'ON' : 'OFF' }
       </button>
-      <div class="power-btn__status ${statusClass}">${statusText}</div>
     </div>
   `;
 }
@@ -721,7 +683,7 @@ function buildHeroStatus(state, kpis, conn) {
       <!-- Large SoC number -->
       <div class="hero-status__soc-display">
         <span class="hero-status__soc-value" style="${!kpis.pluggedIn && soc != null ? 'color:#6b7280;' : ''}">${soc != null ? Math.round(soc) : '&mdash;'}</span>
-        <span class="hero-status__soc-unit">%${ !state.has_soc_sensor ? '<span style="font-size:11px;color:#ff9800;margin-left:4px;">manual</span>' : '' }${ !kpis.pluggedIn && soc != null ? '<span style="font-size:10px;color:#6b7280;margin-left:6px;">last reading</span>' : '' }</span>
+        <span class="hero-status__soc-unit">%${ !state.has_soc_sensor ? '<span class="text-amber" style="font-size:11px;margin-left:4px;">manual</span>' : '' }${ !kpis.pluggedIn && soc != null ? '<span class="text-dim" style="font-size:10px;margin-left:6px;">last reading</span>' : '' }</span>
       </div>
 
       ${ soc != null ? `
@@ -729,8 +691,8 @@ function buildHeroStatus(state, kpis, conn) {
       <div class="soc-bar" style="margin-bottom:4px;">
         <div class="soc-bar__band" style="left:${bandLeft};width:${bandWidth};" title="Allowed charge range: ${Math.round(minSoc)}% – ${Math.round(targetSoc)}%"></div>
         <div class="soc-bar__fill ${socFillClass}" style="width:${Math.max(0,Math.min(100,soc)).toFixed(1)}%;${ !kpis.pluggedIn ? 'background:#4a5058;' : '' }"></div>
-        <div class="soc-bar__marker" style="left:${minMarkerLeft};background:#f44336;" title="Min SoC: ${Math.round(minSoc)}%"></div>
-        <div class="soc-bar__marker" style="left:${targetMarkerLeft};background:#ff9800;" title="Target SoC: ${Math.round(targetSoc)}%"></div>
+        <div class="soc-bar__marker soc-bar__marker--min" style="left:${minMarkerLeft};" title="Min SoC: ${Math.round(minSoc)}%"></div>
+        <div class="soc-bar__marker soc-bar__marker--target" style="left:${targetMarkerLeft};" title="Target SoC: ${Math.round(targetSoc)}%"></div>
       </div>
       <div class="soc-bar__labels">
         <span class="soc-bar__label soc-bar__label--min">Min ${Math.round(minSoc)}%</span>
@@ -738,14 +700,12 @@ function buildHeroStatus(state, kpis, conn) {
         <span class="soc-bar__label soc-bar__label--target">Target ${Math.round(targetSoc)}%</span>
       </div>` : '' }
 
-      <!-- Mode strip -->
-      <div class="mode-strip ${modeClass}" style="margin-bottom:14px;">
-        <span class="mode-strip__label">${modeLabel}</span>
-        ${ modeDetail ? `<span class="mode-strip__detail">${modeDetail}</span>` : '' }
-      </div>
-
-      <!-- Smart charging power button (primary action) -->
-      <div style="display:flex;justify-content:center;margin-bottom:16px;">
+      <!-- Mode strip + smart charging toggle -->
+      <div class="hero-mode-row">
+        <div class="mode-strip ${modeClass}">
+          <span class="mode-strip__label">${modeLabel}</span>
+          ${ modeDetail ? `<span class="mode-strip__detail">${modeDetail}</span>` : '' }
+        </div>
         ${buildSmartChargingControl(state, conn)}
       </div>
 
@@ -805,7 +765,7 @@ export function renderOverview(container, state, conn) {
 
     <div class="card" style="margin-bottom:16px;">
       <div class="card-header">
-        <span class="card-title">${unplugged ? 'Price Forecast' : '48h Forecast'}</span>
+        <span class="card-title">Price and Charging Plan</span>
         <span style="font-size:11px;color:#6b7280;">${unplugged ? 'Electricity price &amp; when to plug in' : 'Price &amp; Charging Plan'}</span>
       </div>
       <div class="card-body">${buildForecastChart(state)}</div>

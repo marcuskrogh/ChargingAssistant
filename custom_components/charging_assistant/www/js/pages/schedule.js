@@ -14,13 +14,7 @@ const DAY_FULL   = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sat
 
 function showToast(message, type = 'success') {
   const toast = document.createElement('div');
-  toast.style.cssText = `
-    position:fixed;bottom:24px;right:24px;z-index:9999;
-    padding:12px 20px;border-radius:6px;font-size:13px;font-weight:600;
-    background:${ type === 'success' ? '#00d4aa' : '#f44336' };
-    color:${ type === 'success' ? '#0d1117' : '#fff' };
-    box-shadow:0 4px 16px rgba(0,0,0,0.4);pointer-events:none;
-  `;
+  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
   toast.textContent = message;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 3000);

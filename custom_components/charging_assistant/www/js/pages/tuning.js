@@ -7,13 +7,7 @@
 
 function showToast(message, type = 'success') {
   const toast = document.createElement('div');
-  toast.style.cssText = `
-    position:fixed;bottom:24px;right:24px;z-index:9999;
-    padding:12px 20px;border-radius:6px;font-size:13px;font-weight:600;
-    background:${ type === 'success' ? '#00d4aa' : '#f44336' };
-    color:${ type === 'success' ? '#0d1117' : '#fff' };
-    box-shadow:0 4px 16px rgba(0,0,0,0.4);pointer-events:none;
-  `;
+  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
   toast.textContent = message;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 3000);
@@ -145,9 +139,9 @@ export async function renderTuning(container, state, conn) {
     </div>
   `).join('');
 
-  const ocpColor = state.ocp_status === 'optimal' ? '#00d4aa'
-                 : state.ocp_status === 'idle'    ? '#9aa0a8'
-                 : '#f44336';
+  const ocpClass = state.ocp_status === 'optimal' ? 'text-accent'
+                 : state.ocp_status === 'idle'    ? 'text-dim'
+                 : 'text-red';
 
   container.innerHTML = `
     <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 20px;">Controller Tuning</h2>
@@ -175,7 +169,7 @@ export async function renderTuning(container, state, conn) {
             <div style="display:flex;flex-direction:column;gap:14px;">
               <div>
                 <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">OCP STATUS</div>
-                <div style="font-family:monospace;font-size:18px;font-weight:700;color:${ocpColor};">
+                <div class="mono-value--lg ${ocpClass}" style="font-weight:700;">
                   ${ (state.ocp_status || 'unknown').toUpperCase() }
                 </div>
               </div>
@@ -187,7 +181,7 @@ export async function renderTuning(container, state, conn) {
               </div>
               <div>
                 <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">SMART CHARGING</div>
-                <div style="font-family:monospace;font-size:16px;color:${ state.system_enabled ? '#00d4aa' : '#f44336' };">
+                <div class="mono-value ${state.system_enabled ? 'text-accent' : 'text-red'}">
                   ${ state.system_enabled ? 'ENABLED' : 'DISABLED' }
                 </div>
               </div>
