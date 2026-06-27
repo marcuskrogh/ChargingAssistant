@@ -3,34 +3,43 @@
     "step": {
       "user": {
         "title": "Set up Charging Assistant",
-        "description": "Configure your EV and charger. Additional settings (departure schedules, price entity, MPC tuning) are available in the Charging Assistant panel after setup.",
+        "description": "Connect your EV charger and car to enable automatic smart charging. All three entity fields are optional — leave them empty to run in advisory mode where the app computes the optimal charging schedule and tells you when to charge, but does not control any hardware.",
         "data": {
-          "ev_name": "EV name",
-          "charger_entity": "Charger entity (switch or number)",
-          "soc_sensor": "State of Charge sensor (0–100 %)",
-          "car_connected_sensor": "Car connected sensor (optional)",
+          "ev_name": "Vehicle name",
+          "charger_entity": "Charger on/off control",
+          "soc_sensor": "Battery level sensor",
+          "car_connected_sensor": "Car plugged-in sensor",
           "battery_capacity": "Usable battery capacity",
-          "max_charge_power": "Maximum charge power",
-          "charger_type": "Charger type"
+          "max_charge_power": "Maximum charging power",
+          "charger_type": "Charger connection type"
         },
         "data_description": {
-          "charger_entity": "A switch to enable/disable charging, or a number entity to set the charging current. Leave empty to use advisory mode (schedule shown but no hardware control).",
-          "soc_sensor": "A sensor reporting the battery state of charge in percent (0–100). Leave empty to enter SoC manually in the panel.",
-          "car_connected_sensor": "A binary sensor that turns on when the car is plugged in.",
-          "battery_capacity": "The usable (net) battery capacity of your EV in kWh.",
-          "max_charge_power": "The maximum AC charging power in kW your charger and EV support."
+          "charger_entity": "The entity that starts and stops charging on your home charger. This is typically a switch entity (on = charging, off = stopped) provided by your charger integration — for example Easee, Zaptec, go-e Charger, Wallbox, or an OCPP-based integration. Some chargers instead expose a number entity for setting the charging current in Amperes. Leave empty to use advisory mode: the app computes the optimal schedule but you control the charger manually.",
+          "soc_sensor": "A sensor entity that reports your car's current battery level as a number between 0 and 100 (percent). This sensor comes from your vehicle's Home Assistant integration, for example: Tesla (via Tesla custom integration), Volkswagen ID / e-Golf (We Connect), Hyundai / Kia (Bluelink / UVO), BMW ConnectedDrive, or Skoda Connect. Leave empty to enter the battery level manually in the Charging Assistant panel.",
+          "car_connected_sensor": "A binary_sensor that turns ON when the car is physically plugged into the charger, and OFF when it is unplugged. This is usually provided by the same charger integration as the control entity above. When connected, the MPC schedule runs; when disconnected, charging is paused automatically. Leave empty — the integration will assume the car is always plugged in and ready to charge.",
+          "battery_capacity": "The net usable battery capacity of your EV in kWh. Use the usable (net) figure, not the gross capacity listed in advertising materials. Common values: Volkswagen ID.3 Pro 58 kWh · Tesla Model 3 Long Range 75 kWh · Hyundai IONIQ 5 Long Range 72.6 kWh · Renault Zoe R135 52 kWh · BMW i4 eDrive40 80.7 kWh.",
+          "max_charge_power": "The maximum AC charging rate your setup can deliver in kW — the lower of your car's onboard charger limit and your home charger's rated power. Common values: 3.7 kW (1-phase 16 A) · 7.4 kW (1-phase 32 A) · 11 kW (3-phase 16 A) · 22 kW (3-phase 32 A).",
+          "charger_type": "The AC supply type of your home charger installation. Single-phase is the most common for residential EV chargers. Select three-phase only if your home charger is installed on a three-phase supply."
         }
       },
       "reconfigure": {
         "title": "Reconfigure Charging Assistant",
         "data": {
-          "ev_name": "EV name",
-          "charger_entity": "Charger entity",
-          "soc_sensor": "State of Charge sensor",
-          "car_connected_sensor": "Car connected sensor",
+          "ev_name": "Vehicle name",
+          "charger_entity": "Charger on/off control",
+          "soc_sensor": "Battery level sensor",
+          "car_connected_sensor": "Car plugged-in sensor",
           "battery_capacity": "Usable battery capacity",
-          "max_charge_power": "Maximum charge power",
-          "charger_type": "Charger type"
+          "max_charge_power": "Maximum charging power",
+          "charger_type": "Charger connection type"
+        },
+        "data_description": {
+          "charger_entity": "Switch or number entity that controls your charger. Leave empty for advisory mode (no hardware control).",
+          "soc_sensor": "Sensor reporting battery level as 0–100 %. Leave empty to enter battery level manually in the panel.",
+          "car_connected_sensor": "Binary sensor that is ON when the car is plugged in. Leave empty to assume always connected.",
+          "battery_capacity": "Net usable battery capacity in kWh (not the gross/advertised capacity).",
+          "max_charge_power": "Maximum AC charging power in kW — the lower of your car's onboard charger and your home charger.",
+          "charger_type": "AC supply type of your home charger installation."
         }
       }
     },
