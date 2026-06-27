@@ -8,7 +8,9 @@ import {
   CHART_FONT,
   priceZoneThresholds,
   buildPriceZoneBackground,
-  buildPriceLine,
+  buildPriceStepLine,
+  buildChargingBands,
+  buildPriceChartLegend,
   chargingIndices,
 } from '../chart-helpers.js';
 
@@ -35,7 +37,9 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
 
   function yAt(p) { return padT + chartH - (Math.max(0, p) / maxP) * chartH; }
   function xAt(i) { return padL + i * (chartW / n); }
-  function xCenter(i) { return xAt(i) + (chartW / n) / 2; }
+  function xLeft(i) { return xAt(i); }
+  function xRight(i) { return xAt(i) + barW; }
+  function xCenter(i) { return xAt(i) + barW / 2; }
   const barW = chartW / n;
 
   const zoneBg = buildPriceZoneBackground(padL, W - padR, padT, chartH, yAt, lo, hi);
@@ -57,13 +61,9 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
                    <text x="${W - padR - 2}" y="${(avgY - 5).toFixed(1)}" font-size="${CHART_FONT.small}"
                      fill="#9aa0a8" text-anchor="end">avg</text>`;
 
-  const pricePts = [];
-  for (let i = 0; i < n; i++) {
-    const p = prices[i];
-    if (!isNaN(p)) pricePts.push(`${xCenter(i).toFixed(1)},${yAt(p).toFixed(1)}`);
-  }
   const chargeIdx = chargingIndices(powerForecast, n);
-  const priceLine = buildPriceLine(pricePts, chargeIdx, xCenter, yAt, prices);
+  const chargingBands = buildChargingBands(chargeIdx, xLeft, xRight, padT, padT + chartH);
+  const priceLine = buildPriceStepLine(prices, xLeft, xRight, yAt, n);
 
   let xLabels = '';
   const labels = buildTimeLabels(n, dtSeconds);
@@ -78,18 +78,12 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   const yLabel = `<text x="14" y="${(padT + chartH / 2).toFixed(1)}" font-size="${CHART_FONT.axis}" fill="#6b7280"
                     text-anchor="middle" transform="rotate(-90,14,${(padT + chartH / 2).toFixed(1)})">${curLabel}/kWh</text>`;
 
-  const legend = `
-    <rect x="${padL}" y="4" width="12" height="10" fill="rgba(0,212,170,0.25)" rx="1"/><text x="${padL + 16}" y="12" font-size="${CHART_FONT.legend}" fill="#9aa0a8">Cheap</text>
-    <rect x="${padL + 58}" y="4" width="12" height="10" fill="rgba(255,152,0,0.25)" rx="1"/><text x="${padL + 74}" y="12" font-size="${CHART_FONT.legend}" fill="#9aa0a8">Normal</text>
-    <rect x="${padL + 128}" y="4" width="12" height="10" fill="rgba(244,67,54,0.25)" rx="1"/><text x="${padL + 144}" y="12" font-size="${CHART_FONT.legend}" fill="#9aa0a8">Expensive</text>
-    <circle cx="${padL + 210}" cy="9" r="4" fill="#00d4aa"/><text x="${padL + 218}" y="12" font-size="${CHART_FONT.legend}" fill="#9aa0a8">Charging</text>
-  `;
-
   return `
+    ${buildPriceChartLegend()}
     <svg class="chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
          style="width:100%;height:auto;display:block;">
-      ${legend}
       ${zoneBg}
+      ${chargingBands}
       ${yAxis}
       ${avgLine}
       ${priceLine}
@@ -186,8 +180,8 @@ export function renderPriceForecast(container, state, conn) {
 
   // ── No-price banner (compact left-bordered strip) ──────────────────────
   const noPriceBanner = validPrices.length === 0 ? `
-    <div style="background:rgba(244,67,54,0.08);border-left:3px solid #f44336;border-radius:4px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#9aa0a8;">
-      <strong style="color:#f44336;">No price data</strong> — configure a price entity in Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure.
+    <div class="banner-error">
+      <strong class="banner-error__title">No price data</strong> — configure a price entity in Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure.
       Once configured, electricity price forecasts stay available even when the car is not plugged in.
     </div>` : '';
 
@@ -197,19 +191,19 @@ export function renderPriceForecast(container, state, conn) {
     <div style="display:flex;gap:24px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid #363b44;border-top:1px solid #363b44;margin-bottom:20px;">
       <div>
         <div style="${labelStyle}">Min</div>
-        <div style="font-family:monospace;font-size:16px;color:#4caf50;">${minP != null ? formatPrice(minP, currency) : '—'}</div>
+        <div class="mono-value text-green">${minP != null ? formatPrice(minP, currency) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Now</div>
-        <div style="font-family:monospace;font-size:18px;font-weight:600;color:#e8eaed;">${nowP != null ? formatPrice(nowP, currency) : '—'}</div>
+        <div class="mono-value--lg">${nowP != null ? formatPrice(nowP, currency) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Avg</div>
-        <div style="font-family:monospace;font-size:16px;color:#e8eaed;">${avgP != null ? formatPrice(avgP, currency) : '—'}</div>
+        <div class="mono-value">${avgP != null ? formatPrice(avgP, currency) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Max</div>
-        <div style="font-family:monospace;font-size:16px;color:#f44336;">${maxP != null ? formatPrice(maxP, currency) : '—'}</div>
+        <div class="mono-value text-red">${maxP != null ? formatPrice(maxP, currency) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Cheapest Window</div>
@@ -227,16 +221,12 @@ export function renderPriceForecast(container, state, conn) {
               <div style="font-family:monospace;font-size:14px;font-weight:600;color:#e8eaed;">${formatTime(w.startTime)} – ${formatTime(w.endTime)}</div>
             </div>
             <div style="font-size:11px;color:#9aa0a8;white-space:nowrap;">~${w.energyKwh.toFixed(2)} kWh</div>
-            <div style="font-family:monospace;font-size:12px;color:#4caf50;white-space:nowrap;">${formatPrice(w.avgPrice, currency)}</div>
+            <div class="mono-value text-green" style="font-size:12px;white-space:nowrap;">${formatPrice(w.avgPrice, currency)}</div>
           </div>`).join('')}
       </div>`
     : unplugged
       ? `<p style="color:#6b7280;font-size:13px;">Plug in during these windows for lowest cost.</p>`
       : `<p style="color:#6b7280;font-size:13px;">No charging windows planned.</p>`;
-
-  const chartHint = powerForecast.some(p => parseFloat(p) > 0.05)
-    ? 'teal dot = planned charging'
-    : (unplugged ? 'spot price forecast' : 'teal dot = planned charging');
 
   container.innerHTML = `
     ${noPriceBanner}
@@ -251,7 +241,7 @@ export function renderPriceForecast(container, state, conn) {
     <div class="card" style="margin-bottom:24px;">
       <div class="card-header">
         <span class="card-title">Price Forecast</span>
-        <span style="font-size:11px;color:#6b7280;">${validPrices.length} steps &middot; ${chartHint}</span>
+        <span style="font-size:11px;color:#6b7280;">${validPrices.length} steps</span>
       </div>
       <div class="card-body">
         ${buildPriceChart(prices, powerForecast, dtSeconds, currency)}

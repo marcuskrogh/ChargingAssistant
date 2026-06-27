@@ -29,6 +29,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._conn = null;       // HAConnection instance
     this._router = null;     // Router instance
     this._state = {};        // latest coordinator state dict
+    this._stateLoaded = false;
     this._initialized = false;
     this._pollTimer = null;
     this._navOpen = false;
@@ -106,6 +107,8 @@ class HaChargingAssistantPanel extends HTMLElement {
 
       // Fetch initial coordinator state.
       this._state = await this._conn.getState().catch(() => ({}));
+      this._stateLoaded = true;
+      this._updateHeader();
 
       const contentEl = this.shadowRoot.getElementById('content');
 
@@ -141,7 +144,7 @@ class HaChargingAssistantPanel extends HTMLElement {
       const contentEl = this.shadowRoot.getElementById('content');
       if (contentEl) {
         contentEl.innerHTML = `
-          <div class="loading" style="color:#f44336;">
+          <div class="loading text-red">
             LOAD ERROR — ${err?.message || err}<br>
             <small style="opacity:0.6;">Check the browser console for details.</small>
           </div>`;
@@ -187,6 +190,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     try {
       const state = await this._conn.getState();
       this._state = state;
+      this._stateLoaded = true;
       this._onStateUpdate();
     } catch (e) {
       console.warn('[charging-assistant] State fetch failed:', e);
@@ -205,6 +209,9 @@ class HaChargingAssistantPanel extends HTMLElement {
 
   _renderShell() {
     this.shadowRoot.innerHTML = `
+      <link rel="preconnect" href="https://fonts.googleapis.com">
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap">
       <link rel="stylesheet" href="${BASE_PATH}/css/industrial.css?v=${PANEL_VERSION}">
       <div class="shell">
         <div id="top-bar"></div>
@@ -225,11 +232,10 @@ class HaChargingAssistantPanel extends HTMLElement {
           </div>
           <span class="panel-nav__fill"></span>
           <div class="panel-nav__controls">
-            <div class="panel-nav__live-indicator" id="conn-indicator">
-              <span class="live-dot live-dot--stopped" id="conn-dot"></span>
-              <span class="live-label live-label--stopped" id="conn-label">CONNECTING</span>
+            <div class="panel-nav__live-indicator panel-nav__health--connecting" id="conn-indicator">
+              <span class="live-dot live-dot--connecting" id="conn-dot"></span>
+              <span class="live-label live-label--connecting" id="conn-label">CONNECTING</span>
             </div>
-            <div class="panel-nav__status-badge" id="reachability-badge" hidden></div>
           </div>
           <button class="panel-nav__toggle" id="nav-toggle"
                   aria-label="Toggle navigation" aria-expanded="false">
@@ -296,39 +302,72 @@ class HaChargingAssistantPanel extends HTMLElement {
     });
   }
 
+  _resolveHealthStatus() {
+    if (!this._stateLoaded) {
+      return 'connecting';
+    }
+
+    const state = this._state;
+    const pluggedIn = Boolean(state.plugged_in ?? state.car_connected);
+    const systemEnabled = Boolean(state.system_enabled);
+    const hasPriceEntity = Boolean(state.has_price_entity);
+    const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
+    const noPriceData = !hasPriceEntity || (systemEnabled && priceForecast.length === 0);
+
+    if (noPriceData) return 'no-price-data';
+    if (state.car_reachable === false) return 'car-offline';
+    if (!pluggedIn) return 'not-plugged-in';
+    return 'ok';
+  }
+
   _updateHeader() {
-    // Nav always shows the application name (vehicle name is on the overview card).
-    // Update plug status indicator.
+    const status = this._resolveHealthStatus();
+    const config = {
+      connecting: {
+        label: 'CONNECTING',
+        dotClass: 'live-dot--connecting',
+        labelClass: 'live-label--connecting',
+        healthClass: 'panel-nav__health--connecting',
+      },
+      'no-price-data': {
+        label: 'NO PRICE DATA',
+        dotClass: 'live-dot--warning',
+        labelClass: 'live-label--warning',
+        healthClass: 'panel-nav__health--warning',
+      },
+      'car-offline': {
+        label: 'CAR OFFLINE',
+        dotClass: 'live-dot--error',
+        labelClass: 'live-label--error',
+        healthClass: 'panel-nav__health--error',
+      },
+      'not-plugged-in': {
+        label: 'NOT PLUGGED IN',
+        dotClass: 'live-dot--warning',
+        labelClass: 'live-label--warning',
+        healthClass: 'panel-nav__health--warning',
+      },
+      ok: {
+        label: 'ALL SYSTEMS OK',
+        dotClass: 'live-dot--ok',
+        labelClass: 'live-label--ok',
+        healthClass: 'panel-nav__health--ok',
+      },
+    }[status];
+
+    const indicator = this.shadowRoot.getElementById('conn-indicator');
     const dot = this.shadowRoot.getElementById('conn-dot');
     const label = this.shadowRoot.getElementById('conn-label');
-    const pluggedIn = Boolean(this._state.plugged_in ?? this._state.car_connected);
+
+    if (indicator) {
+      indicator.className = `panel-nav__live-indicator ${config.healthClass}`;
+    }
     if (dot) {
-      dot.className = pluggedIn
-        ? 'live-dot live-dot--live'
-        : 'live-dot live-dot--amber';
+      dot.className = `live-dot ${config.dotClass}`;
     }
     if (label) {
-      label.textContent = pluggedIn ? 'PLUGGED IN' : 'NOT PLUGGED IN';
-      label.className = pluggedIn
-        ? 'live-label live-label--live'
-        : 'live-label live-label--amber';
-    }
-    // Secondary car reachability badge (informational only).
-    const reachBadge = this.shadowRoot.getElementById('reachability-badge');
-    if (reachBadge) {
-      const carReachable = this._state.car_reachable;
-      if (carReachable === false) {
-        reachBadge.hidden = false;
-        reachBadge.className = 'panel-nav__status-badge panel-nav__status-badge--offline';
-        reachBadge.textContent = 'CAR OFFLINE';
-      } else if (carReachable === true && this._state.has_soc_sensor) {
-        reachBadge.hidden = false;
-        reachBadge.className = 'panel-nav__status-badge panel-nav__status-badge--live';
-        reachBadge.textContent = 'DATA LIVE';
-      } else {
-        reachBadge.hidden = true;
-        reachBadge.textContent = '';
-      }
+      label.textContent = config.label;
+      label.className = `live-label ${config.labelClass}`;
     }
   }
 }

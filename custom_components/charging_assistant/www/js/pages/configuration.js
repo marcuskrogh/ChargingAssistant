@@ -8,13 +8,7 @@ import { formatPrice, currencySymbol } from '../utils.js';
 
 function showToast(message, type = 'success') {
   const toast = document.createElement('div');
-  toast.style.cssText = `
-    position:fixed;bottom:24px;right:24px;z-index:9999;
-    padding:12px 20px;border-radius:6px;font-size:13px;font-weight:600;
-    background:${ type === 'success' ? '#00d4aa' : '#f44336' };
-    color:${ type === 'success' ? '#0d1117' : '#fff' };
-    box-shadow:0 4px 16px rgba(0,0,0,0.4);pointer-events:none;
-  `;
+  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
   toast.textContent = message;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 3000);
@@ -46,7 +40,7 @@ function buildSystemStatusCard(state) {
   const currency     = currencySymbol(state);
   const priceNow     = state.price_now != null ? formatPrice(state.price_now, currency) : null;
 
-  const plugColor  = pluggedIn ? '#00d4aa' : '#ff9800';
+  const plugColor  = pluggedIn ? 'var(--accent)' : 'var(--warning)';
   const plugLabel  = pluggedIn ? 'PLUGGED IN' : 'NOT PLUGGED IN';
   const reachColor = carReachable ? '#00d4aa' : '#9aa0a8';
   const reachLabel = carReachable ? 'REACHABLE' : 'OFFLINE';
@@ -78,7 +72,7 @@ function buildSystemStatusCard(state) {
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
           <span style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6b7280;flex-shrink:0;">Advisory mode</span>
           <span style="font-family:'JetBrains Mono',monospace;font-size:11px;text-align:right;color:#9aa0a8;line-height:1.5;">
-            <strong style="color:${advisory ? '#ff9800' : '#e8eaed'};">${advisory ? 'Yes' : 'No'}</strong>
+            <strong style="color:var(${advisory ? '--warning' : '--text-primary'});">${advisory ? 'Yes' : 'No'}</strong>
             &mdash; ${advisoryNote}
           </span>
         </div>
@@ -100,28 +94,29 @@ function buildAdvisoryCard(state, config) {
   const missing = entities.filter(e => !e.configured).map(e => e.label);
 
   return `
-    <div style="background:rgba(255,152,0,0.08);border-left:3px solid #ff9800;
-                border-radius:4px;padding:12px 16px;margin-bottom:20px;">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <span style="font-size:16px;line-height:1;">&#9889;</span>
-        <span style="font-weight:700;font-size:12px;color:#ff9800;letter-spacing:0.08em;">ADVISORY MODE</span>
-      </div>
-      <p style="font-size:12px;color:#9aa0a8;line-height:1.6;margin-bottom:10px;">
-        Smart charging is running in advisory mode — the system computes the optimal schedule
-        but cannot control charging hardware.
-        ${ missing.length ? `<strong style="color:#e8eaed;">Missing: ${missing.join(', ')}.</strong>` : '' }
-        To enable automatic control, go to
-        <strong style="color:#e8eaed;">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
-      </p>
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        ${ entities.map(e => `
-          <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
-            <span style="color:${ e.configured ? '#00d4aa' : '#f44336' };font-size:14px;flex-shrink:0;">
-              ${ e.configured ? '&#10003;' : '&#10007;' }
-            </span>
-            <span style="color:${ e.configured ? '#e8eaed' : '#9aa0a8' };">${e.label}</span>
-            ${ e.configured && e.value ? `<span style="color:#6b7280;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.value}</span>` : '' }
-          </div>`).join('') }
+    <div class="banner-advisory" style="margin-bottom:20px;padding:12px 16px;">
+      <span class="banner-advisory__icon">&#9889;</span>
+      <div class="banner-advisory__body">
+        <div style="margin-bottom:8px;">
+          <span class="banner-advisory__title" style="font-weight:700;font-size:12px;letter-spacing:0.08em;">ADVISORY MODE</span>
+        </div>
+        <p style="font-size:12px;line-height:1.6;margin-bottom:10px;">
+          Smart charging is running in advisory mode — the system computes the optimal schedule
+          but cannot control charging hardware.
+          ${ missing.length ? `<strong style="color:var(--text-primary);">Missing: ${missing.join(', ')}.</strong>` : '' }
+          To enable automatic control, go to
+          <strong style="color:var(--text-primary);">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${ entities.map(e => `
+            <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+              <span class="${e.configured ? 'text-accent' : 'text-red'}" style="font-size:14px;flex-shrink:0;">
+                ${ e.configured ? '&#10003;' : '&#10007;' }
+              </span>
+              <span style="color:${ e.configured ? 'var(--text-primary)' : 'var(--text-secondary)' };">${e.label}</span>
+              ${ e.configured && e.value ? `<span class="text-dim" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.value}</span>` : '' }
+            </div>`).join('') }
+        </div>
       </div>
     </div>
   `;
@@ -140,7 +135,6 @@ export async function renderConfiguration(container, state, conn) {
   const evName     = state.ev_name || config.ev_name || '&mdash;';
   const batCap     = state.battery_capacity_kwh  ?? config.battery_capacity  ?? null;
   const maxPower   = state.max_charge_power_kw   ?? config.max_charge_power  ?? null;
-  const enabled    = Boolean(state.system_enabled);
 
   container.innerHTML = `
     <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 20px;">EV Configuration</h2>
@@ -177,17 +171,14 @@ export async function renderConfiguration(container, state, conn) {
       <div class="card">
         <div class="card-header"><span class="card-title">Smart Charging</span></div>
         <div class="card-body">
-          <p class="toggle-sublabel" style="margin-bottom:16px;text-align:center;">
+          <p class="toggle-sublabel" style="margin-bottom:12px;">
             Automatically compute optimal schedule from price forecast
           </p>
-          <div style="display:flex;justify-content:center;margin-bottom:12px;">
-            ${buildSmartChargingControl(state, conn)}
-          </div>
-          <p style="font-size:11px;color:#6b7280;margin-top:12px;text-align:center;">
-            Current status:
-            <strong style="color:${ enabled ? '#00d4aa' : '#f44336' };">${ enabled ? 'ENABLED' : 'DISABLED' }</strong>
-            ${ state.advisory_mode ? '&nbsp;&middot;&nbsp;<span style="color:#ff9800;">Advisory mode &mdash; schedule only</span>' : '' }
-          </p>
+          ${buildSmartChargingControl(state, conn)}
+          ${ state.advisory_mode ? `
+          <p style="font-size:11px;color:var(--warning);margin-top:10px;">
+            Advisory mode &mdash; schedule only, no charger control
+          </p>` : '' }
         </div>
       </div>
 

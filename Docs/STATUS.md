@@ -1,52 +1,45 @@
-# Unplugged UX & Smart Charging — Status
+# Visual UX & Design Consistency — Status
 
 **Overall status: COMPLETE**
 
-All 5 work packages from `Docs/PLAN.md` have been implemented and cross-checked against `Docs/PROGRESS.md`.
+All 7 work packages from `Docs/PLAN.md` have been implemented and cross-checked against `Docs/PROGRESS.md`.
 
 ## Summary
 
-The integration now treats **not plugged in** as a planning state, not an empty/away state. When the car is in the carport with live SoC data but the cable is disconnected, the MPC still computes schedules, price forecasts populate all pages, and the UI clearly shows **NOT PLUGGED IN** rather than **AWAY**.
+The Charging Assistant panel now aligns with Heating Assistant design principles: Roboto typography, muted semantic colours, a clear system-health nav indicator, integrated smart-charging control, step-curve price charts with subtle zone bands, and a redesigned battery trajectory chart.
 
 ## Changes by Work Package
 
 | WP | Area | Key deliverable |
 |---|---|---|
-| WP1 | Backend | MPC runs in planning mode when unplugged; price forecast always built; session counters preserved |
-| WP2 | Overview + Nav | PLUGGED IN / NOT PLUGGED IN labels; car reachability badge; electricity price on hero |
-| WP3 | Controls | HeatingAssistant-style ON/OFF power button on Overview and Configuration |
-| WP4 | Price Forecast | Page works from price data alone; unplugged copy for recommended plug-in windows |
-| WP5 | Integration UX | System Status card on Configuration; clarified config-flow help text |
+| WP1 | Design tokens | Roboto font; muted sage/sand/coral status palette; chart zone tokens |
+| WP2 | SoC bar | Thicker markers; 13px bold labels; token-based colours |
+| WP3 | Nav status | Priority-based health strip (ALL SYSTEMS OK / NOT PLUGGED IN / CAR OFFLINE / NO PRICE DATA) |
+| WP4 | Smart charging | Compact inline toggle integrated with hero mode strip |
+| WP5 | Price charts | Step curves, subtle zones, proper legend; title "Price and Charging Plan" |
+| WP6 | Battery chart | 200px trajectory with Y-axis, charging bands, left-side reference labels |
+| WP7 | Colour audit | Removed all pure Material primaries; shared banner/toast utility classes |
 
 ## Files Modified
 
 | File | Change |
 |---|---|
-| `coordinator.py` | Planning MPC when unplugged; enriched panel state |
-| `tests/test_coordinator.py` | New unit tests (4 passing) |
-| `charging-assistant-panel.js` | Plug status + car reachability nav badges |
-| `overview.js` | Unplugged hero, price metric, smart charging power button |
-| `price-forecast.js` | Price-only rendering, unplugged copy |
-| `configuration.js` | System Status card, power button, template bug fix |
-| `kpi-engine.js` | `pluggedIn`, `carReachable`, `priceNow` KPIs |
-| `industrial.css` | `mode-strip--unplugged`, `power-btn`, nav badge styles |
-| `strings.json`, `translations/en.json` | Clarified plugged-in sensor help text |
-
-## Test Results
-
-```
-tests/test_coordinator.py — 4 passed
-tests/test_electricity_price.py — 16 passed
-```
-
-(Other test modules require Home Assistant runtime and were not executed in this environment.)
+| `industrial.css` | Roboto stack, muted tokens, chart legend, SoC/smart-charging/health styles, utility classes |
+| `charging-assistant-panel.js` | Roboto font load, system health indicator |
+| `chart-helpers.js` | Step price line, charging bands, legend, SoC trajectory chart |
+| `overview.js` | SoC bar classes, hero layout, forecast charts, colour tokens |
+| `price-forecast.js` | Step chart, legend, muted stats colours |
+| `configuration.js` | Compact smart charging, semantic colours |
+| `tuning.js`, `schedule.js` | Semantic colour tokens |
+| `Docs/PLAN.md`, `Docs/PROGRESS.md`, `Docs/STATUS.md` | Planning and tracking |
 
 ## User Feedback Addressed
 
-- Car at home but unplugged no longer shows empty UI or misleading AWAY status
-- Electricity price visible on overview and price forecast pages
-- All calculable forecasts populated while unplugged; applied charging power stays 0 kW
-- Plugged-in state is the primary status signal
-- Car HA reachability shown as informational only
-- Smart charging toggle is a clear ON/OFF button inspired by HeatingAssistant
-- Integration configuration copy improved for transparency
+- Fonts now match Heating Assistant (Roboto + JetBrains Mono)
+- SoC bar markers are thicker with readable bold labels
+- Nav indicator clearly shows system issues instead of ambiguous "DATA LIVE"
+- Smart charging control is compact and integrated into the hero card
+- Price plot renamed, step curve, subtle zones, professional legend
+- Battery trajectory redesigned for clarity
+- Price forecast page uses the same chart improvements
+- Pure green/yellow/red replaced with muted industrial palette app-wide
