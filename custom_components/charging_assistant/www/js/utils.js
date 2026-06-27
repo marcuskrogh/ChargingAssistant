@@ -6,15 +6,28 @@
 // ── Formatting ─────────────────────────────────────────────────────────────
 
 /**
+ * Resolve the per-kWh currency label for display.
+ * ISO codes (e.g. DKK, SEK) are shown as-is; Scandinavian kr gets a trailing period.
+ * @param {string} currency
+ * @returns {string} e.g. 'kr.', 'DKK', '€'
+ */
+export function priceCurrencyLabel(currency = '€') {
+  const cur = String(currency || '€').trim();
+  if (/^[A-Z]{3}$/.test(cur)) return cur;
+  if (cur === 'kr') return 'kr.';
+  return cur;
+}
+
+/**
  * Format an electricity price.
  * @param {number} value   - Price value
- * @param {string} currency - Currency symbol (default '€')
- * @returns {string} e.g. '€0.234/kWh'
+ * @param {string} currency - Currency symbol or ISO code (default '€')
+ * @returns {string} e.g. '1.23 kr./kWh' or '1.23 DKK/kWh'
  */
 export function formatPrice(value, currency = '€') {
   const num = parseFloat(value);
   if (isNaN(num)) return '—';
-  return `${currency}${num.toFixed(3)}/kWh`;
+  return `${num.toFixed(2)} ${priceCurrencyLabel(currency)}/kWh`;
 }
 
 /**

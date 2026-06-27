@@ -225,33 +225,34 @@
   flex-shrink: 0;
 }
 
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex-shrink: 0;
+  transition: background var(--transition), box-shadow var(--transition);
+}
+
 .status-dot.green,
-.live-dot--live {
+.live-dot.live-dot--live {
   background: var(--accent);
   box-shadow: 0 0 6px var(--accent);
   animation: dot-pulse 2s ease-in-out infinite;
 }
 
 .status-dot.amber,
-.live-dot--amber {
+.live-dot.live-dot--amber {
   background: var(--status-amber);
   box-shadow: 0 0 6px var(--status-amber);
   animation: none;
 }
 
 .status-dot.red,
-.live-dot--stopped {
+.live-dot.live-dot--stopped {
   background: var(--status-red);
   box-shadow: none;
   animation: none;
-}
-
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-dim);
-  transition: background var(--transition), box-shadow var(--transition);
 }
 
 @keyframes dot-pulse {
@@ -302,7 +303,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-dot--live { animation: none; }
+  .live-dot.live-dot--live { animation: none; }
 }
 
 /* ── Main content area ──────────────────────────────────────────────────── */
@@ -1076,20 +1077,52 @@ input[type="checkbox"].toggle:checked::after {
 /* ── SoC Progress Bar ───────────────────────────────────────────────────── */
 
 .soc-bar {
-  height: 12px;
+  height: 16px;
   background: var(--bg-primary);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
+  border-radius: 8px;
+  overflow: visible;
   position: relative;
   margin-bottom: 8px;
 }
 
+.soc-bar__band {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 7px;
+  background: rgba(0, 212, 170, 0.14);
+  border: 1px solid rgba(0, 212, 170, 0.35);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.soc-bar__labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 4px;
+  margin-bottom: 4px;
+  letter-spacing: 0.04em;
+}
+
+.soc-bar__label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.soc-bar__label--min { color: var(--status-red); }
+.soc-bar__label--target { color: var(--status-amber); }
+.soc-bar__label--max { color: var(--text-dim); }
+
 .soc-bar__fill {
   height: 100%;
-  border-radius: 5px;
+  border-radius: 7px;
   transition: width 0.8s ease;
   background: var(--accent);
+  position: relative;
+  z-index: 1;
 }
 
 .soc-bar__fill--low {
@@ -1102,10 +1135,11 @@ input[type="checkbox"].toggle:checked::after {
 
 .soc-bar__marker {
   position: absolute;
-  top: 0;
+  top: -2px;
   width: 2px;
-  height: 100%;
+  height: calc(100% + 4px);
   border-radius: 1px;
+  z-index: 2;
 }
 
 /* ── Mode Strip ─────────────────────────────────────────────────────────── */
@@ -1227,12 +1261,23 @@ input[type="checkbox"].toggle:checked::after {
 }
 
 .chart-mini__title {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-dim);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+/* SVG chart text — sized for mobile readability */
+.chart-svg text {
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+@media (max-width: 600px) {
+  .chart-mini__title {
+    font-size: 12px;
+  }
 }
 
 /* ── Charge Windows ─────────────────────────────────────────────────────── */

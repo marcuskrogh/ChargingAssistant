@@ -7,6 +7,13 @@
 
 import { formatPrice, formatPower, formatEnergy, formatSoc, formatTime, buildTimeLabels, currencySymbol } from '../utils.js';
 import { computeKpis } from '../kpi-engine.js';
+import {
+  CHART_FONT,
+  priceZoneThresholds,
+  buildPriceZoneBackground,
+  buildPriceLine,
+  chargingIndices,
+} from '../chart-helpers.js';
 
 // ── Toast ──────────────────────────────────────────────────────────────────
 
@@ -153,7 +160,8 @@ function buildForecastChart(state) {
   const n = Math.min(horizon, Math.max(socForecast.length, priceForecast.length, 1));
   if (n === 0) return '<p style="color:#6b7280;font-size:12px;">No forecast data.</p>';
 
-  const W = 560, padL = 6, padR = 6;
+  const W = 560, padR = 6;
+  const padL = 44;
   const chartW = W - padL - padR;
   const barW   = chartW / n;
 
@@ -161,9 +169,11 @@ function buildForecastChart(state) {
 
   const prices   = priceForecast.slice(0, n).map(Number);
   const validPrices = prices.filter(v => !isNaN(v));
-  const minPrice = validPrices.length ? Math.min(...validPrices) : 0;
-  const maxPrice = validPrices.length ? Math.max(...validPrices) * 1.08 : 0.5;
+  const zones = validPrices.length ? priceZoneThresholds(validPrices) : null;
+  const maxPrice = zones?.chartMax ?? 0.5;
   const avgPrice = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
+  const lo = zones?.lo ?? 0;
+  const hi = zones?.hi ?? 0;
 
   // Shared X-axis time labels (rendered once, between the two charts)
   const timeLabels = buildTimeLabels(n, dtSeconds);
@@ -173,72 +183,62 @@ function buildForecastChart(state) {
     const d   = new Date(timeLabels[i]);
     const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
     const isNewDay = d.getHours() === 0 && d.getMinutes() === 0;
-    xLabels += `<text x="${xCenter(i).toFixed(1)}" y="14"
-      font-size="9" fill="${isNewDay ? '#9aa0a8' : '#6b7280'}"
+    xLabels += `<text x="${xCenter(i).toFixed(1)}" y="16"
+      font-size="${CHART_FONT.tick}" fill="${isNewDay ? '#9aa0a8' : '#6b7280'}"
       text-anchor="middle" font-weight="${isNewDay ? '600' : '400'}">${txt}</text>`;
   }
 
-  // ── Chart 1: Price bars + charging overlay ──────────────────────────────
-  const PH = 180, pPadT = 12, pPadB = 8;
+  // ── Chart 1: Price line + zone background ───────────────────────────────
+  const PH = 180, pPadT = 14, pPadB = 8;
   const pChartH = PH - pPadT - pPadB;
 
   function priceY(p) {
     return pPadT + pChartH - (Math.max(0, p) / (maxPrice || 1)) * pChartH;
   }
 
-  function barColor(p) {
-    if (isNaN(p) || !validPrices.length) return '#6b7280';
-    const range = maxPrice - minPrice || 1;
-    const ratio = (p - minPrice) / range;
-    if (ratio < 0.33) return '#4caf50';
-    if (ratio < 0.66) return '#ff9800';
-    return '#f44336';
-  }
+  const zoneBg = zones
+    ? buildPriceZoneBackground(padL, W - padR, pPadT, pChartH, priceY, lo, hi)
+    : '';
 
-  let priceBars = '';
+  const pricePts = [];
   for (let i = 0; i < n; i++) {
-    const p  = prices[i];
-    if (isNaN(p)) continue;
-    const bx = padL + i * barW;
-    const by = priceY(p);
-    const bh = pPadT + pChartH - by;
-    const pw = parseFloat(powerForecast[i]);
-    const charging = !isNaN(pw) && pw > 0.05;
+    const p = prices[i];
+    if (!isNaN(p)) pricePts.push(`${xCenter(i).toFixed(1)},${priceY(p).toFixed(1)}`);
+  }
+  const chargeIdx = chargingIndices(powerForecast, n);
+  const priceLine = buildPriceLine(pricePts, chargeIdx, xCenter, priceY, prices);
 
-    priceBars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${(barW - 0.5).toFixed(1)}" height="${bh.toFixed(1)}" fill="${barColor(p)}" rx="1" opacity="0.75"/>`;
-    if (charging) {
-      // Teal top cap on charging bars so charging periods are unmistakably clear
-      priceBars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${(barW - 0.5).toFixed(1)}" height="${Math.min(bh, 4).toFixed(1)}" fill="#00d4aa" rx="1"/>`;
-      priceBars += `<rect x="${bx.toFixed(1)}" y="${(by + Math.min(bh, 4)).toFixed(1)}" width="${(barW - 0.5).toFixed(1)}" height="${Math.max(0, bh - 4).toFixed(1)}" fill="rgba(0,212,170,0.3)" rx="0"/>`;
-    }
+  let yTicks = '';
+  const yTickCount = 3;
+  for (let t = 0; t <= yTickCount; t++) {
+    const val = (t / yTickCount) * maxPrice;
+    const y   = priceY(val);
+    yTicks += `<text x="${(padL - 4).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
+                fill="#6b7280" text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>`;
   }
 
   const avgY    = priceY(avgPrice);
   const avgLine = validPrices.length
     ? `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${avgY.toFixed(1)}"
          stroke="#9aa0a8" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
-       <text x="${(W - padR - 2).toFixed(1)}" y="${(avgY - 3).toFixed(1)}" font-size="8" fill="#6b7280" text-anchor="end">avg</text>`
-    : '';
-
-  const maxPriceLabel = validPrices.length
-    ? `<text x="${(padL + 2).toFixed(1)}" y="${(pPadT + 10).toFixed(1)}" font-size="9" fill="#6b7280">${maxPrice.toFixed(2)} ${currency}/kWh</text>`
+       <text x="${(W - padR - 2).toFixed(1)}" y="${(avgY - 4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="#6b7280" text-anchor="end">avg</text>`
     : '';
 
   const priceSvg = `
     <div class="chart-mini" style="margin-bottom:0;">
       <div class="chart-mini__title">Price
         <span style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-weight:400;color:#6b7280;">
-          <span style="display:inline-block;width:10px;height:4px;background:#00d4aa;border-radius:2px;"></span>= charging
+          <span style="display:inline-block;width:8px;height:8px;background:#00d4aa;border-radius:50%;"></span>= charging
         </span>
       </div>
-      <svg viewBox="0 0 ${W} ${PH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${PH}px;display:block;overflow:visible;">
-        ${priceBars}${avgLine}${maxPriceLabel}
+      <svg class="chart-svg" viewBox="0 0 ${W} ${PH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${PH}px;display:block;overflow:visible;">
+        ${zoneBg}${yTicks}${avgLine}${priceLine}
       </svg>
     </div>`;
 
   // Shared time axis between the two charts
   const axisH = 20;
-  const axisSvg = `<svg viewBox="0 0 ${W} ${axisH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${axisH}px;display:block;">${xLabels}</svg>`;
+  const axisSvg = `<svg class="chart-svg" viewBox="0 0 ${W} ${axisH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${axisH}px;display:block;">${xLabels}</svg>`;
 
   // ── Chart 2: SoC trajectory ─────────────────────────────────────────────
   const SH = 140, sPadT = 12, sPadB = 8;
@@ -269,15 +269,15 @@ function buildForecastChart(state) {
   const tgtY    = socY(targetSocPct);
   socContent += `<line x1="${padL}" y1="${minY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${minY.toFixed(1)}"
                    stroke="#f44336" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
-                 <text x="${(W-padR-2).toFixed(1)}" y="${(minY-3).toFixed(1)}" font-size="8" fill="#f44336" text-anchor="end">min ${Math.round(minSocPct)}%</text>`;
+                 <text x="${(W-padR-2).toFixed(1)}" y="${(minY-4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="#f44336" text-anchor="end">min ${Math.round(minSocPct)}%</text>`;
   socContent += `<line x1="${padL}" y1="${tgtY.toFixed(1)}" x2="${(W-padR).toFixed(1)}" y2="${tgtY.toFixed(1)}"
                    stroke="#ff9800" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
-                 <text x="${(W-padR-2).toFixed(1)}" y="${(tgtY-3).toFixed(1)}" font-size="8" fill="#ff9800" text-anchor="end">target ${Math.round(targetSocPct)}%</text>`;
+                 <text x="${(W-padR-2).toFixed(1)}" y="${(tgtY-4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="#ff9800" text-anchor="end">target ${Math.round(targetSocPct)}%</text>`;
 
   const socSvg = socPts.length >= 2 ? `
     <div class="chart-mini">
       <div class="chart-mini__title">Battery Trajectory</div>
-      <svg viewBox="0 0 ${W} ${SH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${SH}px;display:block;overflow:visible;">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${SH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${SH}px;display:block;overflow:visible;">
         ${socContent}
       </svg>
     </div>` : '';
@@ -447,7 +447,7 @@ function buildChargeWindowsCard(state, title = 'Upcoming Charge Windows') {
         <div class="charge-window__time">${fmtTime(b.startTime)} &ndash; ${fmtTime(b.endTime)}</div>
       </div>
       <div class="charge-window__energy">~${b.energyKwh.toFixed(1)} kWh</div>
-      <div class="charge-window__price">${b.avgPrice != null ? (b.avgPrice * 100).toFixed(1) + '&#162;/kWh' : '&mdash;'}</div>
+      <div class="charge-window__price">${b.avgPrice != null ? formatPrice(b.avgPrice, currency) : '&mdash;'}</div>
     </div>`;
 
   const visibleHtml  = visible.map((b, i) => renderWindow(b, i, false)).join('');
@@ -623,6 +623,9 @@ function buildHeroStatus(state, kpis, conn) {
 
   const minMarkerLeft    = `${Math.min(100, Math.max(0, minSoc))}%`;
   const targetMarkerLeft = `${Math.min(100, Math.max(0, targetSoc))}%`;
+  const bandLeft         = minMarkerLeft;
+  const bandWidth        = `${Math.max(0, Math.min(100, targetSoc) - Math.max(0, minSoc))}%`;
+  const vehicleName      = (state.ev_name || 'EV').trim();
 
   // Mode strip content
   let modeClass  = 'mode-strip--idle';
@@ -712,18 +715,27 @@ function buildHeroStatus(state, kpis, conn) {
 
   return `
     <div class="hero-status" style="margin-bottom:16px;">
-      <!-- Large SoC number — nav bar already shows vehicle name and connection status -->
+      <div class="hero-status__header">
+        <span class="hero-status__vehicle">${vehicleName}</span>
+      </div>
+      <!-- Large SoC number -->
       <div class="hero-status__soc-display">
         <span class="hero-status__soc-value" style="${!kpis.pluggedIn && soc != null ? 'color:#6b7280;' : ''}">${soc != null ? Math.round(soc) : '&mdash;'}</span>
         <span class="hero-status__soc-unit">%${ !state.has_soc_sensor ? '<span style="font-size:11px;color:#ff9800;margin-left:4px;">manual</span>' : '' }${ !kpis.pluggedIn && soc != null ? '<span style="font-size:10px;color:#6b7280;margin-left:6px;">last reading</span>' : '' }</span>
       </div>
 
       ${ soc != null ? `
-      <!-- Horizontal SoC bar -->
-      <div class="soc-bar" style="margin-bottom:14px;">
+      <!-- Allowed charge range band (min → target) -->
+      <div class="soc-bar" style="margin-bottom:4px;">
+        <div class="soc-bar__band" style="left:${bandLeft};width:${bandWidth};" title="Allowed charge range: ${Math.round(minSoc)}% – ${Math.round(targetSoc)}%"></div>
         <div class="soc-bar__fill ${socFillClass}" style="width:${Math.max(0,Math.min(100,soc)).toFixed(1)}%;${ !kpis.pluggedIn ? 'background:#4a5058;' : '' }"></div>
-        <div class="soc-bar__marker" style="left:${minMarkerLeft};" title="Min SoC: ${Math.round(minSoc)}%"></div>
-        <div class="soc-bar__marker" style="left:${targetMarkerLeft};border-color:#ff9800;" title="Target SoC: ${Math.round(targetSoc)}%"></div>
+        <div class="soc-bar__marker" style="left:${minMarkerLeft};background:#f44336;" title="Min SoC: ${Math.round(minSoc)}%"></div>
+        <div class="soc-bar__marker" style="left:${targetMarkerLeft};background:#ff9800;" title="Target SoC: ${Math.round(targetSoc)}%"></div>
+      </div>
+      <div class="soc-bar__labels">
+        <span class="soc-bar__label soc-bar__label--min">Min ${Math.round(minSoc)}%</span>
+        <span class="soc-bar__label" style="color:var(--accent);">Charge range</span>
+        <span class="soc-bar__label soc-bar__label--target">Target ${Math.round(targetSoc)}%</span>
       </div>` : '' }
 
       <!-- Mode strip -->

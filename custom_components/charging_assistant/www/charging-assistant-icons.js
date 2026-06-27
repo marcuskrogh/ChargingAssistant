@@ -12,6 +12,10 @@
 
 (function () {
   const ICONS = {
+    // Integration logo — HA house + lightning bolt (matches icon.svg)
+    'logo':
+      'M12,3L4,9V20H20V9L12,3Z M13.5,9L10.5,13H12.5L11.5,16.5L15,11.5H13.5V9Z',
+
     // Car with electric plug symbol
     'car-electric':
       'M17,5H3A2,2 0 0,0 1,7V17H3A3,3 0 0,0 6,20A3,3 0 0,0 9,17H15A3,3 0 0,0 18,20A3,3 0 0,0 21,17H23V11L17,5M3,7H16L20,11H3V7M6,15.5A1.5,1.5 0 0,1 7.5,17A1.5,1.5 0 0,1 6,18.5A1.5,1.5 0 0,1 4.5,17A1.5,1.5 0 0,1 6,15.5M18,15.5A1.5,1.5 0 0,1 19.5,17A1.5,1.5 0 0,1 18,18.5A1.5,1.5 0 0,1 16.5,17A1.5,1.5 0 0,1 18,15.5Z',

@@ -3,18 +3,18 @@
  * Electricity Price Forecast page — 48h bar chart, stats, charging windows.
  */
 
-import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol } from '../utils.js';
+import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol, priceCurrencyLabel } from '../utils.js';
+import {
+  CHART_FONT,
+  priceZoneThresholds,
+  buildPriceZoneBackground,
+  buildPriceLine,
+  chargingIndices,
+} from '../chart-helpers.js';
 
 // ── Stats helper ───────────────────────────────────────────────────────────
 
-function stddev(arr) {
-  const m = mean(arr);
-  if (m === null || arr.length < 2) return 0;
-  const variance = arr.reduce((acc, v) => acc + (v - m) ** 2, 0) / arr.length;
-  return Math.sqrt(variance);
-}
-
-// ── Price bar chart ────────────────────────────────────────────────────────
+// ── Price line chart ───────────────────────────────────────────────────────
 
 function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   const n = prices.length;
@@ -24,32 +24,28 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   if (validPrices.length === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
 
   const W = 580, H = 360;
-  const padL = 48, padR = 12, padT = 16, padB = 36;
+  const padL = 52, padR = 12, padT = 20, padB = 40;
   const chartW = W - padL - padR;
   const chartH = H - padT - padB;
 
+  const zones = priceZoneThresholds(validPrices);
+  const { lo, hi, chartMax: maxP } = zones;
   const avg = mean(validPrices) ?? 0;
-  const sd  = stddev(validPrices);
-  const lo  = avg - 0.5 * sd;
-  const hi  = avg + 0.5 * sd;
-  const maxP = Math.max(...validPrices) * 1.1 || 0.5;
-
-  function barColor(p) {
-    if (p >= hi) return '#f44336';
-    if (p >= lo) return '#ff9800';
-    return '#81c784';
-  }
+  const curLabel = priceCurrencyLabel(currency);
 
   function yAt(p) { return padT + chartH - (Math.max(0, p) / maxP) * chartH; }
   function xAt(i) { return padL + i * (chartW / n); }
+  function xCenter(i) { return xAt(i) + (chartW / n) / 2; }
   const barW = chartW / n;
+
+  const zoneBg = buildPriceZoneBackground(padL, W - padR, padT, chartH, yAt, lo, hi);
 
   let yAxis = '';
   const yTicks = 5;
   for (let t = 0; t <= yTicks; t++) {
     const val = (t / yTicks) * maxP;
     const y   = yAt(val);
-    yAxis += `<text x="${padL - 4}" y="${y.toFixed(1)}" font-size="9" fill="#6b7280"
+    yAxis += `<text x="${padL - 6}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}" fill="#6b7280"
                 text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>
               <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
                 stroke="#363b44" stroke-width="0.5" stroke-dasharray="3,3"/>`;
@@ -58,29 +54,16 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   const avgY = yAt(avg);
   const avgLine = `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${W - padR}" y2="${avgY.toFixed(1)}"
                      stroke="#9aa0a8" stroke-width="1" stroke-dasharray="4,4" opacity="0.7"/>
-                   <text x="${W - padR - 2}" y="${(avgY - 4).toFixed(1)}" font-size="9"
+                   <text x="${W - padR - 2}" y="${(avgY - 5).toFixed(1)}" font-size="${CHART_FONT.small}"
                      fill="#9aa0a8" text-anchor="end">avg</text>`;
 
-  let bars = '';
+  const pricePts = [];
   for (let i = 0; i < n; i++) {
-    const p  = prices[i];
-    if (isNaN(p)) continue;
-    const bx = xAt(i);
-    const by = yAt(p);
-    const bh = padT + chartH - by;
-    const color = barColor(p);
-    bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}"
-              width="${(barW - 1).toFixed(1)}" height="${bh.toFixed(1)}"
-              fill="${color}" rx="1" opacity="0.85"/>`;
-
-    const pw = parseFloat(powerForecast[i]);
-    if (!isNaN(pw) && pw > 0.05) {
-      // Solid teal cap at the top of charging bars — clearly visible on mobile
-      bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}"
-                width="${(barW - 1).toFixed(1)}" height="4"
-                fill="#00d4aa" rx="1"/>`;
-    }
+    const p = prices[i];
+    if (!isNaN(p)) pricePts.push(`${xCenter(i).toFixed(1)},${yAt(p).toFixed(1)}`);
   }
+  const chargeIdx = chargingIndices(powerForecast, n);
+  const priceLine = buildPriceLine(pricePts, chargeIdx, xCenter, yAt, prices);
 
   let xLabels = '';
   const labels = buildTimeLabels(n, dtSeconds);
@@ -88,27 +71,28 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   for (let i = 0; i < n; i += step) {
     const d   = new Date(labels[i]);
     const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-    const bx  = xAt(i) + barW / 2;
-    xLabels += `<text x="${bx.toFixed(1)}" y="${H - 6}" font-size="9" fill="#6b7280" text-anchor="middle">${txt}</text>`;
+    const bx  = xCenter(i);
+    xLabels += `<text x="${bx.toFixed(1)}" y="${H - 8}" font-size="${CHART_FONT.tick}" fill="#6b7280" text-anchor="middle">${txt}</text>`;
   }
 
-  const yLabel = `<text x="10" y="${(padT + chartH/2).toFixed(1)}" font-size="9" fill="#6b7280"
-                    text-anchor="middle" transform="rotate(-90,10,${(padT + chartH/2).toFixed(1)})">${currency}/kWh</text>`;
+  const yLabel = `<text x="14" y="${(padT + chartH / 2).toFixed(1)}" font-size="${CHART_FONT.axis}" fill="#6b7280"
+                    text-anchor="middle" transform="rotate(-90,14,${(padT + chartH / 2).toFixed(1)})">${curLabel}/kWh</text>`;
 
   const legend = `
-    <rect x="${padL}" y="2" width="10" height="8" fill="#81c784" rx="1"/><text x="${padL+14}" y="9" font-size="9" fill="#9aa0a8">Low</text>
-    <rect x="${padL+42}" y="2" width="10" height="8" fill="#ff9800" rx="1"/><text x="${padL+56}" y="9" font-size="9" fill="#9aa0a8">Med</text>
-    <rect x="${padL+84}" y="2" width="10" height="8" fill="#f44336" rx="1"/><text x="${padL+98}" y="9" font-size="9" fill="#9aa0a8">High</text>
-    <rect x="${padL+128}" y="2" width="10" height="8" fill="#00d4aa" rx="1"/><text x="${padL+142}" y="9" font-size="9" fill="#9aa0a8">Charging</text>
+    <rect x="${padL}" y="4" width="12" height="10" fill="rgba(0,212,170,0.25)" rx="1"/><text x="${padL + 16}" y="12" font-size="${CHART_FONT.legend}" fill="#9aa0a8">Cheap</text>
+    <rect x="${padL + 58}" y="4" width="12" height="10" fill="rgba(255,152,0,0.25)" rx="1"/><text x="${padL + 74}" y="12" font-size="${CHART_FONT.legend}" fill="#9aa0a8">Normal</text>
+    <rect x="${padL + 128}" y="4" width="12" height="10" fill="rgba(244,67,54,0.25)" rx="1"/><text x="${padL + 144}" y="12" font-size="${CHART_FONT.legend}" fill="#9aa0a8">Expensive</text>
+    <circle cx="${padL + 210}" cy="9" r="4" fill="#00d4aa"/><text x="${padL + 218}" y="12" font-size="${CHART_FONT.legend}" fill="#9aa0a8">Charging</text>
   `;
 
   return `
-    <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
+    <svg class="chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
          style="width:100%;height:auto;display:block;">
       ${legend}
+      ${zoneBg}
       ${yAxis}
       ${avgLine}
-      ${bars}
+      ${priceLine}
       ${xLabels}
       ${yLabel}
     </svg>
@@ -251,15 +235,15 @@ export function renderPriceForecast(container, state, conn) {
       : `<p style="color:#6b7280;font-size:13px;">No charging windows planned.</p>`;
 
   const chartHint = powerForecast.some(p => parseFloat(p) > 0.05)
-    ? 'teal cap = planned charging'
-    : (unplugged ? 'spot price forecast' : 'teal cap = planned charging');
+    ? 'teal dot = planned charging'
+    : (unplugged ? 'spot price forecast' : 'teal dot = planned charging');
 
   container.innerHTML = `
     ${noPriceBanner}
 
     <div style="margin-bottom:20px;">
       <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 4px;">Electricity Price Forecast</h2>
-      <p style="font-size:12px;color:#6b7280;margin:0;">Electricity spot price (${currency}/kWh)</p>
+      <p style="font-size:12px;color:#6b7280;margin:0;">Electricity spot price (${priceCurrencyLabel(currency)}/kWh)</p>
     </div>
 
     ${statsRow}
