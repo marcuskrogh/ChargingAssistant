@@ -1,7 +1,7 @@
 {
   "domain": "charging_assistant",
   "name": "Charging Assistant",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "documentation": "https://github.com/marcuskrogh/ChargingAssistant",
   "issue_tracker": "https://github.com/marcuskrogh/ChargingAssistant/issues",
   "requirements": [
