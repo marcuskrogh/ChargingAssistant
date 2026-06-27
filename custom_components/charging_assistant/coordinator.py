@@ -109,6 +109,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._manual_soc_pct: Optional[float] = None  # user-supplied override when no SoC sensor
         self._car_connected: bool = False
         self._current_price: Optional[float] = None
+        self._price_forecast: List[float] = []
         self._last_solution: Optional[MPCSolution] = None
         self._departure_time: Optional[datetime] = None
         self._force_charge_until: Optional[datetime] = None
@@ -171,36 +172,34 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._battery.soc = self._current_soc_pct / 100.0
         self._battery.soc_min = self._min_soc_pct / 100.0
 
-        # 2. Check force-charge override
-        force_charging = (
-            self._force_charge_until is not None
-            and now < self._force_charge_until
-        )
-
-        # 3. Compute optimal charging power
-        optimal_power_kw: float = 0.0
+        # 2. Build price forecast whenever a price entity is configured
         adder: float = self._price_net_tariff + self._price_spot_surcharge
-
-        if not self._car_connected:
-            optimal_power_kw = 0.0
-            self._session_start_soc = None
-        elif force_charging:
-            optimal_power_kw = self._max_charge_power
-        elif self._smart_charging_enabled:
-            # Build price forecast
-            price_state = self.hass.states.get(self._price_entity) if self._price_entity else None
-            prices = build_price_forecast(
+        self._price_forecast = []
+        if self._price_entity:
+            price_state = self.hass.states.get(self._price_entity)
+            self._price_forecast = build_price_forecast(
                 price_state,
                 now=now,
                 horizon=self._horizon,
                 dt_s=float(self._update_interval_s),
                 adder=adder,
             )
+            if self._price_forecast:
+                self._current_price = self._price_forecast[0]
 
-            # Track current price (first step of forecast, already includes adder)
-            if prices:
-                self._current_price = prices[0]
+        # 3. Check force-charge override (only when plugged in)
+        force_charging = (
+            self._car_connected
+            and self._force_charge_until is not None
+            and now < self._force_charge_until
+        )
 
+        # 4. Compute optimal charging power (applied to hardware)
+        optimal_power_kw: float = 0.0
+
+        if self._car_connected and force_charging:
+            optimal_power_kw = self._max_charge_power
+        elif self._smart_charging_enabled:
             departure_step = self._compute_departure_step(now)
             avail = [True] * self._horizon
 
@@ -208,7 +207,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 solution = self._controller.solve(
                     soc_current=self._battery.soc,
                     battery_model=self._battery,
-                    prices=prices,
+                    prices=self._price_forecast,
                     availability=avail,
                     departure_step=departure_step,
                     target_soc=self._target_soc_pct / 100.0,
@@ -216,18 +215,21 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     soc_max=1.0,
                 )
                 self._last_solution = solution
-                optimal_power_kw = solution.optimal_power_kw[0] if solution.optimal_power_kw else 0.0
+                if self._car_connected:
+                    optimal_power_kw = (
+                        solution.optimal_power_kw[0] if solution.optimal_power_kw else 0.0
+                    )
             except Exception as exc:
                 _LOGGER.error("Charging Assistant MPC failed: %s", exc)
                 optimal_power_kw = 0.0
-        else:
+        elif self._car_connected:
             # Dumb mode: charge at max if battery not full
             if self._current_soc_pct < (self._target_soc_pct - 0.5):
                 optimal_power_kw = self._max_charge_power
             else:
                 optimal_power_kw = 0.0
 
-        # 4. Apply charging command (no-op in advisory mode)
+        # 5. Apply charging command (no-op in advisory mode)
         if self._car_connected:
             await self._apply_charging_power(optimal_power_kw)
             # Track session energy and cost
@@ -235,14 +237,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._session_energy_kwh += optimal_power_kw * dt_h * self._charge_efficiency
             if self._current_price is not None and optimal_power_kw > 0:
                 self._session_cost += optimal_power_kw * dt_h * self._current_price
-        else:
-            # Reset session on disconnect
-            if self._session_start_soc is not None:
-                self._session_start_soc = None
-                self._session_energy_kwh = 0.0
-                self._session_cost = 0.0
 
-        # 5. Store history point
+        # 6. Store history point
         self._history.append({
             "t": now.isoformat(),
             "soc": self._current_soc_pct,
@@ -275,7 +271,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "force_charging": self._force_charge_until is not None and now < self._force_charge_until,
             "soc_forecast": sol.soc_trajectory if sol else [],
             "power_forecast": sol.optimal_power_kw if sol else [],
-            "price_forecast": sol.prices if sol else [],
+            "price_forecast": sol.prices if sol and sol.prices else self._price_forecast,
             "history": list(self._history),
         }
 
@@ -296,6 +292,20 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if self._manual_soc_pct is not None:
             return self._manual_soc_pct
         return self._current_soc_pct
+
+    def _is_car_reachable(self) -> bool:
+        """True when SoC is available from a sensor or manual override."""
+        if self._manual_soc_pct is not None:
+            return True
+        if self._soc_sensor:
+            state = self.hass.states.get(self._soc_sensor)
+            if state is not None and state.state not in ("unknown", "unavailable"):
+                try:
+                    float(state.state)
+                    return True
+                except (ValueError, TypeError):
+                    pass
+        return False
 
     def _read_car_connected(self) -> bool:
         """Read car-connected binary sensor. Assumes connected when no sensor is configured."""
@@ -465,6 +475,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         return {
             "soc": data.get(ATTR_SOC, self._current_soc_pct),
             "car_connected": data.get(ATTR_CAR_CONNECTED, self._car_connected),
+            "plugged_in": data.get(ATTR_CAR_CONNECTED, self._car_connected),
+            "car_reachable": self._is_car_reachable(),
+            "price_now": self._current_price,
             "optimal_power": data.get(ATTR_OPTIMAL_POWER, 0.0),
             "session_energy": data.get(ATTR_SESSION_ENERGY, 0.0),
             "session_cost": data.get(ATTR_SESSION_COST, 0.0),

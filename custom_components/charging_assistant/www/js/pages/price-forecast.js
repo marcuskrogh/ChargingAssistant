@@ -20,16 +20,19 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
   const n = prices.length;
   if (n === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
 
+  const validPrices = prices.filter(v => !isNaN(v));
+  if (validPrices.length === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
+
   const W = 580, H = 240;
   const padL = 48, padR = 12, padT = 16, padB = 36;
   const chartW = W - padL - padR;
   const chartH = H - padT - padB;
 
-  const avg = mean(prices) ?? 0;
-  const sd  = stddev(prices);
+  const avg = mean(validPrices) ?? 0;
+  const sd  = stddev(validPrices);
   const lo  = avg - 0.5 * sd;
   const hi  = avg + 0.5 * sd;
-  const maxP = Math.max(...prices) * 1.1 || 0.5;
+  const maxP = Math.max(...validPrices) * 1.1 || 0.5;
 
   function barColor(p) {
     if (p >= hi) return '#f44336';
@@ -61,6 +64,7 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
   let bars = '';
   for (let i = 0; i < n; i++) {
     const p  = prices[i];
+    if (isNaN(p)) continue;
     const bx = xAt(i);
     const by = yAt(p);
     const bh = padT + chartH - by;
@@ -163,32 +167,43 @@ function dayLabel(isoString) {
 // ── Main render ────────────────────────────────────────────────────────────
 
 export function renderPriceForecast(container, state, conn) {
-  const prices        = Array.isArray(state.price_forecast) ? state.price_forecast.map(Number).filter(v => !isNaN(v)) : [];
+  const prices        = Array.isArray(state.price_forecast) ? state.price_forecast.map(Number) : [];
+  const validPrices   = prices.filter(v => !isNaN(v));
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const dtSeconds     = state.update_interval_s || 1800;
+  const unplugged     = !(state.plugged_in ?? state.car_connected);
 
-  const minP     = prices.length ? Math.min(...prices) : null;
-  const maxP     = prices.length ? Math.max(...prices) : null;
-  const avgP     = mean(prices);
-  const currentP = prices[0] ?? null;
+  const minP     = validPrices.length ? Math.min(...validPrices) : null;
+  const maxP     = validPrices.length ? Math.max(...validPrices) : null;
+  const avgP     = mean(validPrices);
+  const nowP     = (() => {
+    const p = Number(state.price_now);
+    return !isNaN(p) ? p : (validPrices.length ? validPrices[0] : null);
+  })();
 
   let cheapestStart = null;
-  if (prices.length >= 3) {
+  if (validPrices.length >= 3) {
     let bestMean = Infinity;
     let bestIdx  = 0;
     for (let i = 0; i <= prices.length - 3; i++) {
-      const m = (prices[i] + prices[i+1] + prices[i+2]) / 3;
+      const slice = prices.slice(i, i + 3).filter(v => !isNaN(v));
+      if (slice.length < 3) continue;
+      const m = slice.reduce((a, b) => a + b, 0) / 3;
       if (m < bestMean) { bestMean = m; bestIdx = i; }
     }
-    cheapestStart = new Date(Date.now() + bestIdx * dtSeconds * 1000).toISOString();
+    if (bestMean < Infinity) {
+      cheapestStart = new Date(Date.now() + bestIdx * dtSeconds * 1000).toISOString();
+    }
   }
 
   const chargingWindows = detectChargingWindows(powerForecast, prices, dtSeconds);
+  const windowsTitle    = unplugged ? 'Recommended Plug-in Windows' : 'Planned Charging Windows';
 
   // ── No-price banner (compact left-bordered strip) ──────────────────────
-  const noPriceBanner = prices.length === 0 ? `
+  const noPriceBanner = validPrices.length === 0 ? `
     <div style="background:rgba(244,67,54,0.08);border-left:3px solid #f44336;border-radius:4px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#9aa0a8;">
       <strong style="color:#f44336;">No price data</strong> — configure a price entity in Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure.
+      Once configured, electricity price forecasts stay available even when the car is not plugged in.
     </div>` : '';
 
   // ── Compact stats row ──────────────────────────────────────────────────
@@ -196,12 +211,12 @@ export function renderPriceForecast(container, state, conn) {
   const statsRow = `
     <div style="display:flex;gap:24px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid #363b44;border-top:1px solid #363b44;margin-bottom:20px;">
       <div>
-        <div style="${labelStyle}">Current</div>
-        <div style="font-family:monospace;font-size:18px;font-weight:600;color:#e8eaed;">${currentP != null ? formatPrice(currentP) : '—'}</div>
-      </div>
-      <div>
         <div style="${labelStyle}">Min</div>
         <div style="font-family:monospace;font-size:16px;color:#4caf50;">${minP != null ? formatPrice(minP) : '—'}</div>
+      </div>
+      <div>
+        <div style="${labelStyle}">Now</div>
+        <div style="font-family:monospace;font-size:18px;font-weight:600;color:#e8eaed;">${nowP != null ? formatPrice(nowP) : '—'}</div>
       </div>
       <div>
         <div style="${labelStyle}">Avg</div>
@@ -230,13 +245,20 @@ export function renderPriceForecast(container, state, conn) {
             <div style="font-family:monospace;font-size:12px;color:#4caf50;white-space:nowrap;">${formatPrice(w.avgPrice)}</div>
           </div>`).join('')}
       </div>`
-    : `<p style="color:#6b7280;font-size:13px;">No charging windows planned.</p>`;
+    : unplugged
+      ? `<p style="color:#6b7280;font-size:13px;">Plug in during these windows for lowest cost.</p>`
+      : `<p style="color:#6b7280;font-size:13px;">No charging windows planned.</p>`;
+
+  const chartHint = powerForecast.some(p => parseFloat(p) > 0.05)
+    ? 'teal cap = planned charging'
+    : (unplugged ? 'spot price forecast' : 'teal cap = planned charging');
 
   container.innerHTML = `
     ${noPriceBanner}
 
     <div style="margin-bottom:20px;">
-      <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0;">Electricity Price Forecast</h2>
+      <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 4px;">Electricity Price Forecast</h2>
+      <p style="font-size:12px;color:#6b7280;margin:0;">Electricity spot price (€/kWh)</p>
     </div>
 
     ${statsRow}
@@ -244,7 +266,7 @@ export function renderPriceForecast(container, state, conn) {
     <div class="card" style="margin-bottom:24px;">
       <div class="card-header">
         <span class="card-title">Price Forecast</span>
-        <span style="font-size:11px;color:#6b7280;">${prices.length} steps &middot; teal cap = planned charging</span>
+        <span style="font-size:11px;color:#6b7280;">${validPrices.length} steps &middot; ${chartHint}</span>
       </div>
       <div class="card-body">
         ${buildPriceChart(prices, powerForecast, dtSeconds)}
@@ -253,7 +275,7 @@ export function renderPriceForecast(container, state, conn) {
 
     <div class="card">
       <div class="card-header">
-        <span class="card-title">Planned Charging Windows</span>
+        <span class="card-title">${windowsTitle}</span>
         <span style="font-size:11px;color:#6b7280;">${chargingWindows.length} window${ chargingWindows.length !== 1 ? 's' : ''}</span>
       </div>
       <div class="card-body">${windowsHtml}</div>

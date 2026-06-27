@@ -1,170 +1,126 @@
-# UI Redesign Plan — Charging Assistant
+# Charging Assistant — Unplugged UX & Transparency Plan
 
 ## Goal
 
-Redesign the integration panel UI to be clear, focused, and natural to operate. The current UI suffers from information overload, unclear mode signalling, charts that are hard to read on mobile, and a flat information hierarchy where everything competes for attention equally.
+Address user feedback that the panel becomes largely empty when the car is at home but **not plugged in**. The car may still report SoC and other data via Home Assistant, yet the UI shows **AWAY** and hides forecasts, prices, and schedules. The system should remain fully informative in this state, clearly distinguish **plugged in vs not plugged in**, and present smart charging control with a simple HeatingAssistant-style on/off button.
 
-## UX Principles Applied
+## Design Inspiration (HeatingAssistant)
 
-1. **Mode first** — The user should know in one glance what the system is doing and why.
-2. **Progressive disclosure** — Show the most important things large; hide complexity behind interaction.
-3. **Mobile-first charts** — Charts must be readable on small screens without horizontal scrolling.
-4. **Reduce cognitive load** — Remove or collapse inessential information; surface only actionable data.
-5. **Clear calls to action** — The one or two things the user might want to do should be obvious.
+- Teal accent (`#00d4aa`) with pulsing live indicators when active
+- Transparent / glass-like status strips
+- Large, obvious **ON / OFF** power control — not a small checkbox buried in settings
+- System state readable at a glance
 
-## Current Problems Identified
+## Root Cause
 
-| Problem | Impact |
+| Layer | Problem |
 |---|---|
-| Overview has 7+ distinct card sections competing equally | User cannot identify what matters |
-| Mode badges are small text in a header row | Hard to know system state at a glance |
-| Forecast chart overlays 3 series (price, power, SoC) on one SVG | Illegible on mobile, confusing on desktop |
-| 4 KPI cards with equal visual weight | SoC buried among session energy/cost |
-| Departure card hidden behind a button | Most important control is hard to find |
-| Advisory banner is a wall of small text | Warning is missed or intimidating |
-| Schedule table has 5 columns with technical data | Overwhelming for typical user |
-| Navigation has 5 equal-weight pages | No hierarchy between everyday vs. advanced |
+| **Backend** | `coordinator.py` skips MPC entirely when `car_connected` is false, so `price_forecast`, `power_forecast`, and `soc_forecast` are empty |
+| **Backend** | Price forecast is only built inside the smart-charging branch |
+| **UI** | Nav bar labels unplugged as **AWAY**, conflating "not plugged in" with "car left home" |
+| **UI** | No electricity price on the overview hero when unplugged |
+| **UI** | Smart charging toggle is a small checkbox on the Configuration page only |
+| **UI** | `configuration.js` has a template-literal bug showing raw `${...}` for status text |
+
+## UX Principles
+
+1. **Plug status first** — Most important signal: is the cable connected?
+2. **Keep computing** — If SoC/price data exists, populate all derivable fields
+3. **Plan when unplugged** — MPC runs in planning mode; hardware command stays at 0 kW
+4. **HA reachability is informational** — Car API offline should warn, not halt the app
+5. **Simple smart charging control** — One obvious ON/OFF button, always visible on Overview
 
 ---
 
 ## Work Packages
 
-### WP1 — CSS Design System Extension
-**Files:** `www/css/industrial.css`
+### WP1 — Backend: Planning MPC When Unplugged
+**Files:** `coordinator.py`, `tests/test_coordinator.py` (new)
 
-Add new component classes to the existing design system:
-- `.hero-status` — Full-width hero card with large mode indicator
-- `.status-hero__mode` — Large colored mode text block (CHARGING / SMART IDLE / etc.)
-- `.soc-bar` — Horizontal battery-fill progress bar (mobile-friendly alternative to circular gauge)
-- `.charge-window` — Pill-style charge window timeline item
-- `.next-action` — Prominent next-action callout card
-- `.chart-split` — Container for stacked (not overlaid) mini-charts
-- Mobile improvements to existing grid layouts
+**Changes:**
+- Always build electricity price forecast when a price entity is configured
+- Run MPC when smart charging is enabled **even if the car is not plugged in**
+- Use full availability (`[True] * horizon`) for planning; zero out the **applied** charging power when unplugged
+- Preserve last session energy/cost when unplugged (do not reset counters)
+- Expose enriched panel state:
+  - `plugged_in` (alias for `car_connected`, clearer for UI)
+  - `car_reachable` — SoC sensor returns valid data OR manual SoC is set
+  - `price_now` — current electricity price (€/kWh)
 
-**Success:** New classes available, existing classes unchanged, mobile breakpoints solid.
-
----
-
-### WP2 — Overview Hero Status Section
-**Files:** `www/js/pages/overview.js`
-
-Replace the current header row + 4 KPI grid with a single, dominant hero status section:
-
-**Hero card layout:**
-- **Top row:** Vehicle name (left), connection badge (right)
-- **Center:** Large SoC value (e.g. "67%") + horizontal battery fill bar with Min/Target markers
-- **Mode strip below SoC:** One prominent colored band — CHARGING (teal) / SMART IDLE (gray) / ADVISORY (amber) / MANUAL (yellow) — with a one-line explanation ("Charging at 7.4 kW · Est. full 14:30" or "Waiting for cheap electricity · Next window 22:00")
-- **Bottom row:** Two secondary metrics — Charging Power and Time to Target
-
-Remove the separate circular SVG gauge (redundant after this change).
-Keep the 4 KPI cards but move Session Energy + Session Cost into a collapsible "Session Details" section below the fold.
-
-**Success:** User sees SoC, mode, and next key time at first glance with no scrolling.
+**Success:** Unplugged car with live SoC still receives full `price_forecast`, `power_forecast`, `soc_forecast` in panel state.
 
 ---
 
-### WP3 — Simplified Forecast Visualization
-**Files:** `www/js/pages/overview.js`
+### WP2 — UI: Plug Status & Price on Overview
+**Files:** `charging-assistant-panel.js`, `overview.js`, `kpi-engine.js`, `industrial.css`
 
-Replace the combined 3-series forecast SVG with two stacked mini-charts:
+**Changes:**
+- Nav indicator: **PLUGGED IN** / **NOT PLUGGED IN** (replace AWAY / CONNECTED)
+- Add secondary nav badge for car HA reachability (informational dot + label)
+- Hero mode strip: **NOT PLUGGED IN** with planning message (not CAR AWAY)
+- Add **Electricity Price** metric to hero secondary row (always when price data exists)
+- New mode class `mode-strip--unplugged` with amber styling
 
-**Chart 1 — Price + Charging Windows (top)**
-- Bar chart: electricity price per hour, colored green→red by relative price
-- Overlaid: semi-transparent teal fill where charging is planned (the "when" is clear)
-- Y-axis: price only; clean, single axis
-- Height: ~120px; fully responsive with viewBox scaling
-
-**Chart 2 — Battery Trajectory (bottom)**
-- Simple line chart: SoC % over time
-- Horizontal dashed lines at Min SoC and Target SoC
-- Fill area below the line in teal (charging periods fill differently)
-- Height: ~100px; same responsive pattern
-
-Both charts share the same X-axis time labels, drawn once between them.
-
-Remove the legend (series are labelled with chart titles instead).
-
-**Success:** Each chart is immediately readable. Mobile user can understand both at a glance.
+**Success:** User immediately sees plug status and current electricity price without scrolling.
 
 ---
 
-### WP4 — Charging Windows & Departure UI
-**Files:** `www/js/pages/overview.js`
+### WP3 — UI: Smart Charging Power Button
+**Files:** `overview.js`, `configuration.js`, `industrial.css`
 
-**Charging windows:** Replace the 5-column schedule table with a compact "Next Charge Windows" section:
-- Each window shown as a horizontal pill/row: time range (large, bold) + price color indicator + energy estimate
-- Maximum 3 windows shown; a "See all" toggle reveals more
-- Empty state: friendly message ("Battery already at target" or "No cheap windows in 48h")
+**Changes:**
+- Add `.power-btn` component — large ON/OFF button with teal glow + pulse when enabled (HeatingAssistant pattern)
+- Place power button prominently on Overview hero (primary action)
+- Replace Configuration page checkbox with the same power button
+- Fix `configuration.js` escaped template literal bug for status text
+- Show clear system state label: **SMART CHARGING ON** / **SMART CHARGING OFF**
 
-**Departure card:** Make it always visible and inline (not hidden behind a button):
-- Show departure time prominently if set, with time-remaining countdown
-- Inline edit: click the time to edit it in place (no separate hidden form)
-- Target SoC shown as a small editable badge next to the departure time
-- "No departure set" state with a clear "Set Departure" button
-
-**Success:** User can see upcoming charge windows and departure at a glance; editing departure takes one tap.
+**Success:** One-tap smart charging toggle on Overview; Configuration page matches.
 
 ---
 
-### WP5 — Schedule Page Polish
-**Files:** `www/js/pages/schedule.js`
+### WP4 — Price Forecast Page Hardening
+**Files:** `price-forecast.js`, `overview.js`
 
-- Clean up the weekly schedule editor cards: larger day checkboxes, clearer time inputs
-- Remove the complex SVG week-at-a-glance timeline (it was hard to read; replace with a plain text summary list: "Mon–Fri 07:00 → 80%" etc.)
-- Make the "Add Schedule" flow more prominent
-- Improve empty state messaging
+**Changes:**
+- Ensure page renders price chart/stats from `price_forecast` even when `power_forecast` is empty
+- Clarify copy: electricity price (€/kWh), not session charging cost
+- When unplugged, label charging windows as **"Recommended plug-in windows"**
 
-**Success:** Schedule editor is clean and approachable; no SVG timeline complexity.
-
----
-
-### WP6 — Price Forecast Page Polish
-**Files:** `www/js/pages/price-forecast.js`
-
-- Make the 48h price chart taller and more readable on mobile (responsive viewBox)
-- Color gradient on bars: green (cheapest quartile) → yellow → orange → red (most expensive)
-- Highlight charging windows with a clearer overlay (solid teal border, not hatching)
-- Simplify the statistics card: show only Min / Now / Avg / Max + cheapest window time
-- Remove the dense hourly breakdown table; replace with "Today's windows" summary
-
-**Success:** Price page is a clean at-a-glance electricity price view, not a data dump.
+**Success:** Price Forecast page is useful with unplugged car; no empty charts when price data exists.
 
 ---
 
-### WP7 — Advisory Mode Redesign
-**Files:** `www/js/pages/overview.js`, `www/js/pages/configuration.js`
+### WP5 — Integration UX Polish
+**Files:** `configuration.js`, `strings.json`, `translations/en.json`
 
-Redesign the advisory mode banner to be:
-- Compact (2 lines max) with a clear icon
-- Uses the hero mode strip (WP2) to show "ADVISORY MODE" clearly
-- On the Configuration page: replace the current long list of checkmarks with a simple status card:
-  - "Missing: SoC Sensor" with a single action link "Go to Configure"
-  - Already-found entities listed as brief green checkmarks without verbose descriptions
+**Changes:**
+- Configuration page: status summary card (plugged in, car reachable, smart charging, advisory mode)
+- Improve entity checklist copy for transparency
+- Clarify config-flow help text: unplugged ≠ away; schedule still computed
 
-**Success:** Advisory mode is communicated clearly without being intimidating.
-
----
-
-## File Change Summary
-
-| File | Change |
-|---|---|
-| `www/css/industrial.css` | Add hero, soc-bar, charge-window, next-action classes |
-| `www/js/pages/overview.js` | Full rewrite of render + sub-functions |
-| `www/js/pages/schedule.js` | Remove SVG timeline, polish editor cards |
-| `www/js/pages/price-forecast.js` | Improve chart readability, simplify stats |
-| `www/js/pages/configuration.js` | Compact advisory mode section |
-
-No backend changes required. All KPI computation (kpi-engine.js) and data flow (ha-connection.js, router.js, charging-assistant-panel.js) remain unchanged.
+**Success:** Configuration page explains system state clearly; integration strings match new behaviour.
 
 ---
 
 ## Sequencing
 
-1. WP1 (CSS) — Foundation for all visual changes
-2. WP2 (Hero Status) — Biggest UX impact; establishes the new overview structure
-3. WP3 (Charts) — Builds on WP2 layout
-4. WP4 (Windows & Departure) — Completes the overview page
-5. WP5 (Schedule page)
-6. WP6 (Price Forecast page)
-7. WP7 (Advisory Mode)
+1. **WP1** — Backend foundation (all UI depends on populated data)
+2. **WP2** — Overview plug status & price display
+3. **WP3** — Smart charging power button
+4. **WP4** — Price forecast page
+5. **WP5** — Integration UX polish
+
+## File Change Summary
+
+| File | WP |
+|---|---|
+| `coordinator.py` | WP1 |
+| `tests/test_coordinator.py` | WP1 |
+| `charging-assistant-panel.js` | WP2 |
+| `overview.js` | WP2, WP3, WP4 |
+| `kpi-engine.js` | WP2 |
+| `price-forecast.js` | WP4 |
+| `configuration.js` | WP3, WP5 |
+| `industrial.css` | WP2, WP3 |
+| `strings.json`, `translations/en.json` | WP5 |

@@ -1,68 +1,19 @@
-## WP1 — CSS Design System Extension
+## WP1 — Backend: Planning MPC When Unplugged
 **Status:** COMPLETE
+Coordinator now always builds price forecasts when a price entity is configured, runs MPC in planning mode while unplugged (full availability, zero applied power), preserves session counters on disconnect, and exposes `plugged_in`, `car_reachable`, and `price_now` in panel state. Unit tests added in `tests/test_coordinator.py`.
 
-Added 35+ new component classes to industrial.css covering:
-- Hero status card (.hero-status, .hero-status__*)
-- SoC progress bar (.soc-bar, .soc-bar__fill, .soc-bar__marker)
-- Mode strip indicator (.mode-strip, .mode-strip--charging/idle/advisory/manual)
-- Secondary metrics (.hero-metric, .hero-metric__value/label)
-- Stacked mini-charts (.chart-stack, .chart-mini)
-- Charge window pills (.charge-window, .charge-window__*)
-- Inline departure display (.departure-inline, .departure-inline__*)
-- Session KPI row (.session-kpi-row, .session-kpi)
-- Toggle link utility (.toggle-link)
-- Mobile responsive additions
-
-No existing classes were modified.
-
-## WP2 — Overview Hero Status Section
+## WP2 — UI: Plug Status & Price on Overview
 **Status:** COMPLETE
+Nav bar shows **PLUGGED IN** / **NOT PLUGGED IN** (amber dot) instead of CONNECTED/AWAY, with a secondary **CAR OFFLINE** / **DATA LIVE** reachability badge. Overview hero uses `mode-strip--unplugged` with planning copy and next charge window; electricity price appears in secondary metrics via `formatPrice`. KPI engine exposes `pluggedIn`, `carReachable`, and `price_now`. Forecast cards and manual SoC input remain visible when unplugged; SoC bar stays greyed but populated.
 
-Redesigned the overview page top section:
-- Added buildHeroStatus() — hero card with large SoC, fill bar with min/target markers, mode strip
-- Mode strip shows operating state clearly: CHARGING / SMART IDLE / ADVISORY / DISCONNECTED / FORCE / MANUAL with one-line explanation
-- Secondary metrics row: power, departure time, target SoC
-- Session energy/cost moved to collapsible "Session details" toggle
-- Added buildChargeWindowsCard() — charge windows as visual pills (max 3 shown, "+N more" toggle)
-- Added buildDepartureInline() — always-visible departure card with inline editing
-- Advisory banner made compact (2 lines)
-- Removed circular SVG gauge from main flow (buildGaugeSvg kept but unused)
-
-## WP5 — Schedule Page Polish
+## WP3 — UI: Smart Charging Power Button
 **Status:** COMPLETE
+Added `.power-btn` component in `industrial.css` (teal ON state with `power-pulse` glow). Overview hero shows `buildSmartChargingControl()` as primary action after mode strip; click calls `conn.setSmartCharging()` with toast feedback. Configuration page uses the same power button (replaces checkbox), fixes escaped template literal bug on status text, and disables enable when no price entity is configured.
 
-- Removed complex SVG weekly timeline; replaced with clean plain-text schedule summary
-- Added compressDays() helper for human-readable day range labels (Mon–Fri, Sat–Sun, etc.)
-- Improved schedule row cards: bigger checkboxes, clearer labels
-- Simplified page title and empty state messaging
-
-## WP6 — Price Forecast Page Polish
+## WP4 — Price Forecast Page Hardening
 **Status:** COMPLETE
+Price Forecast page renders stats and bar chart from `price_forecast` alone (no dependency on `power_forecast`). Subtitle clarifies electricity spot price (€/kWh); stats use Min/Now/Avg/Max labels with `price_now` for Now. Unplugged state shows **Recommended Plug-in Windows** title and plug-in guidance when no windows are planned; no-price banner notes forecasts remain available when unplugged once configured. Overview forecast card subtitle when unplugged reads "Electricity price & when to plug in".
 
-- Removed hatch-pattern charging overlay on bars; replaced with solid teal cap (visible on mobile)
-- Replaced 4 KPI cards with compact horizontal stats row
-- Replaced charging windows table with pill-style layout (consistent with overview page)
-- Simplified no-price error banner to compact left-bordered strip
-- Chart made fully responsive (width:100%;height:auto)
-
-## WP3 — Simplified Forecast Visualization
+## WP5 — Integration UX Polish
 **Status:** COMPLETE
-
-Replaced the 3-series overlaid forecast SVG with two clean stacked charts:
-- Chart 1: Price bars colored green/orange/red by relative price. Charging bars get a solid teal top cap. Average price dashed line.
-- Chart 2: Battery trajectory — SoC line with soft fill area, dashed lines at min (red) and target (orange) SoC.
-- Shared X-axis time labels rendered once between the two charts.
-- Fully responsive viewBox scaling.
-
-## WP4 — Charge Windows & Departure UI
-**Status:** COMPLETE (delivered as part of WP2)
-
-- buildChargeWindowsCard() — pill-style charge windows, max 3 visible, "+N more" toggle
-- buildDepartureInline() — always-visible departure card with inline edit form
-
-## WP7 — Advisory Mode Redesign
-**Status:** COMPLETE
-
-- configuration.js: Compact left-bordered advisory strip replaces the verbose card
-- Missing entities shown as brief ✓/✗ checklist
-- Advisory banner in overview.js already compacted in WP2
+Configuration page adds a **System Status** summary card (plug status, car reachability, smart charging, advisory mode, current electricity price) using the compact left-border strip design. Entity checklist renamed to "Car Plugged-In Sensor" with inline copy clarifying unplugged ≠ away. Config-flow help text in `strings.json` and `translations/en.json` updated for `car_connected_sensor` to explain OFF means cable disconnected, schedules still compute when unplugged, and the panel shows NOT PLUGGED IN clearly.
