@@ -210,24 +210,11 @@ class HaChargingAssistantPanel extends HTMLElement {
         <div id="top-bar"></div>
         <nav class="panel-nav" id="panel-nav">
           <div class="panel-nav__brand">
-            <svg class="panel-nav__logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <!-- Car body -->
-              <path d="M 10 60 L 10 75 L 90 75 L 90 60 L 75 40 L 25 40 Z"
-                    fill="none" stroke="#00d4aa" stroke-width="4"
-                    stroke-linejoin="round" stroke-linecap="round"/>
-              <!-- Windscreen -->
-              <path d="M 27 40 L 35 55 L 65 55 L 73 40 Z"
-                    fill="none" stroke="#00d4aa" stroke-width="3"
-                    stroke-linejoin="round"/>
-              <!-- Left wheel -->
-              <circle cx="27" cy="75" r="9" fill="none" stroke="#00d4aa" stroke-width="4"/>
-              <!-- Right wheel -->
-              <circle cx="73" cy="75" r="9" fill="none" stroke="#00d4aa" stroke-width="4"/>
-              <!-- Lightning bolt -->
-              <path d="M 52 27 L 44 45 L 50 45 L 48 60 L 58 38 L 52 38 Z"
+            <svg class="panel-nav__logo" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M12,3L4,9V20H20V9L12,3M13.5,9L10.5,13H12.5L11.5,16.5L15,11.5H13.5V9Z"
                     fill="#00d4aa"/>
             </svg>
-            <span class="panel-nav__name" id="ev-name">CHARGING ASSISTANT</span>
+            <span class="panel-nav__name" id="app-name">CHARGING ASSISTANT</span>
           </div>
           <div class="panel-nav__links" id="nav-links">
             <a class="panel-nav__link" href="#overview">OVERVIEW</a>
@@ -310,11 +297,7 @@ class HaChargingAssistantPanel extends HTMLElement {
   }
 
   _updateHeader() {
-    // Update EV name label.
-    const nameEl = this.shadowRoot.getElementById('ev-name');
-    if (nameEl && this._state.ev_name) {
-      nameEl.textContent = this._state.ev_name.toUpperCase();
-    }
+    // Nav always shows the application name (vehicle name is on the overview card).
     // Update plug status indicator.
     const dot = this.shadowRoot.getElementById('conn-dot');
     const label = this.shadowRoot.getElementById('conn-label');
