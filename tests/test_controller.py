@@ -275,6 +275,34 @@ class TestUpdateConfig:
         ctrl.update_config(nonexistent_param=99)  # must not raise
 
 
+class TestHighsCompatibility:
+    """Objective cost setup must work across highspy API versions."""
+
+    def test_set_objective_costs_supports_change_cols_cost(self):
+        import highspy
+
+        ctrl = make_controller(horizon=4)
+        h = highspy.Highs()
+        h.silent()
+        for _ in range(5):
+            h.addVar(0.0, 10.0)
+        costs = [0.1, 0.2, 0.3, 0.4, 100.0]
+        ctrl._set_objective_costs(h, costs)
+        assert hasattr(h, "changeColsCost") or hasattr(h, "changeColsCostByRange")
+
+    def test_solve_does_not_use_greedy_fallback_on_valid_prices(self):
+        N = 8
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        prices = [0.30, 0.30, 0.30, 0.30, 0.05, 0.05, 0.05, 0.05]
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.8,
+        )
+        assert sol.status != "fallback_greedy"
+
+
 # ---------------------------------------------------------------------------
 # Test: None/missing prices
 # ---------------------------------------------------------------------------
