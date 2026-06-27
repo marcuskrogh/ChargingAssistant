@@ -37,7 +37,8 @@ _SOURCE_TOMORROW = "tomorrow"
 _SOURCE_FORECAST = "forecast"
 
 _PRICE_VALUE_KEYS = ("value", "price", "total")
-_TIME_KEYS = ("start", "hour", "time", "from", "datetime", "period_start")
+_TIME_KEYS = ("start", "hour", "time", "from", "datetime", "period_start", "startsAt")
+_PRICE_TYPE_UNITS = frozenset({"KWH", "MWH", "WH"})
 
 # ISO currency codes → display symbols
 _CURRENCY_SYMBOLS = {
@@ -81,12 +82,15 @@ def extract_currency(state: Any, override: str = "") -> str:
 
     for key in ("currency", "unit"):
         raw = attrs.get(key)
-        if raw:
-            code = str(raw).strip().upper()
-            if code in _CURRENCY_SYMBOLS:
-                return _CURRENCY_SYMBOLS[code]
-            if len(code) <= 4:
-                return str(raw).strip()
+        if not raw:
+            continue
+        code = str(raw).strip().upper()
+        if key == "unit" and code in _PRICE_TYPE_UNITS:
+            continue
+        if code in _CURRENCY_SYMBOLS:
+            return _CURRENCY_SYMBOLS[code]
+        if len(code) <= 4 and "/" not in code:
+            return str(raw).strip()
 
     uom = attrs.get("unit_of_measurement") or attrs.get("native_unit_of_measurement") or ""
     if uom:
@@ -114,42 +118,57 @@ def build_price_forecast(
     and negative values clamped to zero, or ``None`` when the entity is
     missing or carries no usable price data.
     """
-    if state is None or getattr(state, "state", None) in _UNAVAILABLE_STATES:
+    if state is None:
         return None
 
     attrs = getattr(state, "attributes", None) or {}
+    state_value = getattr(state, "state", None)
+    unavailable = state_value in _UNAVAILABLE_STATES
+
     series = collect_price_series(attrs, now)
     if series:
-        return align_prices_to_horizon(series, now, horizon, dt_s, adder)
+        aligned = align_prices_to_horizon(series, now, horizon, dt_s, adder)
+        if aligned and _has_price_variation(aligned):
+            return aligned
+        list_aligned = _align_from_plain_lists(attrs, now, horizon, dt_s, adder)
+        if list_aligned:
+            return list_aligned
+        if aligned:
+            return aligned
 
-    try:
-        current_price = float(state.state)
-    except (TypeError, ValueError):
+    if unavailable:
         return None
+
+    current_price = _read_scalar_price(state, attrs)
+    if current_price is None:
+        return None
+    _LOGGER.debug(
+        "Charging Assistant: using scalar price fallback for %s steps (no timed forecast)",
+        horizon,
+    )
     clamped = max(0.0, current_price + adder)
     return [clamped] * horizon
 
 
 def collect_price_series(attrs: dict, now: datetime) -> List[TimedPrice]:
     """Merge today, tomorrow, and forecast attributes into one timed series."""
-    series: List[TimedPrice] = []
-
     raw_today = attrs.get("raw_today") or []
     raw_tomorrow = attrs.get("raw_tomorrow") or []
     today_raw = attrs.get("today") or attrs.get("prices_today") or []
     tomorrow_raw = attrs.get("tomorrow") or attrs.get("prices_tomorrow") or []
     forecast_raw = attrs.get("forecast") or []
 
+    series: List[TimedPrice] = []
     if raw_today:
-        series.extend(parse_timestamped_entries(raw_today, _PRIORITY_KNOWN, _SOURCE_TODAY))
+        series.extend(parse_timestamped_entries(raw_today, _PRIORITY_KNOWN, _SOURCE_TODAY, _local_day_start(now, 0)))
     if raw_tomorrow:
-        series.extend(parse_timestamped_entries(raw_tomorrow, _PRIORITY_KNOWN, _SOURCE_TOMORROW))
+        series.extend(parse_timestamped_entries(raw_tomorrow, _PRIORITY_KNOWN, _SOURCE_TOMORROW, _local_day_start(now, 1)))
     if today_raw:
         series.extend(parse_price_list(today_raw, _local_day_start(now, 0), _PRIORITY_KNOWN, _SOURCE_TODAY))
     if tomorrow_raw:
         series.extend(parse_price_list(tomorrow_raw, _local_day_start(now, 1), _PRIORITY_KNOWN, _SOURCE_TOMORROW))
     if forecast_raw:
-        series.extend(parse_timestamped_entries(forecast_raw, _PRIORITY_FORECAST, _SOURCE_FORECAST))
+        series.extend(parse_timestamped_entries(forecast_raw, _PRIORITY_FORECAST, _SOURCE_FORECAST, _local_day_start(now, 0)))
 
     if not series:
         return []
@@ -158,7 +177,36 @@ def collect_price_series(attrs: dict, now: datetime) -> List[TimedPrice]:
     return series
 
 
-def parse_timestamped_entries(entries: Any, priority: int, source: str) -> List[TimedPrice]:
+def _align_from_plain_lists(
+    attrs: dict,
+    now: datetime,
+    horizon: int,
+    dt_s: float,
+    adder: float,
+) -> Optional[List[float]]:
+    """Build a forecast from plain today/tomorrow lists when raw timestamps fail."""
+    today_raw = attrs.get("today") or attrs.get("prices_today") or []
+    tomorrow_raw = attrs.get("tomorrow") or attrs.get("prices_tomorrow") or []
+    if not today_raw and not tomorrow_raw:
+        return None
+
+    series: List[TimedPrice] = []
+    if today_raw:
+        series.extend(parse_price_list(today_raw, _local_day_start(now, 0), _PRIORITY_KNOWN, _SOURCE_TODAY))
+    if tomorrow_raw:
+        series.extend(parse_price_list(tomorrow_raw, _local_day_start(now, 1), _PRIORITY_KNOWN, _SOURCE_TOMORROW))
+    if not series:
+        return None
+    aligned = align_prices_to_horizon(series, now, horizon, dt_s, adder)
+    return aligned if aligned and _has_price_variation(aligned) else None
+
+
+def parse_timestamped_entries(
+    entries: Any,
+    priority: int,
+    source: str,
+    day_start: Optional[datetime] = None,
+) -> List[TimedPrice]:
     """Parse a list of dicts carrying an explicit timestamp and price."""
     if not isinstance(entries, (list, tuple)):
         return []
@@ -166,7 +214,7 @@ def parse_timestamped_entries(entries: Any, priority: int, source: str) -> List[
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        ts = _extract_timestamp(entry)
+        ts = _extract_timestamp(entry, day_start)
         price = _extract_price_value(entry)
         if ts is None or price is None:
             continue
@@ -264,13 +312,17 @@ def _local_date(dt: datetime) -> date:
     return dt.astimezone().date()
 
 
-def _extract_timestamp(entry: dict) -> Optional[datetime]:
+def _extract_timestamp(entry: dict, day_start: Optional[datetime] = None) -> Optional[datetime]:
     for key in _TIME_KEYS:
         raw = entry.get(key)
         if raw is None:
             continue
         if isinstance(raw, datetime):
             return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+        if key == "hour" and isinstance(raw, (int, float)):
+            hour = int(raw)
+            if 0 <= hour <= 23 and day_start is not None:
+                return day_start + timedelta(hours=hour)
         try:
             text = str(raw)
             if text.endswith("Z"):
@@ -287,14 +339,45 @@ def _extract_price_value(entry: Any) -> Optional[float]:
             return float(entry)
         except (TypeError, ValueError):
             return None
+    if isinstance(entry, str):
+        return _parse_numeric_string(entry)
     if isinstance(entry, dict):
         for key in _PRICE_VALUE_KEYS:
             if key in entry and entry[key] is not None:
-                try:
-                    return float(entry[key])
-                except (TypeError, ValueError):
-                    continue
+                parsed = _extract_price_value(entry[key])
+                if parsed is not None:
+                    return parsed
     return None
+
+
+def _parse_numeric_string(value: str) -> Optional[float]:
+    text = str(value).strip().replace(",", ".")
+    for token in text.split():
+        try:
+            return float(token)
+        except (TypeError, ValueError):
+            continue
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _read_scalar_price(state: Any, attrs: dict) -> Optional[float]:
+    for candidate in (getattr(state, "state", None), attrs.get("current_price")):
+        if candidate in (None, "", "unknown", "unavailable"):
+            continue
+        parsed = _extract_price_value(candidate)
+        if parsed is not None:
+            return parsed
+    return None
+
+
+def _has_price_variation(prices: Sequence[float], min_unique: int = 2) -> bool:
+    if not prices:
+        return False
+    rounded = {round(float(p), 6) for p in prices}
+    return len(rounded) >= min_unique
 
 
 def _local_day_start(now: datetime, day_offset: int) -> datetime:

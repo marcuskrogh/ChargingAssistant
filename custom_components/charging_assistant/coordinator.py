@@ -177,18 +177,20 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
         # 2. Build price forecast whenever a price entity is configured
         adder: float = self._price_net_tariff + self._price_spot_surcharge
-        self._price_forecast = []
         if self._price_entity:
             price_state = self.hass.states.get(self._price_entity)
-            self._price_forecast = build_price_forecast(
+            new_forecast = build_price_forecast(
                 price_state,
                 now=now,
                 horizon=self._horizon,
                 dt_s=float(self._update_interval_s),
                 adder=adder,
             )
-            if self._price_forecast:
+            if new_forecast:
+                self._price_forecast = new_forecast
                 self._current_price = self._price_forecast[0]
+            elif not self._price_forecast:
+                self._price_forecast = []
 
         # 3. Check force-charge override (only when plugged in)
         force_charging = (
@@ -274,7 +276,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "force_charging": self._force_charge_until is not None and now < self._force_charge_until,
             "soc_forecast": sol.soc_trajectory if sol else [],
             "power_forecast": sol.optimal_power_kw if sol else [],
-            "price_forecast": sol.prices if sol and sol.prices else self._price_forecast,
+            "price_forecast": self._price_forecast,
             "history": list(self._history),
         }
 
@@ -477,6 +479,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
     def _read_current_price(self) -> Optional[float]:
         """Read the current electricity price from the configured entity."""
+        if self._price_forecast:
+            return self._price_forecast[0]
         if not self._price_entity:
             return self._current_price
         state = self.hass.states.get(self._price_entity)
@@ -485,6 +489,13 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         try:
             return max(0.0, float(state.state) + self._price_net_tariff + self._price_spot_surcharge)
         except (ValueError, TypeError):
+            attrs = getattr(state, "attributes", None) or {}
+            current = attrs.get("current_price")
+            if current is not None:
+                try:
+                    return max(0.0, float(current) + self._price_net_tariff + self._price_spot_surcharge)
+                except (ValueError, TypeError):
+                    pass
             return self._current_price
 
     def _get_currency(self) -> str:

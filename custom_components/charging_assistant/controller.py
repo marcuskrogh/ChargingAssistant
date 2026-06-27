@@ -200,6 +200,18 @@ class EVChargingController:
     # HiGHS LP solver
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _set_objective_costs(h, costs: List[float]) -> None:
+        """Apply objective coefficients across installed highspy versions."""
+        n_vars = len(costs)
+        if hasattr(h, "changeColsCostByRange"):
+            h.changeColsCostByRange(0, n_vars - 1, costs)
+        elif hasattr(h, "changeColsCost"):
+            h.changeColsCost(n_vars, list(range(n_vars)), costs)
+        else:
+            for idx, cost in enumerate(costs):
+                h.changeColCost(idx, cost)
+
     def _solve_highs(
         self,
         N: int,
@@ -252,8 +264,8 @@ class EVChargingController:
         h.slack_idx = N
         h.addVar(0.0, highspy.kHighsInf)
 
-        # Set objective
-        h.changeColsCostByRange(0, n_vars - 1, costs)
+        # Set objective (API differs across highspy versions)
+        self._set_objective_costs(h, costs)
         h.changeObjectiveSense(highspy.ObjSense.kMinimize)
 
         # ----------------------------------------------------------

@@ -309,3 +309,24 @@ class TestExtractCurrency:
     def test_fallback_euro(self):
         assert extract_currency(None) == "€"
         assert extract_currency(make_state()) == "€"
+
+    def test_unit_kwh_does_not_override_currency(self):
+        state = make_state(currency="SEK", unit="kWh", unit_of_measurement="SEK/kWh")
+        assert extract_currency(state) == "kr"
+
+    def test_forecast_from_today_when_state_unavailable(self):
+        state = make_state(state_value="unavailable", today=hourly_prices())
+        result = build_price_forecast(state, now=make_now(), horizon=6, dt_s=3600.0)
+        assert result is not None
+        assert len(result) == 6
+        assert len(set(round(v, 4) for v in result)) > 1
+
+    def test_plain_today_used_when_raw_timestamps_flat(self):
+        """If raw_today parses to a flat series, fall back to the today list."""
+        now = make_now(hour=0)
+        bad_raw = [{"start": now.isoformat(), "value": 0.50} for _ in range(24)]
+        today = [round(0.10 + i * 0.02, 4) for i in range(24)]
+        state = make_state(state_value="0.10", raw_today=bad_raw, today=today)
+        result = build_price_forecast(state, now=now, horizon=6, dt_s=3600.0)
+        assert result is not None
+        assert len(set(round(v, 4) for v in result)) > 1
