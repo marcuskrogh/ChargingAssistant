@@ -20,7 +20,7 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
   const n = prices.length;
   if (n === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
 
-  const W = 580, H = 280;
+  const W = 580, H = 240;
   const padL = 48, padR = 12, padT = 16, padB = 36;
   const chartW = W - padL - padR;
   const chartH = H - padT - padB;
@@ -59,7 +59,6 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
                      fill="#9aa0a8" text-anchor="end">avg</text>`;
 
   let bars = '';
-  const labels = buildTimeLabels(n, dtSeconds);
   for (let i = 0; i < n; i++) {
     const p  = prices[i];
     const bx = xAt(i);
@@ -72,21 +71,16 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
 
     const pw = parseFloat(powerForecast[i]);
     if (!isNaN(pw) && pw > 0.05) {
-      bars += `
-        <defs>
-          <pattern id="hatch-${i}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="4" stroke="rgba(0,212,170,0.6)" stroke-width="2"/>
-          </pattern>
-        </defs>
-        <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}"
-              width="${(barW - 1).toFixed(1)}" height="${bh.toFixed(1)}"
-              fill="url(#hatch-${i})" rx="1"/>
-      `;
+      // Solid teal cap at the top of charging bars — clearly visible on mobile
+      bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}"
+                width="${(barW - 1).toFixed(1)}" height="4"
+                fill="#00d4aa" rx="1"/>`;
     }
   }
 
   let xLabels = '';
-  const step = Math.max(1, Math.round(n / 8));
+  const labels = buildTimeLabels(n, dtSeconds);
+  const step = Math.max(1, Math.round(n / 6));
   for (let i = 0; i < n; i += step) {
     const d   = new Date(labels[i]);
     const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -101,13 +95,12 @@ function buildPriceChart(prices, powerForecast, dtSeconds) {
     <rect x="${padL}" y="2" width="10" height="8" fill="#81c784" rx="1"/><text x="${padL+14}" y="9" font-size="9" fill="#9aa0a8">Low</text>
     <rect x="${padL+42}" y="2" width="10" height="8" fill="#ff9800" rx="1"/><text x="${padL+56}" y="9" font-size="9" fill="#9aa0a8">Med</text>
     <rect x="${padL+84}" y="2" width="10" height="8" fill="#f44336" rx="1"/><text x="${padL+98}" y="9" font-size="9" fill="#9aa0a8">High</text>
-    <line x1="${padL+128}" y1="6" x2="${padL+138}" y2="6" stroke="rgba(0,212,170,0.6)" stroke-width="2"/>
-    <text x="${padL+142}" y="9" font-size="9" fill="#9aa0a8">Charging</text>
+    <rect x="${padL+128}" y="2" width="10" height="8" fill="#00d4aa" rx="1"/><text x="${padL+142}" y="9" font-size="9" fill="#9aa0a8">Charging</text>
   `;
 
   return `
     <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
-         style="width:100%;height:${H}px;display:block;">
+         style="width:100%;height:auto;display:block;">
       ${legend}
       ${yAxis}
       ${avgLine}
@@ -155,6 +148,18 @@ function detectChargingWindows(powerForecast, priceForecast, dtSeconds) {
   return windows;
 }
 
+// ── Day label helper ───────────────────────────────────────────────────────
+
+function dayLabel(isoString) {
+  const d = new Date(isoString);
+  const now = new Date();
+  const todayStr    = now.toDateString();
+  const tomorrowStr = new Date(now.getTime() + 86400000).toDateString();
+  if (d.toDateString() === todayStr)    return 'Today';
+  if (d.toDateString() === tomorrowStr) return 'Tomorrow';
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
 // ── Main render ────────────────────────────────────────────────────────────
 
 export function renderPriceForecast(container, state, conn) {
@@ -180,77 +185,66 @@ export function renderPriceForecast(container, state, conn) {
 
   const chargingWindows = detectChargingWindows(powerForecast, prices, dtSeconds);
 
-  const windowsHtml = chargingWindows.length
-    ? `<table class="schedule-table">
-        <thead><tr>
-          <th>Start</th><th>End</th><th>Avg Price</th><th>Energy (kWh)</th>
-        </tr></thead>
-        <tbody>
-          ${chargingWindows.map(w => `
-            <tr>
-              <td>${formatTime(w.startTime)}</td>
-              <td>${formatTime(w.endTime)}</td>
-              <td style="color:#81c784;font-family:monospace;">${formatPrice(w.avgPrice)}</td>
-              <td style="color:#4fc3f7;font-family:monospace;">${w.energyKwh.toFixed(2)} kWh</td>
-            </tr>`).join('')}
-        </tbody>
-       </table>`
-    : `<p style="color:#6b7280;font-size:13px;">No charging windows planned.</p>`;
-
+  // ── No-price banner (compact left-bordered strip) ──────────────────────
   const noPriceBanner = prices.length === 0 ? `
-    <div style="background:rgba(244,67,54,0.08);border:1px solid rgba(244,67,54,0.3);
-                border-radius:8px;padding:14px 18px;margin-bottom:20px;
-                display:flex;align-items:flex-start;gap:12px;">
-      <span style="font-size:20px;line-height:1.2;">&#9888;</span>
-      <div>
-        <div style="font-weight:700;font-size:12px;color:#f44336;letter-spacing:0.08em;margin-bottom:5px;">
-          NO PRICE DATA
-        </div>
-        <div style="font-size:12px;color:#9aa0a8;line-height:1.7;">
-          No electricity price entity is configured. Go to the
-          <strong style="color:#e8eaed;">Tuning</strong> page to set the electricity price entity,
-          or open <strong style="color:#9aa0a8;">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
-          Smart charging is disabled until a price entity is provided.
-        </div>
-      </div>
+    <div style="background:rgba(244,67,54,0.08);border-left:3px solid #f44336;border-radius:4px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#9aa0a8;">
+      <strong style="color:#f44336;">No price data</strong> — configure a price entity in Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure.
     </div>` : '';
+
+  // ── Compact stats row ──────────────────────────────────────────────────
+  const labelStyle = 'font-size:10px;color:#6b7280;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:3px;';
+  const statsRow = `
+    <div style="display:flex;gap:24px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid #363b44;border-top:1px solid #363b44;margin-bottom:20px;">
+      <div>
+        <div style="${labelStyle}">Current</div>
+        <div style="font-family:monospace;font-size:18px;font-weight:600;color:#e8eaed;">${currentP != null ? formatPrice(currentP) : '—'}</div>
+      </div>
+      <div>
+        <div style="${labelStyle}">Min</div>
+        <div style="font-family:monospace;font-size:16px;color:#4caf50;">${minP != null ? formatPrice(minP) : '—'}</div>
+      </div>
+      <div>
+        <div style="${labelStyle}">Avg</div>
+        <div style="font-family:monospace;font-size:16px;color:#e8eaed;">${avgP != null ? formatPrice(avgP) : '—'}</div>
+      </div>
+      <div>
+        <div style="${labelStyle}">Max</div>
+        <div style="font-family:monospace;font-size:16px;color:#f44336;">${maxP != null ? formatPrice(maxP) : '—'}</div>
+      </div>
+      <div>
+        <div style="${labelStyle}">Cheapest Window</div>
+        <div style="font-family:monospace;font-size:14px;color:#00d4aa;">${cheapestStart ? formatTime(cheapestStart) : '—'}</div>
+      </div>
+    </div>`;
+
+  // ── Pill-style charging windows ────────────────────────────────────────
+  const windowsHtml = chargingWindows.length
+    ? `<div style="display:flex;flex-direction:column;gap:8px;">
+        ${chargingWindows.map(w => `
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg-elevated,#2a2f38);border-radius:4px;border-left:3px solid #00d4aa;">
+            <div style="flex:1;">
+              <div style="font-size:10px;color:#6b7280;">${dayLabel(w.startTime)}</div>
+              <div style="font-family:monospace;font-size:14px;font-weight:600;color:#e8eaed;">${formatTime(w.startTime)} – ${formatTime(w.endTime)}</div>
+            </div>
+            <div style="font-size:11px;color:#9aa0a8;white-space:nowrap;">~${w.energyKwh.toFixed(2)} kWh</div>
+            <div style="font-family:monospace;font-size:12px;color:#4caf50;white-space:nowrap;">${formatPrice(w.avgPrice)}</div>
+          </div>`).join('')}
+      </div>`
+    : `<p style="color:#6b7280;font-size:13px;">No charging windows planned.</p>`;
 
   container.innerHTML = `
     ${noPriceBanner}
 
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
+    <div style="margin-bottom:20px;">
       <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0;">Electricity Price Forecast</h2>
-      ${ currentP != null
-        ? `<div style="text-align:right;">
-             <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;">CURRENT PRICE</div>
-             <div style="font-family:monospace;font-size:22px;font-weight:700;color:#81c784;">${formatPrice(currentP)}</div>
-           </div>`
-        : '' }
     </div>
 
-    <div class="kpi-grid" style="margin-bottom:24px;">
-      <div class="kpi-card">
-        <div class="kpi-value" style="color:#81c784;font-size:18px;">${minP != null ? formatPrice(minP) : '—'}</div>
-        <div class="kpi-label">Min Price</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-value" style="color:#f44336;font-size:18px;">${maxP != null ? formatPrice(maxP) : '—'}</div>
-        <div class="kpi-label">Max Price</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-value" style="font-size:18px;">${avgP != null ? formatPrice(avgP) : '—'}</div>
-        <div class="kpi-label">Avg Price</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-value" style="color:#00d4aa;font-size:18px;">${cheapestStart ? formatTime(cheapestStart) : '—'}</div>
-        <div class="kpi-label">Cheapest Window</div>
-      </div>
-    </div>
+    ${statsRow}
 
     <div class="card" style="margin-bottom:24px;">
       <div class="card-header">
         <span class="card-title">Price Forecast</span>
-        <span style="font-size:11px;color:#6b7280;">${prices.length} steps &middot; hatched = planned charging</span>
+        <span style="font-size:11px;color:#6b7280;">${prices.length} steps &middot; teal cap = planned charging</span>
       </div>
       <div class="card-body">
         ${buildPriceChart(prices, powerForecast, dtSeconds)}

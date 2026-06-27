@@ -39,35 +39,35 @@ function buildAdvisoryCard(state, config) {
   if (!state.advisory_mode) return '';
 
   const entities = [
-    { label: 'Charger Entity',       configured: state.has_charger_entity,       value: config.charger_entity,       role: 'automatic hardware control' },
-    { label: 'SoC Sensor',           configured: state.has_soc_sensor,           value: config.soc_sensor,           role: 'battery level readings' },
-    { label: 'Car Connected Sensor', configured: state.has_car_connected_sensor, value: config.car_connected_sensor, role: 'connection detection' },
+    { label: 'Charger Entity',       configured: state.has_charger_entity,       value: config.charger_entity },
+    { label: 'SoC Sensor',           configured: state.has_soc_sensor,           value: config.soc_sensor },
+    { label: 'Car Connected Sensor', configured: state.has_car_connected_sensor, value: config.car_connected_sensor },
   ];
 
+  const missing = entities.filter(e => !e.configured).map(e => e.label);
+
   return `
-    <div style="background:rgba(255,152,0,0.08);border:1px solid rgba(255,152,0,0.35);
-                border-radius:8px;padding:18px;margin-bottom:24px;">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-        <span style="font-size:18px;">&#9889;</span>
-        <span style="font-weight:700;font-size:13px;color:#ff9800;letter-spacing:0.06em;">ADVISORY MODE</span>
+    <div style="background:rgba(255,152,0,0.08);border-left:3px solid #ff9800;
+                border-radius:4px;padding:12px 16px;margin-bottom:20px;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+        <span style="font-size:16px;line-height:1;">&#9889;</span>
+        <span style="font-weight:700;font-size:12px;color:#ff9800;letter-spacing:0.08em;">ADVISORY MODE</span>
       </div>
-      <p style="font-size:12px;color:#9aa0a8;line-height:1.7;margin-bottom:14px;">
-        Charging Assistant is running without full hardware integration.
-        The optimal charging schedule is computed and shown on the
-        <strong style="color:#e8eaed;">Overview</strong> page &mdash; follow it manually to save on electricity costs.
-        Configure the missing entities below (Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure)
-        to enable automatic control.
+      <p style="font-size:12px;color:#9aa0a8;line-height:1.6;margin-bottom:10px;">
+        Smart charging is running in advisory mode — the system computes the optimal schedule
+        but cannot control charging hardware.
+        ${ missing.length ? `<strong style="color:#e8eaed;">Missing: ${missing.join(', ')}.</strong>` : '' }
+        To enable automatic control, go to
+        <strong style="color:#e8eaed;">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
       </p>
-      <div style="display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;flex-direction:column;gap:6px;">
         ${ entities.map(e => `
-          <div style="display:flex;align-items:center;gap:10px;font-size:12px;">
-            <span style="font-size:16px;color:${ e.configured ? '#00d4aa' : '#f44336' };">
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+            <span style="color:${ e.configured ? '#00d4aa' : '#f44336' };font-size:14px;flex-shrink:0;">
               ${ e.configured ? '&#10003;' : '&#10007;' }
             </span>
-            <span style="color:${ e.configured ? '#e8eaed' : '#9aa0a8' };min-width:160px;">${e.label}</span>
-            <span style="color:#6b7280;font-size:11px;">
-              ${ e.configured ? (e.value || '') : '&mdash; not configured (' + e.role + ')' }
-            </span>
+            <span style="color:${ e.configured ? '#e8eaed' : '#9aa0a8' };">${e.label}</span>
+            ${ e.configured && e.value ? `<span style="color:#6b7280;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.value}</span>` : '' }
           </div>`).join('') }
       </div>
     </div>
