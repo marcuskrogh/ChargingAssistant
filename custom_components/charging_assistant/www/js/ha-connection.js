@@ -1,9 +1,7 @@
 /**
  * ha-connection.js
  * HAConnection — thin wrapper around hass.connection.sendMessagePromise()
- * that exposes all 7 Charging Assistant WebSocket commands.
- *
- * Pattern adapted from HeatingAssistant/www/js/ha-connection.js.
+ * that exposes all Charging Assistant WebSocket commands.
  */
 
 export class HAConnection {
@@ -11,23 +9,13 @@ export class HAConnection {
     this._hass = hass;
   }
 
-  /** Called by the panel on every hass update so we always use the latest
-   *  connection (token refreshes, reconnects, etc.). */
+  /** Called by the panel on every hass update so we always use the latest connection. */
   updateHass(hass) {
     this._hass = hass;
   }
 
   // ── Low-level send ─────────────────────────────────────────────────────
 
-  /**
-   * Send a WebSocket command and return the result.
-   * Prefers hass.callWS (HA 2022.6+) and falls back to the lower-level
-   * sendMessagePromise for older installs.
-   *
-   * @param {string} type   - WebSocket message type, e.g. 'charging_assistant/get_panel_state'
-   * @param {object} params - Additional fields merged into the message object
-   * @returns {Promise<any>}
-   */
   async sendCommand(type, params = {}) {
     const msg = { type, ...params };
     if (typeof this._hass.callWS === 'function') {
@@ -38,10 +26,6 @@ export class HAConnection {
 
   // ── Public API ─────────────────────────────────────────────────────────
 
-  /**
-   * Fetch the full coordinator panel state.
-   * Returns the state dict or {} on failure.
-   */
   async getState() {
     try {
       const result = await this.sendCommand('charging_assistant/get_panel_state');
@@ -52,10 +36,6 @@ export class HAConnection {
     }
   }
 
-  /**
-   * Fetch the integration configuration dict.
-   * Returns the config object or null on failure.
-   */
   async getConfig() {
     try {
       const result = await this.sendCommand('charging_assistant/get_config');
@@ -66,10 +46,6 @@ export class HAConnection {
     }
   }
 
-  /**
-   * Enable or disable smart charging.
-   * @param {boolean} enabled
-   */
   async setSmartCharging(enabled) {
     try {
       return await this.sendCommand('charging_assistant/set_smart_charging', { enabled });
@@ -79,11 +55,6 @@ export class HAConnection {
     }
   }
 
-  /**
-   * Set a departure time and target SoC.
-   * @param {string} departureTime - ISO 8601 datetime string
-   * @param {number} targetSoc     - Target state-of-charge in percent (0–100)
-   */
   async setDeparture(departureTime, targetSoc) {
     try {
       return await this.sendCommand('charging_assistant/set_departure', {
@@ -96,10 +67,6 @@ export class HAConnection {
     }
   }
 
-  /**
-   * Force-charge at maximum power for a fixed number of minutes.
-   * @param {number} durationMinutes
-   */
   async forceCharge(durationMinutes) {
     try {
       return await this.sendCommand('charging_assistant/force_charge', {
@@ -111,10 +78,6 @@ export class HAConnection {
     }
   }
 
-  /**
-   * Retrieve the list of saved charging schedules.
-   * Returns an array (possibly empty) or null on failure.
-   */
   async getSchedules() {
     try {
       const result = await this.sendCommand('charging_assistant/get_schedules');
@@ -127,15 +90,29 @@ export class HAConnection {
     }
   }
 
-  /**
-   * Persist a list of charging schedules.
-   * @param {Array} schedules - Array of schedule objects
-   */
   async saveSchedules(schedules) {
     try {
       return await this.sendCommand('charging_assistant/save_schedules', { schedules });
     } catch (e) {
       console.warn('[HAConnection] saveSchedules failed:', e);
+      return null;
+    }
+  }
+
+  async recalculate() {
+    try {
+      return await this.sendCommand('charging_assistant/recalculate');
+    } catch (e) {
+      console.warn('[HAConnection] recalculate failed:', e);
+      return null;
+    }
+  }
+
+  async resetSession() {
+    try {
+      return await this.sendCommand('charging_assistant/reset_session');
+    } catch (e) {
+      console.warn('[HAConnection] resetSession failed:', e);
       return null;
     }
   }

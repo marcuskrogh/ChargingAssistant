@@ -23,18 +23,25 @@ function showToast(message, type = 'success') {
 
 const FIELDS = [
   {
+    id: 'price_entity',
+    label: 'Electricity price entity',
+    type: 'text',
+    configKey: 'price_entity',
+    description: 'Entity ID of the sensor reporting the current electricity spot price (e.g. sensor.nordpool_kwh_se3)',
+  },
+  {
     id: 'horizon',
     label: 'Horizon (steps)',
     type: 'number', min: 12, max: 168, step: 1,
     configKey: 'horizon',
     stateKey: 'horizon',
-    description: 'Number of MPC time steps (1 step = update_interval_s seconds)',
+    description: 'Number of MPC time steps (1 step = update_interval seconds)',
   },
   {
     id: 'update_interval_min',
     label: 'Update interval (minutes)',
     type: 'number', min: 15, max: 120, step: 1,
-    configKey: 'update_interval_s',
+    configKey: 'update_interval',
     stateKey: 'update_interval_s',
     toDisplay: v => v != null ? Math.round(v / 60) : '',
     fromDisplay: v => Math.round(parseFloat(v) * 60),
@@ -59,13 +66,13 @@ const FIELDS = [
     label: 'Price spot surcharge (€/kWh)',
     type: 'number', min: -1, max: 2, step: 0.001,
     configKey: 'price_spot_surcharge',
-    description: 'Additional % surcharge on top of spot price',
+    description: 'Additional surcharge on top of spot price',
   },
   {
     id: 'target_soc_pct',
     label: 'Target SoC at departure (%)',
     type: 'number', min: 0, max: 100, step: 1,
-    configKey: 'target_soc_pct',
+    configKey: 'target_soc',
     stateKey: 'target_soc_pct',
     description: 'Default SoC target if no one-off departure is set',
   },
@@ -73,7 +80,7 @@ const FIELDS = [
     id: 'min_soc_pct',
     label: 'Minimum SoC (%)',
     type: 'number', min: 0, max: 100, step: 1,
-    configKey: 'min_soc_pct',
+    configKey: 'min_soc',
     stateKey: 'min_soc_pct',
     description: 'Battery will never be scheduled below this level',
   },
@@ -105,7 +112,6 @@ export async function renderTuning(container, state, conn) {
     console.warn('[tuning] getConfig failed:', e);
   }
 
-  // Build field value map — prefer config, fall back to state, then placeholder
   function fieldValue(field) {
     let raw = null;
     if (field.configKey && config[field.configKey] != null) raw = config[field.configKey];
@@ -119,9 +125,9 @@ export async function renderTuning(container, state, conn) {
       <label class="form-label" for="tuning-${f.id}">${f.label}</label>
       <input
         type="${f.type}" class="form-input" id="tuning-${f.id}"
-        ${ f.min  != null ? `min="${f.min}"`   : '' }
-        ${ f.max  != null ? `max="${f.max}"`   : '' }
-        ${ f.step != null ? `step="${f.step}"` : '' }
+        ${ f.type !== 'text' && f.min  != null ? `min="${f.min}"` : '' }
+        ${ f.type !== 'text' && f.max  != null ? `max="${f.max}"` : '' }
+        ${ f.type !== 'text' && f.step != null ? `step="${f.step}"` : '' }
         value="${fieldValue(f)}"
         placeholder="${f.description}"
       >
@@ -139,7 +145,6 @@ export async function renderTuning(container, state, conn) {
     <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 20px;">Controller Tuning</h2>
 
     <div class="grid-2" style="align-items:start;">
-      <!-- Parameter form -->
       <div class="card">
         <div class="card-header">
           <span class="card-title">MPC Parameters</span>
@@ -155,7 +160,6 @@ export async function renderTuning(container, state, conn) {
         </div>
       </div>
 
-      <!-- Solver status + current values -->
       <div style="display:flex;flex-direction:column;gap:16px;">
         <div class="card">
           <div class="card-header"><span class="card-title">MPC Status</span></div>
@@ -189,9 +193,8 @@ export async function renderTuning(container, state, conn) {
           </div>
         </div>
 
-        <!-- Current state -->
         <div class="card">
-          <div class="card-header"><span class="card-title">Active Values (from state)</span></div>
+          <div class="card-header"><span class="card-title">Active Values</span></div>
           <div class="card-body">
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
               ${ [
@@ -224,6 +227,10 @@ export async function renderTuning(container, state, conn) {
     for (const field of FIELDS) {
       const input = container.querySelector(`#tuning-${field.id}`);
       if (!input || input.value === '') continue;
+      if (field.type === 'text') {
+        updates[field.configKey] = input.value.trim();
+        continue;
+      }
       const raw = parseFloat(input.value);
       if (isNaN(raw)) continue;
       const val = field.fromDisplay ? field.fromDisplay(input.value) : raw;
@@ -231,7 +238,7 @@ export async function renderTuning(container, state, conn) {
     }
 
     try {
-      await conn.sendCommand('charging_assistant/update_config', { updates });
+      await conn.sendCommand('charging_assistant/update_config', updates);
       showToast('Parameters saved.');
     } catch (err) {
       showToast('Failed to save parameters.', 'error');
@@ -246,7 +253,7 @@ export async function renderTuning(container, state, conn) {
     recalcBtn.disabled = true;
     recalcBtn.textContent = 'Recalculating...';
     try {
-      await conn.sendCommand('charging_assistant/recalculate', {});
+      await conn.recalculate();
       showToast('Recalculation triggered.');
     } catch (err) {
       showToast('Failed to trigger recalculation.', 'error');
