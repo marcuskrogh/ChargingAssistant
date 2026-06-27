@@ -47,17 +47,31 @@ def _number_box(*, min_value: float, max_value: float, step: float | str = 1.0, 
     return NumberSelector(NumberSelectorConfig(**kwargs))
 
 
+def _optional_entity_key(key: str, current_value: str) -> vol.Optional:
+    """Return vol.Optional with default only when there is an actual entity ID.
+
+    Passing default="" to an EntitySelector causes the HA frontend to reject
+    the config flow schema with 'Invalid handler specified'.
+    """
+    if current_value:
+        return vol.Optional(key, default=current_value)
+    return vol.Optional(key)
+
+
 def _ev_schema(defaults: Dict[str, Any]) -> vol.Schema:
+    charger_val = defaults.get(CONF_CHARGER_ENTITY, "") or ""
+    soc_val = defaults.get(CONF_SOC_SENSOR, "") or ""
+    connected_val = defaults.get(CONF_CAR_CONNECTED_SENSOR, "") or ""
+
     return vol.Schema({
         vol.Required(CONF_EV_NAME, default=defaults.get(CONF_EV_NAME, "My EV")): TextSelector(),
-        # Charger entity and SoC sensor are optional — omit for advisory mode
-        vol.Optional(CONF_CHARGER_ENTITY, default=defaults.get(CONF_CHARGER_ENTITY, "")): EntitySelector(
+        _optional_entity_key(CONF_CHARGER_ENTITY, charger_val): EntitySelector(
             EntitySelectorConfig(domain=["switch", "number", "input_number"])
         ),
-        vol.Optional(CONF_SOC_SENSOR, default=defaults.get(CONF_SOC_SENSOR, "")): EntitySelector(
+        _optional_entity_key(CONF_SOC_SENSOR, soc_val): EntitySelector(
             EntitySelectorConfig(domain=["sensor"])
         ),
-        vol.Optional(CONF_CAR_CONNECTED_SENSOR, default=defaults.get(CONF_CAR_CONNECTED_SENSOR, "")): EntitySelector(
+        _optional_entity_key(CONF_CAR_CONNECTED_SENSOR, connected_val): EntitySelector(
             EntitySelectorConfig(domain=["binary_sensor"])
         ),
         vol.Required(CONF_BATTERY_CAPACITY, default=float(defaults.get(CONF_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY))): _number_box(
@@ -82,7 +96,6 @@ class ChargingAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: Optional[Dict[str, Any]] = None):
         errors: Dict[str, str] = {}
         if user_input is not None:
-            # All entity fields are optional — no required validation needed
             data = {
                 CONF_EV_NAME: user_input[CONF_EV_NAME],
                 CONF_CHARGER_ENTITY: user_input.get(CONF_CHARGER_ENTITY) or "",
