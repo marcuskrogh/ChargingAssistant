@@ -4,7 +4,7 @@
  */
 
 import { buildSmartChargingControl } from './overview.js';
-import { formatPrice } from '../utils.js';
+import { formatPrice, currencySymbol } from '../utils.js';
 
 function showToast(message, type = 'success') {
   const toast = document.createElement('div');
@@ -43,7 +43,8 @@ function buildSystemStatusCard(state) {
   const carReachable = Boolean(state.car_reachable);
   const smartOn      = Boolean(state.system_enabled);
   const advisory     = Boolean(state.advisory_mode);
-  const priceNow     = state.price_now != null ? formatPrice(state.price_now) : null;
+  const currency     = currencySymbol(state);
+  const priceNow     = state.price_now != null ? formatPrice(state.price_now, currency) : null;
 
   const plugColor  = pluggedIn ? '#00d4aa' : '#ff9800';
   const plugLabel  = pluggedIn ? 'PLUGGED IN' : 'NOT PLUGGED IN';

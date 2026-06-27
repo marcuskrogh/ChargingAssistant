@@ -39,6 +39,23 @@ _SOURCE_FORECAST = "forecast"
 _PRICE_VALUE_KEYS = ("value", "price", "total")
 _TIME_KEYS = ("start", "hour", "time", "from", "datetime", "period_start")
 
+# ISO currency codes → display symbols
+_CURRENCY_SYMBOLS = {
+    "EUR": "€",
+    "SEK": "kr",
+    "NOK": "kr",
+    "DKK": "kr",
+    "USD": "$",
+    "GBP": "£",
+    "AUD": "A$",
+    "NZD": "NZ$",
+    "CHF": "CHF",
+    "PLN": "zł",
+    "CZK": "Kč",
+    "HUF": "Ft",
+    "RON": "lei",
+}
+
 _LIST_INTERVALS: Tuple[Tuple[int, float], ...] = (
     (24, 3600.0),
     (25, 3600.0),
@@ -50,6 +67,37 @@ _LIST_INTERVALS: Tuple[Tuple[int, float], ...] = (
 )
 
 TimedPrice = Tuple[datetime, float, int, str]
+
+
+def extract_currency(state: Any, override: str = "") -> str:
+    """Return a display currency symbol from config override or the price entity."""
+    if override:
+        return str(override).strip()
+
+    if state is None:
+        return "€"
+
+    attrs = getattr(state, "attributes", None) or {}
+
+    for key in ("currency", "unit"):
+        raw = attrs.get(key)
+        if raw:
+            code = str(raw).strip().upper()
+            if code in _CURRENCY_SYMBOLS:
+                return _CURRENCY_SYMBOLS[code]
+            if len(code) <= 4:
+                return str(raw).strip()
+
+    uom = attrs.get("unit_of_measurement") or attrs.get("native_unit_of_measurement") or ""
+    if uom:
+        prefix = str(uom).split("/")[0].strip()
+        upper = prefix.upper()
+        if upper in _CURRENCY_SYMBOLS:
+            return _CURRENCY_SYMBOLS[upper]
+        if prefix:
+            return prefix
+
+    return "€"
 
 
 def build_price_forecast(

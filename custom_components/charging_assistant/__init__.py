@@ -28,6 +28,7 @@ from .const import (
     CONF_HORIZON,
     CONF_DEPARTURE_PENALTY,
     CONF_PLOT_HISTORY_HOURS,
+    CONF_CURRENCY,
     CONF_PLOT_FORECAST_HOURS,
     CONF_PERSISTED_SCHEDULES,
     DEFAULT_SMART_CHARGING_ENABLED,
@@ -40,6 +41,7 @@ from .const import (
     DEFAULT_PRICE_NET_TARIFF,
     DEFAULT_PRICE_SPOT_SURCHARGE,
     DEFAULT_PLOT_HISTORY_HOURS,
+    DEFAULT_CURRENCY,
     DEFAULT_PLOT_FORECAST_HOURS,
     PANEL_URL_PATH,
     PANEL_STATIC_PATH,
@@ -71,6 +73,7 @@ _UPDATE_CONFIG_CONF_MAP = {
     "horizon": CONF_HORIZON,
     "plot_history_hours": CONF_PLOT_HISTORY_HOURS,
     "plot_forecast_hours": CONF_PLOT_FORECAST_HOURS,
+    "currency": CONF_CURRENCY,
 }
 
 
@@ -217,7 +220,13 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
     async def ws_set_smart_charging(hass, connection, msg):
         try:
             c = _get_coordinator(hass)
-            c.set_smart_charging(msg["enabled"])
+            enabled = bool(msg["enabled"])
+            c.set_smart_charging(enabled)
+            entry = c._entry
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_SMART_CHARGING_ENABLED: enabled}
+            )
+            await c.async_refresh()
             connection.send_result(msg["id"], {"ok": True})
         except Exception as err:
             connection.send_error(msg["id"], "set_smart_charging_failed", str(err))
@@ -244,6 +253,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("horizon"): vol.Coerce(int),
         vol.Optional("plot_history_hours"): vol.Coerce(float),
         vol.Optional("plot_forecast_hours"): vol.Coerce(float),
+        vol.Optional("currency"): str,
     })
     @websocket_api.async_response
     async def ws_update_config(hass, connection, msg):
@@ -253,6 +263,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
                 "price_entity", "price_net_tariff", "price_spot_surcharge",
                 "target_soc", "min_soc", "grid_limit", "departure_penalty",
                 "update_interval", "horizon", "plot_history_hours", "plot_forecast_hours",
+                "currency",
             ]
             updates = {k: msg[k] for k in update_keys if k in msg}
             c.update_config(updates)

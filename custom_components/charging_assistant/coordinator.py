@@ -40,6 +40,7 @@ from .const import (
     CONF_PRICE_ENTITY,
     CONF_PRICE_NET_TARIFF,
     CONF_PRICE_SPOT_SURCHARGE,
+    CONF_CURRENCY,
     CONF_SMART_CHARGING_ENABLED,
     CONF_SOC_SENSOR,
     CONF_TARGET_SOC,
@@ -55,6 +56,7 @@ from .const import (
     DEFAULT_PLOT_FORECAST_HOURS,
     DEFAULT_PLOT_HISTORY_HOURS,
     DEFAULT_PRICE_NET_TARIFF,
+    DEFAULT_CURRENCY,
     DEFAULT_PRICE_SPOT_SURCHARGE,
     DEFAULT_SMART_CHARGING_ENABLED,
     DEFAULT_TARGET_SOC,
@@ -66,7 +68,7 @@ from .const import (
 )
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
-from .electricity_price import build_price_forecast
+from .electricity_price import build_price_forecast, extract_currency
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,6 +91,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._price_entity: str = str(_get(CONF_PRICE_ENTITY, ""))
         self._price_net_tariff: float = float(_get(CONF_PRICE_NET_TARIFF, DEFAULT_PRICE_NET_TARIFF))
         self._price_spot_surcharge: float = float(_get(CONF_PRICE_SPOT_SURCHARGE, DEFAULT_PRICE_SPOT_SURCHARGE))
+        self._currency: str = str(_get(CONF_CURRENCY, DEFAULT_CURRENCY) or "")
         self._battery_capacity: float = float(_get(CONF_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY))
         self._max_charge_power: float = float(_get(CONF_MAX_CHARGE_POWER, DEFAULT_MAX_CHARGE_POWER))
         self._min_charge_power: float = float(_get(CONF_MIN_CHARGE_POWER, DEFAULT_MIN_CHARGE_POWER))
@@ -436,6 +439,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "price_entity": self._price_entity,
             "price_net_tariff": self._price_net_tariff,
             "price_spot_surcharge": self._price_spot_surcharge,
+            "currency": self._currency,
             "target_soc": self._target_soc_pct,
             "min_soc": self._min_soc_pct,
             "grid_limit": self._grid_limit,
@@ -451,6 +455,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "price_entity": ("_price_entity", str),
             "price_net_tariff": ("_price_net_tariff", float),
             "price_spot_surcharge": ("_price_spot_surcharge", float),
+            "currency": ("_currency", str),
             "target_soc": ("_target_soc_pct", float),
             "min_soc": ("_min_soc_pct", float),
             "grid_limit": ("_grid_limit", float),
@@ -470,25 +475,62 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             grid_limit_kw=self._grid_limit,
         )
 
+    def _read_current_price(self) -> Optional[float]:
+        """Read the current electricity price from the configured entity."""
+        if not self._price_entity:
+            return self._current_price
+        state = self.hass.states.get(self._price_entity)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return self._current_price
+        try:
+            return max(0.0, float(state.state) + self._price_net_tariff + self._price_spot_surcharge)
+        except (ValueError, TypeError):
+            return self._current_price
+
+    def _get_currency(self) -> str:
+        """Return the display currency symbol (config override or auto-detect)."""
+        if self._currency:
+            return self._currency
+        if self._price_entity:
+            state = self.hass.states.get(self._price_entity)
+            return extract_currency(state)
+        return "€"
+
+    def _soc_forecast_for_panel(self) -> List[float]:
+        """Convert MPC SoC trajectory (0–1 fractions) to panel percent values."""
+        data = self.data or {}
+        raw = data.get("soc_forecast", [])
+        if not raw:
+            return []
+        values = [float(v) for v in raw]
+        if max(values) <= 1.0:
+            return [v * 100.0 for v in values]
+        return values
+
     def get_panel_state(self) -> Dict[str, Any]:
         data = self.data or {}
+        live_soc = self._read_soc()
+        live_plugged = self._read_car_connected()
+        live_price = self._read_current_price()
+        currency = self._get_currency()
         return {
-            "soc": data.get(ATTR_SOC, self._current_soc_pct),
-            "car_connected": data.get(ATTR_CAR_CONNECTED, self._car_connected),
-            "plugged_in": data.get(ATTR_CAR_CONNECTED, self._car_connected),
+            "soc": live_soc,
+            "car_connected": live_plugged,
+            "plugged_in": live_plugged,
             "car_reachable": self._is_car_reachable(),
-            "price_now": self._current_price,
+            "price_now": live_price if live_price is not None else data.get("price_forecast", [None])[0] if data.get("price_forecast") else None,
+            "currency": currency,
             "optimal_power": data.get(ATTR_OPTIMAL_POWER, 0.0),
             "session_energy": data.get(ATTR_SESSION_ENERGY, 0.0),
             "session_cost": data.get(ATTR_SESSION_COST, 0.0),
-            "system_enabled": data.get(ATTR_SYSTEM_ENABLED, self._smart_charging_enabled),
+            "system_enabled": self._smart_charging_enabled,
             "solve_time_ms": data.get(ATTR_SOLVE_TIME_MS, 0.0),
             "ocp_status": data.get(ATTR_OCP_STATUS, "idle"),
             "departure_time": data.get("departure_time"),
             "target_soc_pct": data.get("target_soc_pct", self._target_soc_pct),
             "min_soc_pct": data.get("min_soc_pct", self._min_soc_pct),
             "force_charging": data.get("force_charging", False),
-            "soc_forecast": data.get("soc_forecast", []),
+            "soc_forecast": self._soc_forecast_for_panel(),
             "power_forecast": data.get("power_forecast", []),
             "price_forecast": data.get("price_forecast", []),
             "history": data.get("history", []),

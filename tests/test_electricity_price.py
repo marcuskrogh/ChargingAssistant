@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from custom_components.charging_assistant.electricity_price import build_price_forecast
+from custom_components.charging_assistant.electricity_price import build_price_forecast, extract_currency
 
 
 # ---------------------------------------------------------------------------
@@ -291,3 +291,21 @@ class TestEdgeCases:
         assert result is not None
         for v in result:
             assert v >= 0.0, f"Unexpected negative price: {v}"
+
+
+class TestExtractCurrency:
+    def test_override_takes_precedence(self):
+        state = make_state(currency="EUR", unit_of_measurement="SEK/kWh")
+        assert extract_currency(state, override="kr") == "kr"
+
+    def test_currency_attribute(self):
+        state = make_state(currency="SEK")
+        assert extract_currency(state) == "kr"
+
+    def test_unit_of_measurement(self):
+        state = make_state(unit_of_measurement="NOK/kWh")
+        assert extract_currency(state) == "kr"
+
+    def test_fallback_euro(self):
+        assert extract_currency(None) == "€"
+        assert extract_currency(make_state()) == "€"
