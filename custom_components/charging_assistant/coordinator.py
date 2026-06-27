@@ -105,7 +105,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._plot_forecast_hours: float = float(_get(CONF_PLOT_FORECAST_HOURS, DEFAULT_PLOT_FORECAST_HOURS))
 
         # Runtime state
-        self._current_soc_pct: float = 50.0       # last known SoC in percent
+        self._current_soc_pct: float = 50.0
+        self._manual_soc_pct: Optional[float] = None  # user-supplied override when no SoC sensor
         self._car_connected: bool = False
         self._current_price: Optional[float] = None
         self._last_solution: Optional[MPCSolution] = None
@@ -130,6 +131,15 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             name=f"charging_assistant_{entry.entry_id}",
             update_interval=timedelta(seconds=self._update_interval_s),
         )
+
+    # ------------------------------------------------------------------
+    # Properties
+    # ------------------------------------------------------------------
+
+    @property
+    def advisory_mode(self) -> bool:
+        """True when no charger entity is configured — MPC runs but no hardware is controlled."""
+        return not bool(self._charger_entity)
 
     # ------------------------------------------------------------------
     # Build helpers
@@ -181,16 +191,17 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             price_state = self.hass.states.get(self._price_entity) if self._price_entity else None
             prices = build_price_forecast(
                 price_state,
-                now=now.replace(tzinfo=now.tzinfo),
+                now=now,
                 horizon=self._horizon,
                 dt_s=float(self._update_interval_s),
                 adder=adder,
             )
 
-            # Compute departure step
-            departure_step = self._compute_departure_step(now)
+            # Track current price (first step of forecast, already includes adder)
+            if prices:
+                self._current_price = prices[0]
 
-            # Build availability mask (all True — car is connected)
+            departure_step = self._compute_departure_step(now)
             avail = [True] * self._horizon
 
             try:
@@ -216,14 +227,14 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             else:
                 optimal_power_kw = 0.0
 
-        # 4. Apply charging command
+        # 4. Apply charging command (no-op in advisory mode)
         if self._car_connected:
             await self._apply_charging_power(optimal_power_kw)
-            # Track session energy/cost
+            # Track session energy and cost
             dt_h = self._update_interval_s / 3600.0
             self._session_energy_kwh += optimal_power_kw * dt_h * self._charge_efficiency
-            if self._current_price is not None:
-                self._session_cost += optimal_power_kw * dt_h * (self._current_price + adder if self._price_entity else 0.0)
+            if self._current_price is not None and optimal_power_kw > 0:
+                self._session_cost += optimal_power_kw * dt_h * self._current_price
         else:
             # Reset session on disconnect
             if self._session_start_soc is not None:
@@ -239,7 +250,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "car_connected": self._car_connected,
         })
 
-        # 6. Build and return coordinator data dict
         return self._build_data_dict(optimal_power_kw, now)
 
     def _build_data_dict(self, optimal_power_kw: float, now: datetime) -> Dict[str, Any]:
@@ -269,21 +279,22 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     # ------------------------------------------------------------------
 
     def _read_soc(self) -> float:
-        """Read SoC sensor, return percent (0-100)."""
-        if not self._soc_sensor:
-            return self._current_soc_pct
-        state = self.hass.states.get(self._soc_sensor)
-        if state is None or state.state in ("unknown", "unavailable"):
-            return self._current_soc_pct
-        try:
-            return float(np.clip(float(state.state), 0.0, 100.0))
-        except (ValueError, TypeError):
-            return self._current_soc_pct
+        """Read SoC sensor, return percent (0-100). Falls back to manual override then last known."""
+        if self._soc_sensor:
+            state = self.hass.states.get(self._soc_sensor)
+            if state is not None and state.state not in ("unknown", "unavailable"):
+                try:
+                    return float(np.clip(float(state.state), 0.0, 100.0))
+                except (ValueError, TypeError):
+                    pass
+        # No sensor or read failed — use manual override if set, else hold last known
+        if self._manual_soc_pct is not None:
+            return self._manual_soc_pct
+        return self._current_soc_pct
 
     def _read_car_connected(self) -> bool:
-        """Read car-connected binary sensor."""
+        """Read car-connected binary sensor. Assumes connected when no sensor is configured."""
         if not self._car_connected_sensor:
-            # If no sensor configured, assume connected when charger is on
             return True
         state = self.hass.states.get(self._car_connected_sensor)
         if state is None or state.state in ("unknown", "unavailable"):
@@ -291,7 +302,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         return state.state == "on"
 
     async def _apply_charging_power(self, power_kw: float) -> None:
-        """Send charging command to the charger entity."""
+        """Send charging command to the charger entity. Silent no-op in advisory mode."""
         if not self._charger_entity:
             return
         domain = self._charger_entity.split(".")[0]
@@ -302,7 +313,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 else:
                     await self.hass.services.async_call("switch", "turn_off", {"entity_id": self._charger_entity})
             elif domain in ("number", "input_number"):
-                # Assume number is in kW; clip to configured limits
                 val = float(np.clip(power_kw, 0.0, self._max_charge_power))
                 await self.hass.services.async_call(
                     domain, "set_value",
@@ -316,7 +326,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     # ------------------------------------------------------------------
 
     def _compute_departure_step(self, now: datetime) -> Optional[int]:
-        """Return the MPC step index for the next departure, or None."""
         dep = self._resolve_next_departure(now)
         if dep is None:
             return None
@@ -328,15 +337,12 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         return min(step, self._horizon)
 
     def _resolve_next_departure(self, now: datetime) -> Optional[datetime]:
-        """Return next departure time from one-shot override or recurring schedule."""
-        # One-shot override takes priority
         if self._departure_time is not None:
             if self._departure_time > now:
                 return self._departure_time
             else:
-                self._departure_time = None  # expired
+                self._departure_time = None
 
-        # Recurring schedules
         if not self._schedules:
             return None
 
@@ -350,7 +356,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 h, m = (int(x) for x in time_str.split(":")[:2])
             except (ValueError, AttributeError):
                 continue
-            # Find next occurrence
             for offset in range(8):
                 candidate = (now + timedelta(days=offset)).replace(
                     hour=h, minute=m, second=0, microsecond=0
@@ -362,7 +367,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         return best
 
     # ------------------------------------------------------------------
-    # Public API (called by WS handlers and entities)
+    # Public API
     # ------------------------------------------------------------------
 
     def set_smart_charging(self, enabled: bool) -> None:
@@ -384,6 +389,18 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._force_charge_until = now + timedelta(hours=24)
         else:
             self._force_charge_until = now + timedelta(minutes=duration_minutes)
+
+    def set_manual_soc(self, soc_pct: float) -> None:
+        """Manually set the current SoC when no SoC sensor is configured."""
+        self._manual_soc_pct = float(np.clip(soc_pct, 0.0, 100.0))
+        self._current_soc_pct = self._manual_soc_pct
+        self._battery.soc = self._manual_soc_pct / 100.0
+
+    def reset_session(self) -> None:
+        """Reset session energy and cost counters."""
+        self._session_energy_kwh = 0.0
+        self._session_cost = 0.0
+        self._session_start_soc = None
 
     def get_schedules(self) -> List[Dict]:
         return list(self._schedules)
@@ -432,7 +449,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             if key in mapping:
                 attr, cast = mapping[key]
                 setattr(self, attr, cast(value))
-        # Rebuild controller config
         self._controller.update_config(
             horizon=self._horizon,
             departure_penalty=self._departure_penalty,
@@ -463,4 +479,10 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "battery_capacity_kwh": self._battery_capacity,
             "max_charge_power_kw": self._max_charge_power,
             "ev_name": self._ev_name,
+            # Advisory mode flags
+            "advisory_mode": self.advisory_mode,
+            "has_soc_sensor": bool(self._soc_sensor),
+            "has_charger_entity": bool(self._charger_entity),
+            "has_car_connected_sensor": bool(self._car_connected_sensor),
+            "manual_soc_set": self._manual_soc_pct is not None,
         }

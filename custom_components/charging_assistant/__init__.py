@@ -70,7 +70,6 @@ def _get_coordinator(hass: HomeAssistant):
 
 
 async def async_setup(hass: HomeAssistant, config: Dict[str, Any]) -> bool:
-    """Set up Charging Assistant from configuration.yaml (no-op: config flow only)."""
     hass.data.setdefault(DOMAIN, {})
     return True
 
@@ -90,23 +89,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data[DOMAIN][entry.entry_id] = {"coordinator": coordinator}
 
-    # Set up entity platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    # Register services
     _register_services(hass, entry, coordinator)
-
-    # Register WebSocket API handlers for the custom panel
     _register_websocket_api(hass)
-
-    # Register the sidebar panel
     await _register_panel(hass)
 
     return True
 
 
 async def _register_panel(hass: HomeAssistant) -> None:
-    """Register the Charging Assistant custom sidebar panel."""
     try:
         from homeassistant.components.http import StaticPathConfig
 
@@ -121,7 +112,7 @@ async def _register_panel(hass: HomeAssistant) -> None:
             async_register_extra_urls(hass, [PANEL_ICON_JS])
             _sidebar_icon = "charging-assistant:logo"
         except (ImportError, AttributeError):
-            _LOGGER.debug("Charging Assistant: async_register_extra_urls unavailable, falling back to mdi:ev-station")
+            _LOGGER.debug("Charging Assistant: async_register_extra_urls unavailable")
 
         from homeassistant.components.frontend import async_register_built_in_panel
         async_register_built_in_panel(
@@ -145,8 +136,6 @@ async def _register_panel(hass: HomeAssistant) -> None:
 
 
 def _register_services(hass: HomeAssistant, entry: ConfigEntry, coordinator) -> None:
-    """Register all integration services."""
-
     async def _handle_set_smart_charging(call: ServiceCall) -> None:
         enabled = call.data.get("enabled", True)
         coordinator.set_smart_charging(enabled)
@@ -183,12 +172,11 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_state"})
     @websocket_api.async_response
-    async def ws_get_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    async def ws_get_state(hass, connection, msg):
         try:
             c = _get_coordinator(hass)
             connection.send_result(msg["id"], c.get_panel_state())
         except Exception as err:
-            _LOGGER.error("Charging Assistant: get_state WS failed: %s", err)
             connection.send_error(msg["id"], "state_fetch_failed", str(err))
 
     @websocket_api.websocket_command({
@@ -197,7 +185,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("target_soc", default=DEFAULT_TARGET_SOC): vol.Coerce(float),
     })
     @websocket_api.async_response
-    async def ws_set_departure(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    async def ws_set_departure(hass, connection, msg):
         try:
             c = _get_coordinator(hass)
             c.set_departure(msg["departure_time"], float(msg.get("target_soc", DEFAULT_TARGET_SOC)))
@@ -211,7 +199,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         vol.Required("enabled"): bool,
     })
     @websocket_api.async_response
-    async def ws_set_smart_charging(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    async def ws_set_smart_charging(hass, connection, msg):
         try:
             c = _get_coordinator(hass)
             c.set_smart_charging(msg["enabled"])
@@ -219,11 +207,9 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "set_smart_charging_failed", str(err))
 
-    @websocket_api.websocket_command({
-        vol.Required("type"): "charging_assistant/get_config",
-    })
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_config"})
     @websocket_api.async_response
-    async def ws_get_config(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    async def ws_get_config(hass, connection, msg):
         try:
             c = _get_coordinator(hass)
             connection.send_result(msg["id"], c.get_config())
@@ -245,7 +231,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("plot_forecast_hours"): vol.Coerce(float),
     })
     @websocket_api.async_response
-    async def ws_update_config(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    async def ws_update_config(hass, connection, msg):
         try:
             c = _get_coordinator(hass)
             update_keys = [
@@ -259,11 +245,9 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "update_config_failed", str(err))
 
-    @websocket_api.websocket_command({
-        vol.Required("type"): "charging_assistant/get_schedules",
-    })
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_schedules"})
     @websocket_api.async_response
-    async def ws_get_schedules(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    async def ws_get_schedules(hass, connection, msg):
         try:
             c = _get_coordinator(hass)
             connection.send_result(msg["id"], {"schedules": c.get_schedules()})
@@ -275,7 +259,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         vol.Required("schedules"): list,
     })
     @websocket_api.async_response
-    async def ws_save_schedules(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    async def ws_save_schedules(hass, connection, msg):
         try:
             c = _get_coordinator(hass)
             c.save_schedules(msg["schedules"])
@@ -284,6 +268,54 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "save_schedules_failed", str(err))
 
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/set_soc",
+        vol.Required("soc_pct"): vol.Coerce(float),
+    })
+    @websocket_api.async_response
+    async def ws_set_soc(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            c.set_manual_soc(float(msg["soc_pct"]))
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "set_soc_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/force_charge",
+        vol.Optional("duration_minutes", default=60): vol.Coerce(int),
+    })
+    @websocket_api.async_response
+    async def ws_force_charge(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            c.force_charge(int(msg.get("duration_minutes", 60)))
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "force_charge_failed", str(err))
+
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/reset_session"})
+    @websocket_api.async_response
+    async def ws_reset_session(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            c.reset_session()
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "reset_session_failed", str(err))
+
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/recalculate"})
+    @websocket_api.async_response
+    async def ws_recalculate(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "recalculate_failed", str(err))
+
     websocket_api.async_register_command(hass, ws_get_state)
     websocket_api.async_register_command(hass, ws_set_departure)
     websocket_api.async_register_command(hass, ws_set_smart_charging)
@@ -291,10 +323,13 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_update_config)
     websocket_api.async_register_command(hass, ws_get_schedules)
     websocket_api.async_register_command(hass, ws_save_schedules)
+    websocket_api.async_register_command(hass, ws_set_soc)
+    websocket_api.async_register_command(hass, ws_force_charge)
+    websocket_api.async_register_command(hass, ws_reset_session)
+    websocket_api.async_register_command(hass, ws_recalculate)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload Charging Assistant."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         hass.data[DOMAIN].pop(entry.entry_id, None)
