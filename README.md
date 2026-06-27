@@ -1,2 +1,163 @@
-# ChargingAssistant
-A Home Assistant integration for smart charging of your electric vehicle.
+# Charging Assistant
+
+> MPC-Based EV Smart Charging for Home Assistant
+
+[![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz)
+[![HA version](https://img.shields.io/badge/Home%20Assistant-2024.1%2B-blue.svg)](https://www.home-assistant.io/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+## Introduction
+
+Charging Assistant is a Home Assistant custom integration that computes the optimal EV charging schedule in real time using Model Predictive Control (MPC). It continuously solves an optimisation problem over a rolling 24-hour horizon to minimise your electricity bill while guaranteeing your car reaches its target state of charge by the time you need to leave.
+
+At each update cycle the controller formulates a Linear Programme (LP) over 48 half-hour steps using live spot prices from your configured electricity price sensor. The LP is solved by [HiGHS](https://highs.dev/) — one of the world's fastest open-source LP solvers — in under 5 milliseconds. The battery state of charge is modelled as a linear discrete-time integrator, which keeps the problem convex and guarantees a globally optimal solution.
+
+Key features include price-aware smart charging that shifts energy consumption to the cheapest hours, a configurable departure time with a soft SoC constraint so the car is ready when you need it, recurring weekly departure schedules (per weekday, per target SoC), a manual force-charge override, and a full industrial-style panel UI built as a shadow DOM web component with live SVG charts — all integrated natively into Home Assistant.
+
+## Features
+
+- **Electricity spot price optimisation** — supports Nord Pool, Energi Data Service, Tibber, and any generic HA sensor with hourly price attributes
+- **Linear Programme via HiGHS** — globally optimal schedule, typical solve time under 5 ms
+- **Departure SoC constraint** — soft constraint with large penalty ensures the target SoC is reached by departure time even under price pressure
+- **Recurring weekly schedules** — set a departure time and target SoC for each day of the week; the integration picks the next applicable departure automatically
+- **Force-charge override** — immediately charge at maximum power for a configurable duration, bypassing the optimiser
+- **HA entities** — 5 sensors, 1 switch, 3 numbers, 2 buttons, 1 datetime entity; all follow standard HA conventions
+- **Industrial dark panel UI** — custom lovelace panel with SoC gauge, 48-hour price forecast bar chart with charge window overlay, schedule editor, MPC tuning page, and configuration summary
+- **Zero cloud dependency** — all computation happens locally inside HA; no external API calls required
+
+## Installation
+
+### Via HACS (recommended)
+
+1. Open HACS in your Home Assistant instance.
+2. Click the three-dot menu in the top-right corner and select **Custom repositories**.
+3. Add `marcuskrogh/ChargingAssistant` with category **Integration**.
+4. Search for "Charging Assistant" in HACS and click **Download**.
+5. Restart Home Assistant.
+
+### Manual
+
+1. Download or clone this repository.
+2. Copy the `custom_components/charging_assistant/` directory to your Home Assistant configuration directory so that it sits at `<config>/custom_components/charging_assistant/`.
+3. Restart Home Assistant.
+
+### Adding the integration
+
+1. Go to **Settings → Devices & Services → Add Integration**.
+2. Search for **Charging Assistant** and follow the configuration flow.
+
+## Configuration
+
+### Config flow fields
+
+| Field | Description | Example |
+|---|---|---|
+| EV name | Display name shown in the panel | `Tesla Model 3` |
+| Charger entity | Switch or number entity that controls the charger | `switch.easee_charger` |
+| SoC sensor | Entity reporting battery state of charge (0–100 %) | `sensor.tesla_battery` |
+| Car connected sensor | Optional binary sensor; charging is disabled when `off` | `binary_sensor.tesla_plugged_in` |
+| Battery capacity (kWh) | Usable battery capacity | `75` |
+| Max charge power (kW) | Maximum AC charging power | `11` |
+| Charger type | `switch` or `number` — determines how the power setpoint is sent | `switch` |
+
+### Options (reconfigurable after setup)
+
+| Option | Description | Default |
+|---|---|---|
+| Price entity | HA entity with spot price attributes | — |
+| Grid tariff (€/kWh) | Fixed network tariff added to spot price | `0.0` |
+| Horizon (steps) | Number of MPC steps (each 30 min) | `48` |
+| Update interval (s) | How often the MPC is re-solved | `300` |
+
+## Electricity Price Sensors
+
+Charging Assistant reads spot prices from a standard HA entity. The following integrations are supported out of the box:
+
+**Nord Pool HACS integration**
+```yaml
+sensor.nordpool_kwh_dk2_dkk_3_10_025
+```
+Attributes used: `raw_today` (list of `{start, value}` dicts) and `raw_tomorrow`.
+
+**Energi Data Service**
+```yaml
+sensor.energi_data_service
+```
+Attributes used: `raw_today` / `raw_tomorrow` with `{hour, price}` dicts, or `today` / `tomorrow` plain lists.
+
+**Tibber**
+```yaml
+sensor.tibber_price_total
+```
+Attributes used: `today` and `tomorrow` lists of `{total, startsAt}` dicts.
+
+**Generic sensor**
+
+Any numeric sensor whose state is the current spot price [€/kWh] will work as a fallback — the integration uses the same price for all future steps.
+
+## Control Problem
+
+At each update the following LP is solved over N steps (default N = 48):
+
+```
+minimise   sum_{k=0}^{N-1} c_k * P_c(k) * dt/3600  +  rho * slack
+
+subject to
+    SoC(k+1) = SoC(k) + eta_c * P_c(k) * dt / (E_bat * 3600)   [battery dynamics]
+    SoC_min  <= SoC(k+1) <= 1                                    [SoC bounds]
+    0        <= P_c(k)   <= P_max                                 [charger limits]
+    SoC(k_dep) + slack   >= SoC_target,   slack >= 0             [soft departure constraint]
+```
+
+Where:
+- `c_k` = spot price + grid tariff at step k [€/kWh]
+- `eta_c` = AC-to-battery charging efficiency (typical: 0.92)
+- `E_bat` = usable battery capacity [kWh]
+- `dt` = step duration [s] (default: 1800 s = 30 min)
+- `rho` = departure penalty (default: 10 000) — ensures the constraint is met unless physically impossible
+- `slack` = SoC shortfall at departure [fraction]; penalised heavily so the constraint is effectively hard
+
+The LP has N+1 decision variables (N power setpoints + 1 slack) and is solved by HiGHS via the `highspy` Python binding in a single call.
+
+## Entities
+
+| Entity | Type | Description |
+|---|---|---|
+| `sensor.{ev}_soc` | Sensor | Current battery SoC [%], mirrored from configured sensor |
+| `sensor.{ev}_optimal_power` | Sensor | Optimal charging power for the current step [kW] |
+| `sensor.{ev}_session_energy` | Sensor | Energy delivered in the current charging session [kWh] |
+| `sensor.{ev}_session_cost` | Sensor | Estimated cost of the current session [€] |
+| `sensor.{ev}_system_summary` | Sensor | JSON summary: schedule, next departure, MPC status |
+| `switch.{ev}_smart_charging` | Switch | Enable / disable the MPC controller |
+| `number.{ev}_target_soc` | Number | Target SoC to reach at departure [%] |
+| `number.{ev}_min_soc` | Number | Minimum SoC to maintain at all times [%] |
+| `number.{ev}_grid_limit` | Number | Maximum grid import power limit [kW] |
+| `button.{ev}_force_charge` | Button | Force immediate max-power charge for configured duration |
+| `button.{ev}_recalculate` | Button | Trigger an immediate MPC re-solve |
+| `datetime.{ev}_departure_time` | Datetime | Next departure time (used for the SoC constraint) |
+
+## Panel
+
+A custom lovelace panel is registered at `/ha-charging-assistant`. It is a shadow DOM web component (`HaChargingAssistantPanel`) built with vanilla JavaScript and an industrial dark design system.
+
+| Page | Description |
+|---|---|
+| **Overview** | KPI cards (SoC, power, session cost), animated SoC gauge, combined 48h SoC + price + power forecast chart, departure setter, force-charge button |
+| **Schedule** | Recurring weekly departure editor — set departure time and target SoC for each day of the week; visual SVG timeline showing the active schedule |
+| **Price Forecast** | 48-hour spot price bar chart with the planned charge window overlaid; cheapest-window statistics and hourly breakdown table |
+| **Tuning** | MPC parameter controls: horizon, departure penalty, tariffs, SoC bounds; live MPC status display showing last solve time and solver status |
+| **Configuration** | Read-only EV information card, smart charging toggle, session reset button, integration version and system information |
+
+## Contributing
+
+Contributions are welcome. Please open an issue first to discuss proposed changes. When submitting a pull request:
+
+1. Run `pytest` and ensure all tests pass.
+2. Follow the existing code style (no external formatters are mandated).
+3. Update `PROGRESS.md` with a brief description of the change.
+
+## License
+
+MIT License — see [LICENSE](LICENSE) for details.
+
+Copyright (c) 2024 Marcus Krogh

@@ -1,0 +1,301 @@
+"""Charging Assistant integration - entry-point."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import pathlib
+from typing import Any, Dict, Optional
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.storage import Store
+from homeassistant import websocket_api
+import voluptuous as vol
+
+from .const import (
+    DOMAIN,
+    NAME,
+    CONF_SMART_CHARGING_ENABLED,
+    CONF_DEPARTURE_TIME,
+    CONF_TARGET_SOC,
+    CONF_MIN_SOC,
+    CONF_PRICE_ENTITY,
+    CONF_PRICE_NET_TARIFF,
+    CONF_PRICE_SPOT_SURCHARGE,
+    CONF_GRID_LIMIT,
+    CONF_UPDATE_INTERVAL,
+    CONF_HORIZON,
+    CONF_DEPARTURE_PENALTY,
+    CONF_PLOT_HISTORY_HOURS,
+    CONF_PLOT_FORECAST_HOURS,
+    CONF_PERSISTED_SCHEDULES,
+    DEFAULT_SMART_CHARGING_ENABLED,
+    DEFAULT_TARGET_SOC,
+    DEFAULT_MIN_SOC,
+    DEFAULT_DEPARTURE_PENALTY,
+    DEFAULT_GRID_LIMIT,
+    DEFAULT_UPDATE_INTERVAL,
+    DEFAULT_HORIZON,
+    DEFAULT_PRICE_NET_TARIFF,
+    DEFAULT_PRICE_SPOT_SURCHARGE,
+    DEFAULT_PLOT_HISTORY_HOURS,
+    DEFAULT_PLOT_FORECAST_HOURS,
+    PANEL_URL_PATH,
+    PANEL_STATIC_PATH,
+    PANEL_COMPONENT_NAME,
+    PANEL_JS_FILE,
+    PANEL_ICON_JS,
+    PANEL_VERSION,
+    SERVICE_SET_SMART_CHARGING,
+    SERVICE_SET_DEPARTURE,
+    SERVICE_FORCE_CHARGE,
+    SERVICE_RECALCULATE,
+    ATTR_SYSTEM_ENABLED,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = ["sensor", "switch", "number", "button", "datetime"]
+
+
+def _get_coordinator(hass: HomeAssistant):
+    """Return the active coordinator or raise RuntimeError."""
+    entries = hass.data.get(DOMAIN, {})
+    for entry_id, entry_data in entries.items():
+        coord = entry_data.get("coordinator")
+        if coord is not None:
+            return coord
+    raise RuntimeError("Charging Assistant coordinator not found")
+
+
+async def async_setup(hass: HomeAssistant, config: Dict[str, Any]) -> bool:
+    """Set up Charging Assistant from configuration.yaml (no-op: config flow only)."""
+    hass.data.setdefault(DOMAIN, {})
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up Charging Assistant from a config entry."""
+    hass.data.setdefault(DOMAIN, {})
+
+    from .coordinator import ChargingAssistantCoordinator
+
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except Exception as err:
+        raise ConfigEntryNotReady(f"Charging Assistant: first refresh failed: {err}") from err
+
+    hass.data[DOMAIN][entry.entry_id] = {"coordinator": coordinator}
+
+    # Set up entity platforms
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Register services
+    _register_services(hass, entry, coordinator)
+
+    # Register WebSocket API handlers for the custom panel
+    _register_websocket_api(hass)
+
+    # Register the sidebar panel
+    await _register_panel(hass)
+
+    return True
+
+
+async def _register_panel(hass: HomeAssistant) -> None:
+    """Register the Charging Assistant custom sidebar panel."""
+    try:
+        from homeassistant.components.http import StaticPathConfig
+
+        www_path = pathlib.Path(__file__).parent / "www"
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(PANEL_STATIC_PATH, str(www_path), cache_headers=False)]
+        )
+
+        _sidebar_icon = "mdi:ev-station"
+        try:
+            from homeassistant.components.frontend import async_register_extra_urls
+            async_register_extra_urls(hass, [PANEL_ICON_JS])
+            _sidebar_icon = "charging-assistant:logo"
+        except (ImportError, AttributeError):
+            _LOGGER.debug("Charging Assistant: async_register_extra_urls unavailable, falling back to mdi:ev-station")
+
+        from homeassistant.components.frontend import async_register_built_in_panel
+        async_register_built_in_panel(
+            hass,
+            component_name="custom",
+            sidebar_title=NAME,
+            sidebar_icon=_sidebar_icon,
+            frontend_url_path=PANEL_URL_PATH,
+            config={
+                "_panel_custom": {
+                    "name": PANEL_COMPONENT_NAME,
+                    "js_url": f"{PANEL_JS_FILE}?v={PANEL_VERSION}",
+                    "embed_iframe": False,
+                }
+            },
+            require_admin=False,
+        )
+        _LOGGER.info("Charging Assistant: panel registered at /%s", PANEL_URL_PATH)
+    except Exception as err:
+        _LOGGER.warning("Charging Assistant: panel registration failed: %s", err)
+
+
+def _register_services(hass: HomeAssistant, entry: ConfigEntry, coordinator) -> None:
+    """Register all integration services."""
+
+    async def _handle_set_smart_charging(call: ServiceCall) -> None:
+        enabled = call.data.get("enabled", True)
+        coordinator.set_smart_charging(enabled)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_SMART_CHARGING_ENABLED: enabled}
+        )
+
+    async def _handle_set_departure(call: ServiceCall) -> None:
+        departure_time = call.data.get("departure_time")
+        target_soc = call.data.get("target_soc", DEFAULT_TARGET_SOC)
+        coordinator.set_departure(departure_time, float(target_soc))
+
+    async def _handle_force_charge(call: ServiceCall) -> None:
+        duration_minutes = int(call.data.get("duration_minutes", 0))
+        coordinator.force_charge(duration_minutes)
+
+    async def _handle_recalculate(call: ServiceCall) -> None:
+        await coordinator.async_refresh()
+
+    hass.services.async_register(DOMAIN, SERVICE_SET_SMART_CHARGING, _handle_set_smart_charging,
+                                  schema=vol.Schema({vol.Optional("enabled", default=True): bool}))
+    hass.services.async_register(DOMAIN, SERVICE_SET_DEPARTURE, _handle_set_departure,
+                                  schema=vol.Schema({
+                                      vol.Required("departure_time"): str,
+                                      vol.Optional("target_soc", default=DEFAULT_TARGET_SOC): vol.Coerce(float),
+                                  }))
+    hass.services.async_register(DOMAIN, SERVICE_FORCE_CHARGE, _handle_force_charge,
+                                  schema=vol.Schema({vol.Optional("duration_minutes", default=0): vol.Coerce(int)}))
+    hass.services.async_register(DOMAIN, SERVICE_RECALCULATE, _handle_recalculate)
+
+
+def _register_websocket_api(hass: HomeAssistant) -> None:
+    """Register WebSocket commands used by the custom panel."""
+
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_state"})
+    @websocket_api.async_response
+    async def ws_get_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+        try:
+            c = _get_coordinator(hass)
+            connection.send_result(msg["id"], c.get_panel_state())
+        except Exception as err:
+            _LOGGER.error("Charging Assistant: get_state WS failed: %s", err)
+            connection.send_error(msg["id"], "state_fetch_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/set_departure",
+        vol.Required("departure_time"): str,
+        vol.Optional("target_soc", default=DEFAULT_TARGET_SOC): vol.Coerce(float),
+    })
+    @websocket_api.async_response
+    async def ws_set_departure(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+        try:
+            c = _get_coordinator(hass)
+            c.set_departure(msg["departure_time"], float(msg.get("target_soc", DEFAULT_TARGET_SOC)))
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "set_departure_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/set_smart_charging",
+        vol.Required("enabled"): bool,
+    })
+    @websocket_api.async_response
+    async def ws_set_smart_charging(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+        try:
+            c = _get_coordinator(hass)
+            c.set_smart_charging(msg["enabled"])
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "set_smart_charging_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/get_config",
+    })
+    @websocket_api.async_response
+    async def ws_get_config(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+        try:
+            c = _get_coordinator(hass)
+            connection.send_result(msg["id"], c.get_config())
+        except Exception as err:
+            connection.send_error(msg["id"], "get_config_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/update_config",
+        vol.Optional("price_entity"): str,
+        vol.Optional("price_net_tariff"): vol.Coerce(float),
+        vol.Optional("price_spot_surcharge"): vol.Coerce(float),
+        vol.Optional("target_soc"): vol.Coerce(float),
+        vol.Optional("min_soc"): vol.Coerce(float),
+        vol.Optional("grid_limit"): vol.Coerce(float),
+        vol.Optional("departure_penalty"): vol.Coerce(float),
+        vol.Optional("update_interval"): vol.Coerce(int),
+        vol.Optional("horizon"): vol.Coerce(int),
+        vol.Optional("plot_history_hours"): vol.Coerce(float),
+        vol.Optional("plot_forecast_hours"): vol.Coerce(float),
+    })
+    @websocket_api.async_response
+    async def ws_update_config(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+        try:
+            c = _get_coordinator(hass)
+            update_keys = [
+                "price_entity", "price_net_tariff", "price_spot_surcharge",
+                "target_soc", "min_soc", "grid_limit", "departure_penalty",
+                "update_interval", "horizon", "plot_history_hours", "plot_forecast_hours",
+            ]
+            updates = {k: msg[k] for k in update_keys if k in msg}
+            c.update_config(updates)
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "update_config_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/get_schedules",
+    })
+    @websocket_api.async_response
+    async def ws_get_schedules(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+        try:
+            c = _get_coordinator(hass)
+            connection.send_result(msg["id"], {"schedules": c.get_schedules()})
+        except Exception as err:
+            connection.send_error(msg["id"], "get_schedules_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/save_schedules",
+        vol.Required("schedules"): list,
+    })
+    @websocket_api.async_response
+    async def ws_save_schedules(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+        try:
+            c = _get_coordinator(hass)
+            c.save_schedules(msg["schedules"])
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "save_schedules_failed", str(err))
+
+    websocket_api.async_register_command(hass, ws_get_state)
+    websocket_api.async_register_command(hass, ws_set_departure)
+    websocket_api.async_register_command(hass, ws_set_smart_charging)
+    websocket_api.async_register_command(hass, ws_get_config)
+    websocket_api.async_register_command(hass, ws_update_config)
+    websocket_api.async_register_command(hass, ws_get_schedules)
+    websocket_api.async_register_command(hass, ws_save_schedules)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload Charging Assistant."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+    return unloaded

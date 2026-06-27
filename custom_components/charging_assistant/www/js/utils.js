@@ -1,0 +1,168 @@
+/**
+ * utils.js
+ * Shared formatting and utility helpers for the Charging Assistant panel.
+ */
+
+// ── Formatting ─────────────────────────────────────────────────────────────
+
+/**
+ * Format an electricity price.
+ * @param {number} value   - Price value
+ * @param {string} currency - Currency symbol (default '€')
+ * @returns {string} e.g. '€0.234/kWh'
+ */
+export function formatPrice(value, currency = '€') {
+  const num = parseFloat(value);
+  if (isNaN(num)) return '—';
+  return `${currency}${num.toFixed(3)}/kWh`;
+}
+
+/**
+ * Format a power value in kilowatts.
+ * @param {number} kw
+ * @returns {string} e.g. '7.4 kW'
+ */
+export function formatPower(kw) {
+  const num = parseFloat(kw);
+  if (isNaN(num)) return '—';
+  return num.toFixed(1) + ' kW';
+}
+
+/**
+ * Format an energy value in kilowatt-hours.
+ * @param {number} kwh
+ * @returns {string} e.g. '23.4 kWh'
+ */
+export function formatEnergy(kwh) {
+  const num = parseFloat(kwh);
+  if (isNaN(num)) return '—';
+  return num.toFixed(1) + ' kWh';
+}
+
+/**
+ * Format a state-of-charge percentage.
+ * @param {number} pct - 0–100
+ * @returns {string} e.g. '80%'
+ */
+export function formatSoc(pct) {
+  const num = parseFloat(pct);
+  if (isNaN(num)) return '—';
+  return Math.round(num) + '%';
+}
+
+/**
+ * Format an ISO datetime string as a local HH:MM time.
+ * @param {string} isoStr
+ * @returns {string} e.g. '14:30'
+ */
+export function formatTime(isoStr) {
+  if (!isoStr) return '—';
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+  } catch {
+    return '—';
+  }
+}
+
+/**
+ * Format a duration in seconds as a human-readable string.
+ * @param {number} seconds
+ * @returns {string} e.g. '2h 30m' or '45m' or '30s'
+ */
+export function formatDuration(seconds) {
+  const num = Math.round(parseFloat(seconds));
+  if (isNaN(num) || num < 0) return '—';
+  if (num === 0) return '0m';
+  const h = Math.floor(num / 3600);
+  const m = Math.floor((num % 3600) / 60);
+  const s = num % 60;
+  const parts = [];
+  if (h > 0) parts.push(`${h}h`);
+  if (m > 0) parts.push(`${m}m`);
+  if (s > 0 && h === 0) parts.push(`${s}s`);
+  return parts.join(' ') || '0s';
+}
+
+/**
+ * Format a cost value in a given currency.
+ * @param {number} value
+ * @param {string} currency
+ * @returns {string} e.g. '€1.23'
+ */
+export function formatCost(value, currency = '€') {
+  const num = parseFloat(value);
+  if (isNaN(num)) return '—';
+  return `${currency}${num.toFixed(2)}`;
+}
+
+// ── Time label generation ──────────────────────────────────────────────────
+
+/**
+ * Build an array of ISO datetime strings for chart x-axis labels.
+ *
+ * @param {number} horizon     - Number of time steps
+ * @param {number} dtSeconds   - Step duration in seconds
+ * @param {Date|string|null} startTime - Start of the horizon (default: now)
+ * @returns {string[]}
+ */
+export function buildTimeLabels(horizon, dtSeconds, startTime = null) {
+  const start = startTime ? new Date(startTime) : new Date();
+  const labels = [];
+  for (let i = 0; i < horizon; i++) {
+    const t = new Date(start.getTime() + i * dtSeconds * 1000);
+    labels.push(t.toISOString());
+  }
+  return labels;
+}
+
+// ── Math ───────────────────────────────────────────────────────────────────
+
+/**
+ * Clamp a numeric value between min and max.
+ * @param {number} val
+ * @param {number} min
+ * @param {number} max
+ * @returns {number}
+ */
+export function clamp(val, min, max) {
+  return Math.min(max, Math.max(min, val));
+}
+
+/**
+ * Compute the mean of an array of numbers.
+ * Returns null for empty or all-NaN arrays.
+ */
+export function mean(arr) {
+  if (!Array.isArray(arr) || arr.length === 0) return null;
+  const valid = arr.map(Number).filter((v) => !isNaN(v));
+  if (valid.length === 0) return null;
+  return valid.reduce((a, b) => a + b, 0) / valid.length;
+}
+
+// ── Entity helpers ─────────────────────────────────────────────────────────
+
+/**
+ * Safely get a numeric state value from the hass.states map.
+ * @param {Object} haStates - hass.states
+ * @param {string} entityId
+ * @returns {number|null}
+ */
+export function entityValue(haStates, entityId) {
+  if (!entityId || !haStates) return null;
+  const entity = haStates[entityId];
+  if (!entity) return null;
+  const v = parseFloat(entity.state);
+  return isNaN(v) ? null : v;
+}
+
+/**
+ * Get an attribute value from an entity.
+ */
+export function entityAttr(haStates, entityId, attr) {
+  if (!entityId || !haStates) return null;
+  const entity = haStates[entityId];
+  if (!entity || !entity.attributes) return null;
+  return entity.attributes[attr] ?? null;
+}
