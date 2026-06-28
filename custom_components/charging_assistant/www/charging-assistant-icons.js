@@ -12,9 +12,14 @@
 
 (function () {
   const ICONS = {
-    // Integration logo — HA house + lightning bolt (matches icon.svg)
+    // Integration logo — HA house + EV-charging bolt (single-colour glyph
+    // matching icon.svg). Drawn as outer house (CW) + inner house (CCW hole)
+    // + bolt (CW), so the non-zero fill-rule renders a hollow house outline
+    // with a solid bolt in a single fill colour.
     'logo':
-      'M12,3L4,9V20H20V9L12,3Z M13.5,9L10.5,13H12.5L11.5,16.5L15,11.5H13.5V9Z',
+      'M12 3 L21.6 11.2 V19.4 a2 2 0 0 1 -2 2 H4.4 a2 2 0 0 1 -2 -2 V11.2 Z' +
+      'M12 5.6 L4.4 12.1 V18.8 a0.8 0.8 0 0 0 0.8 0.8 H18.8 a0.8 0.8 0 0 0 0.8 -0.8 V12.1 Z' +
+      'M13.2 8.4 L9.3 14.0 H11.6 L10.9 18.0 L15.0 12.1 H12.7 Z',
 
     // Car with electric plug symbol
     'car-electric':

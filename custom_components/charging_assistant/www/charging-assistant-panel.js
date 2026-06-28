@@ -218,7 +218,12 @@ class HaChargingAssistantPanel extends HTMLElement {
         <nav class="panel-nav" id="panel-nav">
           <div class="panel-nav__brand">
             <svg class="panel-nav__logo" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <path d="M12,3L4,9V20H20V9L12,3M13.5,9L10.5,13H12.5L11.5,16.5L15,11.5H13.5V9Z"
+              <!-- Home Assistant house outline (deeper teal structure) -->
+              <path d="M3.2 11.3 L12 4 L20.8 11.3 V19.0 a1.5 1.5 0 0 1 -1.5 1.5 H4.7 a1.5 1.5 0 0 1 -1.5 -1.5 Z"
+                    fill="none" stroke="#0a8f78" stroke-width="2"
+                    stroke-linejoin="round" stroke-linecap="round"/>
+              <!-- EV-charging lightning bolt (bright teal accent) -->
+              <path d="M13.4 8.2 L8.7 14.6 H11.5 L10.7 18.8 L15.9 11.9 H12.8 Z"
                     fill="#00d4aa"/>
             </svg>
             <span class="panel-nav__name" id="app-name">CHARGING ASSISTANT</span>
