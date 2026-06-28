@@ -33,6 +33,9 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._initialized = false;
     this._pollTimer = null;
     this._navOpen = false;
+    // Stable reference so the same listener can be added/removed across
+    // disconnect/reconnect cycles without accumulating duplicates.
+    this._onHashChange = () => this._updateActiveNav();
   }
 
   // ── HA lifecycle ────────────────────────────────────────────────────────
@@ -66,9 +69,15 @@ class HaChargingAssistantPanel extends HTMLElement {
   }
 
   connectedCallback() {
-    // Resume polling when element is reconnected to DOM.
+    // Resume when element is reconnected after SPA navigation away and back.
+    // HA reuses the same element instance, so the router's hashchange listener
+    // was removed by disconnectedCallback and must be re-added here.
     if (this._initialized) {
       this._startPoll();
+      if (this._router) {
+        this._router.start();
+      }
+      window.addEventListener('hashchange', this._onHashChange);
     }
   }
 
@@ -77,6 +86,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     if (this._router) {
       this._router.stop();
     }
+    window.removeEventListener('hashchange', this._onHashChange);
   }
 
   // ── Boot ────────────────────────────────────────────────────────────────
@@ -259,7 +269,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._wireNavLinks();
 
     // Watch for hash changes to update nav highlight.
-    window.addEventListener('hashchange', () => this._updateActiveNav());
+    window.addEventListener('hashchange', this._onHashChange);
   }
 
   _buildTopBar() {
