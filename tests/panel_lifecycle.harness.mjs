@@ -92,7 +92,7 @@ globalThis.customElements = {
   define() {},
 };
 globalThis.document = {
-  currentScript: { src: '/ha-charging-assistant-panel/charging-assistant-panel.js?v=10' },
+  currentScript: { src: '/ha-charging-assistant-panel/charging-assistant-panel.js?v=11' },
   createElement(tag) {
     if (tag === 'ha-menu-button') {
       return new MockMenuButton();
@@ -165,30 +165,17 @@ function assert(condition, message) {
   }
 }
 
-function countHashListeners() {
-  return (hashListeners.get('hashchange') ?? []).length;
+function setConnected(panel, connected) {
+  isConnected = connected;
+  panel._connected = connected;
 }
 
-function installBootedPanel() {
+function testSetHassBeforeConnectDefersBootUntilConnected() {
   hashListeners.clear();
-  isConnected = true;
+  setConnected(new MockElement(), false);
 
   const panel = new PanelClass();
-  panel._initialized = true;
-  panel._hass = { states: {}, connection: {} };
-  panel._menuButton = new MockMenuButton();
-  panel._menuButton.hass = panel._hass;
-  panel._conn = new MockConnection(panel._hass);
-  panel._router = new MockRouter();
-  panel._router.start();
-  panel._pageFactories = { overview: () => ({ update() {}, destroy() {} }) };
-  panel._onHashChange = () => panel._updateActiveNav();
-  return panel;
-}
-
-function testResumePanelRetriesMissingRouter() {
-  const panel = installBootedPanel();
-  panel._router = null;
+  setConnected(panel, false);
   let bootCalls = 0;
   panel._boot = async () => {
     bootCalls += 1;
@@ -196,45 +183,62 @@ function testResumePanelRetriesMissingRouter() {
     panel._router.start();
   };
 
-  panel._resumePanel();
-  assert(bootCalls === 1, '_resumePanel should retry boot when router is missing');
+  panel.hass = { states: {}, connection: {} };
+  assert(bootCalls === 0, 'set hass before connect must not boot');
+
+  setConnected(panel, true);
+  panel.connectedCallback();
+  assert(bootCalls === 1, 'connectedCallback should boot once hass is available');
 }
 
-function testDisconnectClearsBootingSoReconnectCanRetry() {
-  const panel = installBootedPanel();
-  panel._router = null;
+function testDisconnectClearsBootingAndNullsRefs() {
+  hashListeners.clear();
+  setConnected(new MockElement(), true);
+
+  const panel = new PanelClass();
+  setConnected(panel, true);
+  panel._hass = { states: {}, connection: {} };
+  panel._menuButton = new MockMenuButton();
+  panel._conn = new MockConnection(panel._hass);
+  panel._router = new MockRouter();
+  panel._router.start();
   panel._booting = true;
   panel._bootGeneration = 3;
 
   panel.disconnectedCallback();
   assert(panel._booting === false, 'disconnect should clear booting guard');
   assert(panel._bootGeneration === 4, 'disconnect should invalidate boot generation');
+  assert(panel._router === null, 'disconnect should null router');
+  assert(panel._conn === null, 'disconnect should null connection');
+  assert(panel._menuButton === null, 'disconnect should null menu button');
 }
 
-async function testReconnectRefreshesMenuAndRestartsRouter() {
-  const panel = installBootedPanel();
-  const router = panel._router;
-  const menuButton = panel._menuButton;
-  const initialFetchCount = panel._conn.fetchCount;
+async function testFreshElementBootsAfterSidebarNavigation() {
+  hashListeners.clear();
+  setConnected(new MockElement(), false);
 
-  isConnected = false;
-  panel.disconnectedCallback();
-  assert(!router._started, 'router should stop on disconnect');
+  const panel = new PanelClass();
+  setConnected(panel, false);
+  const hass = { states: {}, connection: {} };
 
-  const refreshedHass = { states: { 'sensor.test': {} }, connection: {} };
-  panel._hass = refreshedHass;
-  isConnected = true;
+  // HA sets properties before appendChild.
+  panel.setProperties({ hass, narrow: false, panel: { title: 'Charging Assistant' } });
+  assert(!panel._router, 'properties before connect must not create router');
+
+  let bootCompleted = false;
+  panel._boot = async () => {
+    panel._conn = new MockConnection(hass);
+    panel._router = new MockRouter();
+    panel._router.start();
+    panel._menuButton = new MockMenuButton();
+    panel._menuButton.hass = hass;
+    bootCompleted = true;
+  };
+
+  setConnected(panel, true);
   panel.connectedCallback();
-
-  assert(router._started, 'router should restart on reconnect');
-  assert(menuButton._hass === refreshedHass, 'menu button hass should refresh on reconnect');
-  assert(countHashListeners() >= 1, 'hashchange listener should be reattached');
-  assert(
-    panel._conn.fetchCount > initialFetchCount,
-    'reconnect should trigger a state refresh',
-  );
-
-  panel._stopPoll();
+  assert(bootCompleted, 'fresh element should boot from connectedCallback');
+  assert(panel._router?._started, 'router should start after boot');
 }
 
 function testSetPropertiesRoutesToSetters() {
@@ -274,9 +278,9 @@ function testSetPropertiesRoutesToSetters() {
 }
 
 async function main() {
-  testResumePanelRetriesMissingRouter();
-  testDisconnectClearsBootingSoReconnectCanRetry();
-  await testReconnectRefreshesMenuAndRestartsRouter();
+  testSetHassBeforeConnectDefersBootUntilConnected();
+  testDisconnectClearsBootingAndNullsRefs();
+  await testFreshElementBootsAfterSidebarNavigation();
   testSetPropertiesRoutesToSetters();
   console.log('panel lifecycle harness: ok');
   process.exit(0);
