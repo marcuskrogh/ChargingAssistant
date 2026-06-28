@@ -33,6 +33,7 @@ from .const import (
     CONF_HORIZON,
     CONF_MAX_CHARGE_POWER,
     CONF_MIN_CHARGE_POWER,
+    CONF_CAR_MAX_SOC,
     CONF_MIN_SOC,
     CONF_PERSISTED_SCHEDULES,
     CONF_PLOT_FORECAST_HOURS,
@@ -52,6 +53,7 @@ from .const import (
     DEFAULT_HORIZON,
     DEFAULT_MAX_CHARGE_POWER,
     DEFAULT_MIN_CHARGE_POWER,
+    DEFAULT_CAR_MAX_SOC,
     DEFAULT_MIN_SOC,
     DEFAULT_PLOT_FORECAST_HOURS,
     DEFAULT_PLOT_HISTORY_HOURS,
@@ -102,6 +104,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._grid_limit: float = float(_get(CONF_GRID_LIMIT, DEFAULT_GRID_LIMIT))
         self._target_soc_pct: float = float(_get(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
         self._min_soc_pct: float = float(_get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
+        self._car_max_soc_pct: float = float(_get(CONF_CAR_MAX_SOC, DEFAULT_CAR_MAX_SOC))
         self._smart_charging_enabled: bool = bool(_get(CONF_SMART_CHARGING_ENABLED, DEFAULT_SMART_CHARGING_ENABLED))
         self._schedules: List[Dict] = list(_get(CONF_PERSISTED_SCHEDULES, []) or [])
         self._plot_history_hours: float = float(_get(CONF_PLOT_HISTORY_HOURS, DEFAULT_PLOT_HISTORY_HOURS))
@@ -155,7 +158,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             charge_efficiency=self._charge_efficiency,
             dt=float(self._update_interval_s),
             soc_min=self._min_soc_pct / 100.0,
-            soc_max=1.0,
+            soc_max=self._car_max_soc_pct / 100.0,
             max_charge_power_kw=self._max_charge_power,
             min_charge_power_kw=self._min_charge_power,
             soc=self._current_soc_pct / 100.0,
@@ -217,7 +220,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     departure_step=departure_step,
                     target_soc=self._target_soc_pct / 100.0,
                     soc_min=self._min_soc_pct / 100.0,
-                    soc_max=1.0,
+                    soc_max=self._car_max_soc_pct / 100.0,
                 )
                 self._last_solution = solution
                 if self._car_connected:
@@ -401,7 +404,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._departure_time = dt
         except (ValueError, TypeError) as exc:
             _LOGGER.warning("Charging Assistant: invalid departure time '%s': %s", departure_time_str, exc)
-        self._target_soc_pct = float(np.clip(target_soc_pct, 0.0, 100.0))
+        self._target_soc_pct = float(np.clip(target_soc_pct, 0.0, self._car_max_soc_pct))
 
     def force_charge(self, duration_minutes: int) -> None:
         now = ha_dt.now()
@@ -447,6 +450,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "currency": self._currency,
             "target_soc": self._target_soc_pct,
             "min_soc": self._min_soc_pct,
+            "car_max_soc": self._car_max_soc_pct,
             "grid_limit": self._grid_limit,
             "departure_penalty": self._departure_penalty,
             "update_interval": self._update_interval_s,
@@ -463,6 +467,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "currency": ("_currency", str),
             "target_soc": ("_target_soc_pct", float),
             "min_soc": ("_min_soc_pct", float),
+            "car_max_soc": ("_car_max_soc_pct", float),
             "grid_limit": ("_grid_limit", float),
             "departure_penalty": ("_departure_penalty", float),
             "update_interval": ("_update_interval_s", int),
@@ -474,6 +479,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             if key in mapping:
                 attr, cast = mapping[key]
                 setattr(self, attr, cast(value))
+        self._battery.soc_max = self._car_max_soc_pct / 100.0
         self._controller.update_config(
             horizon=self._horizon,
             departure_penalty=self._departure_penalty,
@@ -543,6 +549,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "departure_time": data.get("departure_time"),
             "target_soc_pct": data.get("target_soc_pct", self._target_soc_pct),
             "min_soc_pct": data.get("min_soc_pct", self._min_soc_pct),
+            "car_max_soc_pct": self._car_max_soc_pct,
             "force_charging": data.get("force_charging", False),
             "soc_forecast": self._soc_forecast_for_panel(),
             "power_forecast": data.get("power_forecast", []),
