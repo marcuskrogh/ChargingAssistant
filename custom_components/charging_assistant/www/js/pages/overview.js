@@ -541,6 +541,58 @@ function buildDepartureInline(state) {
   `;
 }
 
+// ── System status box ──────────────────────────────────────────────────────
+
+function buildSystemStatusCard(state) {
+  const pluggedIn    = Boolean(state.plugged_in ?? state.car_connected);
+  const carReachable = Boolean(state.car_reachable);
+  const smartOn      = Boolean(state.system_enabled);
+  const advisory     = Boolean(state.advisory_mode);
+  const currency     = currencySymbol(state);
+  const priceNow     = state.price_now != null ? formatPrice(state.price_now, currency) : null;
+
+  const plugColor  = pluggedIn ? 'var(--accent)' : 'var(--warning)';
+  const plugLabel  = pluggedIn ? 'PLUGGED IN' : 'NOT PLUGGED IN';
+  const reachColor = carReachable ? '#00d4aa' : '#9aa0a8';
+  const reachLabel = carReachable ? 'REACHABLE' : 'OFFLINE';
+  const smartColor = smartOn ? '#00d4aa' : '#6b7280';
+  const smartLabel = smartOn ? 'ON' : 'OFF';
+  const advisoryNote = advisory
+    ? 'schedule computed, no hardware control'
+    : 'full automatic control when entities configured';
+
+  function statusRow(label, value, color, showDot = true) {
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <span style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6b7280;">${label}</span>
+        <span style="display:flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;color:${color};white-space:nowrap;">
+          ${ showDot ? `<span style="width:7px;height:7px;border-radius:50%;background:${color};flex-shrink:0;"></span>` : '' }
+          ${value}
+        </span>
+      </div>`;
+  }
+
+  return `
+    <div style="background:rgba(0,212,170,0.06);border-left:3px solid #00d4aa;
+                border-radius:4px;padding:12px 16px;margin-bottom:20px;">
+      <div style="font-weight:700;font-size:11px;color:#e8eaed;letter-spacing:0.08em;margin-bottom:10px;">SYSTEM STATUS</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${statusRow('Plug status', plugLabel, plugColor)}
+        ${statusRow('Car data', reachLabel, reachColor)}
+        ${statusRow('Smart charging', smartLabel, smartColor)}
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
+          <span style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6b7280;flex-shrink:0;">Advisory mode</span>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:11px;text-align:right;color:#9aa0a8;line-height:1.5;">
+            <strong style="color:var(${advisory ? '--warning' : '--text-primary'});">${advisory ? 'Yes' : 'No'}</strong>
+            &mdash; ${advisoryNote}
+          </span>
+        </div>
+        ${ priceNow ? statusRow('Electricity price', priceNow, '#e8eaed', false) : '' }
+      </div>
+    </div>
+  `;
+}
+
 // ── Smart Charging power button (WP3) ──────────────────────────────────────
 
 export function buildSmartChargingControl(state, _conn) {
@@ -788,6 +840,7 @@ export function renderOverview(container, state, conn) {
     ${buildAdvisoryBanner(state)}
     ${buildHeroStatus(state, kpis, conn)}
     ${buildManualSocCard(state)}
+    ${buildSystemStatusCard(state)}
 
     <div class="card" style="margin-bottom:16px;">
       <div class="card-header">
