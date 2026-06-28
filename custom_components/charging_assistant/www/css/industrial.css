@@ -55,11 +55,11 @@
   --chart-price-high: #c9a227;
 
   /* Chart zone & overlay tokens */
-  --chart-zone-cheap: rgba(107, 158, 122, 0.04);
-  --chart-zone-normal: rgba(154, 160, 168, 0.03);
-  --chart-zone-expensive: rgba(199, 92, 92, 0.04);
+  --chart-zone-cheap: rgba(107, 158, 122, 0.18);
+  --chart-zone-normal: rgba(201, 162, 39, 0.14);
+  --chart-zone-expensive: rgba(199, 92, 92, 0.18);
   --chart-price-line: #8fb8ad;
-  --chart-charging-highlight: rgba(0, 212, 170, 0.08);
+  --chart-charging-highlight: rgba(0, 212, 170, 0.16);
 
   /* Geometry */
   --radius: 8px;
@@ -1470,27 +1470,28 @@ input[type="checkbox"].toggle:checked::after {
   width: 14px;
   height: 10px;
   background: var(--chart-charging-highlight);
+  border: 1px solid rgba(0, 212, 170, 0.5);
 }
 
 .chart-legend__swatch--zone-cheap {
   width: 10px;
   height: 10px;
   background: var(--chart-zone-cheap);
-  border: 1px solid rgba(107, 158, 122, 0.45);
+  border: 1px solid rgba(107, 158, 122, 0.6);
 }
 
 .chart-legend__swatch--zone-normal {
   width: 10px;
   height: 10px;
   background: var(--chart-zone-normal);
-  border: 1px solid rgba(154, 160, 168, 0.45);
+  border: 1px solid rgba(201, 162, 39, 0.6);
 }
 
 .chart-legend__swatch--zone-expensive {
   width: 10px;
   height: 10px;
   background: var(--chart-zone-expensive);
-  border: 1px solid rgba(199, 92, 92, 0.45);
+  border: 1px solid rgba(199, 92, 92, 0.6);
 }
 
 /* SVG chart text — sized for mobile readability */
