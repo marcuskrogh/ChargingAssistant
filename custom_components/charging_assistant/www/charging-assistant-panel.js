@@ -32,6 +32,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._stateLoaded = false;
     this._booting = false;
     this._bootGeneration = 0;
+    this._renderGeneration = 0;
     this._pollTimer = null;
     this._navOpen = false;
     // Stable reference so the same listener can be added/removed across
@@ -157,11 +158,11 @@ class HaChargingAssistantPanel extends HTMLElement {
       });
 
       const pageFactories = {
-        overview: () => renderOverview(contentEl, this._state, this._conn),
-        schedule: () => renderSchedule(contentEl, this._state, this._conn),
-        'price-forecast': () => renderPriceForecast(contentEl, this._state, this._conn),
-        tuning: () => renderTuning(contentEl, this._state, this._conn),
-        configuration: () => renderConfiguration(contentEl, this._state, this._conn),
+        overview: (container) => renderOverview(container, this._state, this._conn),
+        schedule: (container) => renderSchedule(container, this._state, this._conn),
+        'price-forecast': (container) => renderPriceForecast(container, this._state, this._conn),
+        tuning: (container) => renderTuning(container, this._state, this._conn),
+        configuration: (container) => renderConfiguration(container, this._state, this._conn),
       };
 
       this._pageFactories = pageFactories;
@@ -197,7 +198,31 @@ class HaChargingAssistantPanel extends HTMLElement {
 
   // ── Page rendering ───────────────────────────────────────────────────────
 
-  _renderPage(pageKey) {
+  _createGuardedContainer(contentEl, renderId) {
+    const panel = this;
+    const isStale = () => renderId !== panel._renderGeneration;
+    return new Proxy(contentEl, {
+      get(target, prop) {
+        const val = target[prop];
+        if (typeof val === 'function') {
+          return (...args) => {
+            if (isStale()) return undefined;
+            return val.apply(target, args);
+          };
+        }
+        return val;
+      },
+      set(target, prop, value) {
+        if (isStale()) return true;
+        target[prop] = value;
+        return true;
+      },
+    });
+  }
+
+  async _renderPage(pageKey) {
+    const renderId = ++this._renderGeneration;
+
     // Destroy previous page if it has a destroy hook.
     if (this._currentPage && this._currentPage.destroy) {
       this._currentPage.destroy();
@@ -208,8 +233,23 @@ class HaChargingAssistantPanel extends HTMLElement {
     if (!contentEl || !this._pageFactories) return;
 
     const factory = this._pageFactories[pageKey] || this._pageFactories['overview'];
-    if (factory) {
-      this._currentPage = factory() || null;
+    if (!factory) return;
+
+    const guarded = this._createGuardedContainer(contentEl, renderId);
+
+    try {
+      const result = factory(guarded);
+      const pageObj = result && typeof result.then === 'function' ? await result : result;
+      if (renderId !== this._renderGeneration) return;
+      this._currentPage = pageObj || null;
+    } catch (err) {
+      if (renderId !== this._renderGeneration) return;
+      contentEl.innerHTML = `
+        <div class="loading text-red">
+          PAGE ERROR — ${err?.message || err}<br>
+          <small style="opacity:0.6;">Check the browser console for details.</small>
+        </div>`;
+      console.error('[charging-assistant] Page render failed:', err);
     }
   }
 
@@ -359,7 +399,9 @@ class HaChargingAssistantPanel extends HTMLElement {
     const systemEnabled = Boolean(state.system_enabled);
     const hasPriceEntity = Boolean(state.has_price_entity);
     const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
-    const noPriceData = !hasPriceEntity || (systemEnabled && priceForecast.length === 0);
+    const priceNow = state.price_now;
+    const noPriceData = !hasPriceEntity
+      || (systemEnabled && priceForecast.length === 0 && priceNow == null);
 
     if (noPriceData) return 'no-price-data';
     if (state.car_reachable === false) return 'car-offline';

@@ -277,11 +277,48 @@ function testSetPropertiesRoutesToSetters() {
   assert(panelSeen?.title === 'Charging Assistant', 'setProperties should forward panel');
 }
 
+async function testAsyncPageRenderDoesNotOverwriteNewerNavigation() {
+  hashListeners.clear();
+  setConnected(new MockElement(), true);
+
+  const panel = new PanelClass();
+  setConnected(panel, true);
+  panel._hass = { states: {}, connection: {} };
+  panel._conn = new MockConnection(panel._hass);
+  panel._pageFactories = {
+    tuning: (container) => new Promise((resolve) => {
+      setTimeout(() => {
+        container.innerHTML = '<div id="stale-tuning">TUNING</div>';
+        resolve(null);
+      }, 20);
+    }),
+    overview: (container) => {
+      container.innerHTML = '<div id="overview-page">OVERVIEW</div>';
+      return null;
+    },
+  };
+
+  const contentEl = panel.shadowRoot.getElementById('content');
+  panel._renderPage('tuning');
+  panel._renderPage('overview');
+  await new Promise((resolve) => setTimeout(resolve, 40));
+
+  assert(
+    contentEl.innerHTML.includes('overview-page'),
+    'overview must remain visible after stale async tuning render completes',
+  );
+  assert(
+    !contentEl.innerHTML.includes('stale-tuning'),
+    'stale async tuning render must not overwrite overview',
+  );
+}
+
 async function main() {
   testSetHassBeforeConnectDefersBootUntilConnected();
   testDisconnectClearsBootingAndNullsRefs();
   await testFreshElementBootsAfterSidebarNavigation();
   testSetPropertiesRoutesToSetters();
+  await testAsyncPageRenderDoesNotOverwriteNewerNavigation();
   console.log('panel lifecycle harness: ok');
   process.exit(0);
 }

@@ -121,11 +121,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .coordinator import ChargingAssistantCoordinator
 
     coordinator = ChargingAssistantCoordinator(hass, entry)
+    await coordinator.async_setup_listeners()
 
     try:
         await coordinator.async_config_entry_first_refresh()
     except Exception as err:
         raise ConfigEntryNotReady(f"Charging Assistant: first refresh failed: {err}") from err
+
+    if coordinator._price_entity and not coordinator._price_forecast:
+        hass.async_create_task(coordinator.async_schedule_price_retry())
 
     hass.data[DOMAIN][entry.entry_id] = {"coordinator": coordinator}
 
@@ -413,6 +417,11 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
+    coordinator = entry_data.get("coordinator")
+    if coordinator is not None:
+        coordinator.async_shutdown_listeners()
+
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         hass.data[DOMAIN].pop(entry.entry_id, None)

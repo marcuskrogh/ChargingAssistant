@@ -16,6 +16,8 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     assert "connectedCallback" in source
     assert "setProperties" in source
     assert "_bootGeneration" in source
+    assert "_renderGeneration" in source
+    assert "_createGuardedContainer" in source
     assert "_resumePanel" not in source
     assert "_initialized" not in source
 
