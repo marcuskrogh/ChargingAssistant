@@ -818,13 +818,27 @@ export function renderOverview(container, state, conn) {
   // Force charge button
   const forceChargeBtn = container.querySelector('#btn-force-charge');
   if (forceChargeBtn) {
-    forceChargeBtn.addEventListener('click', async () => {
+    forceChargeBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const isActive = kpis.forceCharging;
       forceChargeBtn.disabled = true; forceChargeBtn.textContent = '...';
       try {
-        await conn.sendCommand('charging_assistant/force_charge', { duration_minutes: 60 });
-        showToast(state.advisory_mode ? 'Advisory schedule set to max power for 1h.' : 'Force charge activated for 1h.');
+        if (isActive) {
+          await conn.sendCommand('charging_assistant/cancel_force_charge', {});
+          showToast(state.advisory_mode ? 'Advisory override cancelled.' : 'Force charge cancelled.');
+        } else {
+          await conn.sendCommand('charging_assistant/force_charge', { duration_minutes: 60 });
+          showToast(state.advisory_mode ? 'Advisory schedule set to max power for 1h.' : 'Force charge activated for 1h.');
+        }
+        const sessionPanelOpen = sessionPanel?.style.display !== 'none';
         const newState = await conn.getState();
         renderOverview(container, newState, conn);
+        if (sessionPanelOpen) {
+          const newPanel = container.querySelector('#session-details-panel');
+          const newToggleBtn = container.querySelector('#btn-toggle-session');
+          if (newPanel) newPanel.style.display = 'block';
+          if (newToggleBtn) newToggleBtn.textContent = 'Session details ▴';
+        }
       } catch (e) {
         showToast('Failed.', 'error');
         forceChargeBtn.disabled = false;

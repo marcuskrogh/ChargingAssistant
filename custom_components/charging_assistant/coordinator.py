@@ -410,6 +410,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         else:
             self._force_charge_until = now + timedelta(minutes=duration_minutes)
 
+    def cancel_force_charge(self) -> None:
+        self._force_charge_until = None
+
     def set_manual_soc(self, soc_pct: float) -> None:
         """Manually set the current SoC when no SoC sensor is configured."""
         self._manual_soc_pct = float(np.clip(soc_pct, 0.0, 100.0))

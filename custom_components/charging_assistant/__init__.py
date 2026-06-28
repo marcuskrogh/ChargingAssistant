@@ -329,6 +329,17 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "force_charge_failed", str(err))
 
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/cancel_force_charge"})
+    @websocket_api.async_response
+    async def ws_cancel_force_charge(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            c.cancel_force_charge()
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "cancel_force_charge_failed", str(err))
+
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/reset_session"})
     @websocket_api.async_response
     async def ws_reset_session(hass, connection, msg):
@@ -358,6 +369,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save_schedules)
     websocket_api.async_register_command(hass, ws_set_soc)
     websocket_api.async_register_command(hass, ws_force_charge)
+    websocket_api.async_register_command(hass, ws_cancel_force_charge)
     websocket_api.async_register_command(hass, ws_reset_session)
     websocket_api.async_register_command(hass, ws_recalculate)
 
