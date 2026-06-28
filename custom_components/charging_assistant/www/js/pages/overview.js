@@ -374,6 +374,7 @@ function buildChargingScheduleCard(state) {
 // ── Charge Windows card (WP2 — visual pill layout) ─────────────────────────
 
 function buildChargeWindowsCard(state, title = 'Upcoming Charge Windows') {
+  const currency = currencySymbol(state);
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtSeconds = state.update_interval_s || 1800;
