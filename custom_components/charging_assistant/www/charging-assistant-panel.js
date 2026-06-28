@@ -360,6 +360,17 @@ class HaChargingAssistantPanel extends HTMLElement {
       },
     }[status];
 
+    // Live-bar: the whole nav strip signals run state. Driven by the system
+    // being actively engaged (Charging's analogue of Heating's system_enabled).
+    // Until state has loaded, treat the bar as stopped/not-live. The health
+    // strip above is complementary and remains independent of this.
+    const isLive = this._stateLoaded && Boolean(this._state.system_enabled);
+    const nav = this.shadowRoot.getElementById('panel-nav');
+    if (nav) {
+      nav.classList.toggle('panel-nav--live', isLive);
+      nav.classList.toggle('panel-nav--stopped', !isLive);
+    }
+
     const indicator = this.shadowRoot.getElementById('conn-indicator');
     const dot = this.shadowRoot.getElementById('conn-dot');
     const label = this.shadowRoot.getElementById('conn-label');
