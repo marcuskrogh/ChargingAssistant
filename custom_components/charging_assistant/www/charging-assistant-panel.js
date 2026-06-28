@@ -31,6 +31,8 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._state = {};        // latest coordinator state dict
     this._stateLoaded = false;
     this._initialized = false;
+    this._booting = false;
+    this._bootGeneration = 0;
     this._pollTimer = null;
     this._navOpen = false;
     // Stable reference so the same listener can be added/removed across
@@ -51,6 +53,15 @@ class HaChargingAssistantPanel extends HTMLElement {
     if (!this._initialized && hass) {
       this._initialized = true;
       this._boot();
+    } else if (
+      this._initialized &&
+      !this._router &&
+      this.isConnected &&
+      hass &&
+      !this._booting
+    ) {
+      // Boot was interrupted (e.g. navigated away during INITIALIZING).
+      this._boot();
     } else if (this._initialized) {
       // Refresh state on every hass update (entities may have changed).
       this._fetchState();
@@ -68,20 +79,26 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._panel = panel;
   }
 
+  // HA may batch property updates on reconnect instead of calling setters
+  // individually — support that path so hass/narrow/panel still refresh.
+  setProperties(props) {
+    if ('hass' in props) this.hass = props.hass;
+    if ('narrow' in props) this.narrow = props.narrow;
+    if ('panel' in props) this.panel = props.panel;
+  }
+
   connectedCallback() {
-    // Resume when element is reconnected after SPA navigation away and back.
-    // HA reuses the same element instance, so the router's hashchange listener
-    // was removed by disconnectedCallback and must be re-added here.
-    if (this._initialized) {
-      this._startPoll();
-      if (this._router) {
-        this._router.start();
-      }
-      window.addEventListener('hashchange', this._onHashChange);
+    // HA reuses the same element when returning via the sidebar and may not
+    // call set hass again — resume routing, polling, and live state here.
+    if (this._initialized || this._hass) {
+      this._resumePanel();
     }
   }
 
   disconnectedCallback() {
+    // Discard any in-flight async boot work started before disconnect.
+    this._bootGeneration++;
+    this._booting = false;
     this._stopPoll();
     if (this._router) {
       this._router.stop();
@@ -89,9 +106,39 @@ class HaChargingAssistantPanel extends HTMLElement {
     window.removeEventListener('hashchange', this._onHashChange);
   }
 
+  _resumePanel() {
+    if (this._menuButton && this._hass) {
+      this._menuButton.hass = this._hass;
+      this._menuButton.narrow = this._narrow ?? window.innerWidth < 870;
+    }
+    if (this._conn && this._hass) {
+      this._conn.updateHass(this._hass);
+    }
+
+    if (!this._router) {
+      if (this._hass && !this._booting) {
+        this._boot();
+      }
+      return;
+    }
+
+    this._router.start();
+    this._startPoll();
+    window.addEventListener('hashchange', this._onHashChange);
+    this._updateActiveNav();
+    this._fetchState();
+    this._updateHeader();
+
+    if (this._router.currentPage && this._pageFactories) {
+      this._renderPage(this._router.currentPage);
+    }
+  }
+
   // ── Boot ────────────────────────────────────────────────────────────────
 
   async _boot() {
+    const generation = ++this._bootGeneration;
+    this._booting = true;
     this._renderShell();
 
     try {
@@ -112,6 +159,10 @@ class HaChargingAssistantPanel extends HTMLElement {
         import(`${BASE_PATH}/js/pages/tuning.js?v=${PANEL_VERSION}`),
         import(`${BASE_PATH}/js/pages/configuration.js?v=${PANEL_VERSION}`),
       ]);
+
+      if (generation !== this._bootGeneration || !this.isConnected) {
+        return;
+      }
 
       this._conn = new HAConnection(this._hass);
 
@@ -151,6 +202,9 @@ class HaChargingAssistantPanel extends HTMLElement {
       this._updateActiveNav();
       this._startPoll();
     } catch (err) {
+      if (generation !== this._bootGeneration) {
+        return;
+      }
       const contentEl = this.shadowRoot.getElementById('content');
       if (contentEl) {
         contentEl.innerHTML = `
@@ -160,6 +214,10 @@ class HaChargingAssistantPanel extends HTMLElement {
           </div>`;
       }
       console.error('[charging-assistant] Boot failed:', err);
+    } finally {
+      if (generation === this._bootGeneration) {
+        this._booting = false;
+      }
     }
   }
 
