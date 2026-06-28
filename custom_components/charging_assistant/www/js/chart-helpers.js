@@ -3,13 +3,72 @@
  * Shared price-chart utilities for overview and price-forecast pages.
  */
 
-/** Chart label font sizes (viewBox units — scale with the SVG). */
+import { currencySymbol, buildTimeLabels } from './utils.js';
+
+/**
+ * Chart label font sizes (viewBox units — these scale with the rendered SVG).
+ *
+ * Design target: visual parity with Heating's Chart.js plots, which render axis
+ * ticks/legend at ~10px. Our SVG charts declare a viewBox (W≈560–580) and render
+ * at the card's content width, so the browser scales every unit by
+ * (renderedWidth / W). On a typical card (~500–540px wide) that scale is ~0.9,
+ * so a viewBox font-size of 11 renders at ~10px — matching Heating. We therefore
+ * size everything around 11 rather than forcing a literal 10 (which would render
+ * ~9px and look too small once scaled), and reserve a slightly larger value for
+ * the "NOW" label so it stays legible above the plot.
+ *
+ * Numeric ticks/values use JetBrains Mono (var(--font-mono)); plain labels use
+ * the sans family inherited via `.chart-svg text`.
+ */
 export const CHART_FONT = {
-  tick: 13,
-  axis: 12,
-  small: 11,
-  legend: 12,
+  tick: 11,   // numeric axis ticks (mono)
+  axis: 11,   // axis titles / reference-line labels (sans)
+  small: 11,  // small annotations (e.g. "avg")
+  legend: 11, // legend text
+  now: 10,    // "NOW" marker label
 };
+
+/** Muted axis-tick colour (matches Heating's #6b7280 / --text-dim). */
+export const CHART_TICK_COLOR = 'var(--text-dim,#6b7280)';
+/** Faint gridline colour (matches Heating's rgba(54,59,68,…) / --border). */
+export const CHART_GRID_COLOR = 'var(--border,#363b44)';
+
+/**
+ * Reusable "NOW" marker — a dashed vertical line plus a small centered "NOW"
+ * label above the plot, matching Heating's nowLinePlugin (setLineDash([4,4]),
+ * stroke rgba(108,122,137,0.6), 9px label rgba(108,122,137,0.8)).
+ *
+ * Returns '' when nowX is null/undefined or falls outside [xMin, xMax] so a
+ * now-time beyond the visible horizon draws nothing. Draw this BEFORE the data
+ * series so the line sits behind them; the label sits above the plot top.
+ */
+export function buildNowMarker({ nowX, yTop, yBottom, xMin = -Infinity, xMax = Infinity }) {
+  if (nowX == null || isNaN(nowX) || nowX < xMin || nowX > xMax) return '';
+  const x = nowX.toFixed(1);
+  return `
+    <line x1="${x}" y1="${yTop.toFixed(1)}" x2="${x}" y2="${yBottom.toFixed(1)}"
+          stroke="rgba(108,122,137,0.6)" stroke-width="1" stroke-dasharray="4,4"/>
+    <text x="${x}" y="${(yTop - 3).toFixed(1)}" font-size="${CHART_FONT.now}"
+          fill="rgba(108,122,137,0.8)" text-anchor="middle">NOW</text>`;
+}
+
+/**
+ * Compute the x-pixel for the current time on an index→pixel axis.
+ *
+ * The forecast arrays begin at `startMs` (the interval start — typically
+ * Date.now() at render) and advance `stepSeconds` per index. So the fractional
+ * index for "now" is (Date.now() - startMs) / stepMs, which we map through the
+ * page's own xLeft/xRight pixel mapping (index 0's left edge → index n's right
+ * edge). Returns null when now is outside [0, n].
+ */
+export function computeNowX({ startMs, stepSeconds, n, xLeft, xRight }) {
+  if (!stepSeconds || !n) return null;
+  const frac = (Date.now() - startMs) / (stepSeconds * 1000);
+  if (frac < 0 || frac > n) return null;
+  const x0 = xLeft(0);
+  const xN = xRight(n - 1);
+  return x0 + (frac / n) * (xN - x0);
+}
 
 /**
  * Compute cheap / normal / expensive price thresholds from a price series.
@@ -142,6 +201,7 @@ export function buildSocTrajectoryChart({
   minSocPct,
   targetSocPct,
   horizon,
+  nowX = null,
   W = 560,
   padL = 44,
   padR = 6,
@@ -193,11 +253,21 @@ export function buildSocTrajectoryChart({
                  stroke="var(--border)" stroke-width="1" opacity="0.35"/>`;
     if (pct !== minSocPct && pct !== targetSocPct) {
       yTicks += `<text x="${(padL - 6).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
-                   fill="var(--text-dim)" text-anchor="end" dominant-baseline="middle">${Math.round(pct)}%</text>`;
+                   font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
+                   text-anchor="end" dominant-baseline="middle">${Math.round(pct)}%</text>`;
     }
   }
 
   const horizonLabel = horizon ? `${horizon}h forecast` : 'Forecast';
+
+  // NOW marker drawn behind the trajectory (after gridlines), clipped to plot x-range.
+  const nowMarker = buildNowMarker({
+    nowX,
+    yTop: sPadT,
+    yBottom: chartBottom,
+    xMin: padL,
+    xMax: W - padR,
+  });
 
   return `
     <div class="chart-mini chart-mini--soc">
@@ -207,7 +277,186 @@ export function buildSocTrajectoryChart({
       </div>
       <svg class="chart-svg chart-svg--soc" viewBox="0 0 ${W} ${SH}" xmlns="http://www.w3.org/2000/svg"
            style="width:100%;height:${SH}px;display:block;overflow:visible;">
-        ${chargingBands}${yTicks}${refLines}${trajectoryFill}${trajectoryLine}
+        ${chargingBands}${yTicks}${nowMarker}${refLines}${trajectoryFill}${trajectoryLine}
       </svg>
     </div>`;
+}
+
+/**
+ * Build the stacked price-plan + SoC-trajectory forecast charts from `state`.
+ *
+ * Returns the same `.chart-stack` markup the overview renders (price step-line
+ * with zone background + charging bands + NOW marker, a shared mono time axis,
+ * and the SoC trajectory chart). Shared so the Tuning "effect on plan" view
+ * stays visually identical to the overview — same index→time→pixel mapping,
+ * same WP-C helpers, same NOW marker. Returns a muted placeholder string when
+ * no forecast data is present.
+ *
+ * @param {object} state - panel state with price_forecast/power_forecast/soc_forecast.
+ * @returns {string} HTML string.
+ */
+export function buildPlanForecastCharts(state) {
+  const currency      = currencySymbol(state);
+  const horizon       = state.horizon || 24;
+  const socForecast   = Array.isArray(state.soc_forecast)   ? state.soc_forecast   : [];
+  const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
+  const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
+  const dtSeconds     = state.update_interval_s || 1800;
+
+  const n = Math.min(horizon, Math.max(socForecast.length, priceForecast.length, 1));
+  if (n === 0 || (socForecast.length === 0 && priceForecast.length === 0)) {
+    return '<p style="color:#6b7280;font-size:12px;margin:0;">No forecast data yet. Save parameters, then Recalculate to compute a plan.</p>';
+  }
+
+  const W = 560, padR = 6;
+  const padL = 44;
+  const chartW = W - padL - padR;
+  const barW   = chartW / n;
+
+  function xLeft(i)   { return padL + i * barW; }
+  function xRight(i)  { return padL + (i + 1) * barW; }
+  function xCenter(i) { return padL + i * barW + barW / 2; }
+
+  const startMs = Date.now();
+  const nowX = computeNowX({ startMs, stepSeconds: dtSeconds, n, xLeft, xRight });
+
+  const prices      = priceForecast.slice(0, n).map(Number);
+  const validPrices = prices.filter(v => !isNaN(v));
+  const zones    = validPrices.length ? priceZoneThresholds(validPrices) : null;
+  const maxPrice = zones?.chartMax ?? 0.5;
+  const avgPrice = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
+  const lo = zones?.lo ?? 0;
+  const hi = zones?.hi ?? 0;
+
+  // Shared X-axis time labels (rendered once, between the two charts)
+  const timeLabels = buildTimeLabels(n, dtSeconds);
+  const labelStep  = Math.max(1, Math.round(n / 6));
+  let xLabels = '';
+  for (let i = 0; i < n; i += labelStep) {
+    const d   = new Date(timeLabels[i]);
+    const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+    const isNewDay = d.getHours() === 0 && d.getMinutes() === 0;
+    xLabels += `<text x="${xCenter(i).toFixed(1)}" y="16"
+      font-size="${CHART_FONT.tick}" font-family="var(--font-mono)"
+      fill="${isNewDay ? 'var(--text-secondary,#9aa0a8)' : CHART_TICK_COLOR}"
+      text-anchor="middle" font-weight="${isNewDay ? '600' : '400'}">${txt}</text>`;
+  }
+
+  // ── Chart 1: Price line + zone background ───────────────────────────────
+  const PH = 180, pPadT = 14, pPadB = 8;
+  const pChartH = PH - pPadT - pPadB;
+
+  function priceY(p) {
+    return pPadT + pChartH - (Math.max(0, p) / (maxPrice || 1)) * pChartH;
+  }
+
+  const zoneBg = zones
+    ? buildPriceZoneBackground(padL, W - padR, pPadT, pChartH, priceY, lo, hi)
+    : '';
+
+  const chargeIdx     = chargingIndices(powerForecast, n);
+  const chargingBands = buildChargingBands(chargeIdx, xLeft, xRight, pPadT, pPadT + pChartH);
+  const priceLine     = buildPriceStepLine(prices, xLeft, xRight, priceY, n);
+
+  let yTicks = '';
+  const yTickCount = 3;
+  for (let t = 0; t <= yTickCount; t++) {
+    const val = (t / yTickCount) * maxPrice;
+    const y   = priceY(val);
+    yTicks += `<text x="${(padL - 4).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
+                font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
+                text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>`;
+  }
+
+  const avgY    = priceY(avgPrice);
+  const avgLine = validPrices.length
+    ? `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${avgY.toFixed(1)}"
+         stroke="var(--text-secondary,#9aa0a8)" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
+       <text x="${(W - padR - 2).toFixed(1)}" y="${(avgY - 4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="${CHART_TICK_COLOR}" text-anchor="end">avg</text>`
+    : '';
+
+  const priceNowMarker = buildNowMarker({
+    nowX, yTop: pPadT, yBottom: pPadT + pChartH, xMin: padL, xMax: W - padR,
+  });
+
+  const priceSvg = `
+    <div class="chart-mini" style="margin-bottom:0;">
+      <div class="chart-mini__header">
+        <span class="chart-mini__title">Price</span>
+        <span class="chart-mini__subtitle">${currency}/kWh</span>
+      </div>
+      ${buildPriceChartLegend()}
+      <svg class="chart-svg" viewBox="0 0 ${W} ${PH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${PH}px;display:block;overflow:visible;">
+        ${zoneBg}${chargingBands}${yTicks}${priceNowMarker}${avgLine}${priceLine}
+      </svg>
+    </div>`;
+
+  // Shared time axis between the two charts
+  const axisH = 20;
+  const axisSvg = `<svg class="chart-svg" viewBox="0 0 ${W} ${axisH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${axisH}px;display:block;">${xLabels}</svg>`;
+
+  // ── Chart 2: SoC trajectory ─────────────────────────────────────────────
+  const socSvg = buildSocTrajectoryChart({
+    socForecast, powerForecast, n,
+    xLeft, xRight, xCenter,
+    minSocPct: state.min_soc_pct ?? 20,
+    targetSocPct: state.target_soc_pct ?? 80,
+    horizon, nowX, W, padL, padR,
+  });
+
+  return `<div class="chart-stack">${priceSvg}${axisSvg}${socSvg}</div>`;
+}
+
+/**
+ * Derive plan KPIs from forecast arrays in `state`:
+ *   plannedEnergyKwh  — sum of power * dt over the horizon
+ *   estimatedCost     — sum of power * dt * price (currency units)
+ *   finalSocPct       — last value of soc_forecast
+ *   targetReachedTime — Date (ms) the trajectory first reaches targetSocPct, or null
+ * Any KPI that cannot be computed from available data is returned as null.
+ *
+ * @param {object} state - panel state.
+ * @returns {{plannedEnergyKwh:number|null, estimatedCost:number|null, finalSocPct:number|null, targetReachedMs:number|null}}
+ */
+export function computePlanKpis(state) {
+  const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
+  const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
+  const socForecast   = Array.isArray(state.soc_forecast)   ? state.soc_forecast   : [];
+  const dtSeconds     = state.update_interval_s || 1800;
+  const dtHours       = dtSeconds / 3600;
+
+  let plannedEnergyKwh = null;
+  let estimatedCost    = null;
+  if (powerForecast.length) {
+    plannedEnergyKwh = 0;
+    estimatedCost    = 0;
+    let anyPrice = false;
+    for (let i = 0; i < powerForecast.length; i++) {
+      const p = Number(powerForecast[i]);
+      if (isNaN(p)) continue;
+      const e = p * dtHours;
+      plannedEnergyKwh += e;
+      const price = Number(priceForecast[i]);
+      if (!isNaN(price)) { estimatedCost += e * price; anyPrice = true; }
+    }
+    if (!anyPrice) estimatedCost = null;
+  }
+
+  let finalSocPct = null;
+  for (let i = socForecast.length - 1; i >= 0; i--) {
+    const s = Number(socForecast[i]);
+    if (!isNaN(s)) { finalSocPct = s; break; }
+  }
+
+  let targetReachedMs = null;
+  const target = state.target_soc_pct;
+  if (target != null && socForecast.length) {
+    const startMs = Date.now();
+    for (let i = 0; i < socForecast.length; i++) {
+      const s = Number(socForecast[i]);
+      if (!isNaN(s) && s >= target) { targetReachedMs = startMs + i * dtSeconds * 1000; break; }
+    }
+  }
+
+  return { plannedEnergyKwh, estimatedCost, finalSocPct, targetReachedMs };
 }

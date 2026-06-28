@@ -6,11 +6,15 @@
 import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol, priceCurrencyLabel } from '../utils.js';
 import {
   CHART_FONT,
+  CHART_TICK_COLOR,
+  CHART_GRID_COLOR,
   priceZoneThresholds,
   buildPriceZoneBackground,
   buildPriceStepLine,
   buildChargingBands,
   buildPriceChartLegend,
+  buildNowMarker,
+  computeNowX,
   chargingIndices,
 } from '../chart-helpers.js';
 
@@ -42,6 +46,11 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   function xCenter(i) { return xAt(i) + barW / 2; }
   const barW = chartW / n;
 
+  // Forecast index 0 = "now" (buildTimeLabels defaults to Date.now() as start).
+  // Map the current time's fractional index through the same x pixel mapping.
+  const nowX = computeNowX({ startMs: Date.now(), stepSeconds: dtSeconds, n, xLeft, xRight });
+  const nowMarker = buildNowMarker({ nowX, yTop: padT, yBottom: padT + chartH, xMin: padL, xMax: W - padR });
+
   const zoneBg = buildPriceZoneBackground(padL, W - padR, padT, chartH, yAt, lo, hi);
 
   let yAxis = '';
@@ -49,17 +58,18 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   for (let t = 0; t <= yTicks; t++) {
     const val = (t / yTicks) * maxP;
     const y   = yAt(val);
-    yAxis += `<text x="${padL - 6}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}" fill="#6b7280"
+    yAxis += `<text x="${padL - 6}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
+                font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
                 text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>
               <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
-                stroke="#363b44" stroke-width="0.5" stroke-dasharray="3,3"/>`;
+                stroke="${CHART_GRID_COLOR}" stroke-width="0.5" stroke-dasharray="3,3" opacity="0.5"/>`;
   }
 
   const avgY = yAt(avg);
   const avgLine = `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${W - padR}" y2="${avgY.toFixed(1)}"
-                     stroke="#9aa0a8" stroke-width="1" stroke-dasharray="4,4" opacity="0.7"/>
+                     stroke="var(--text-secondary,#9aa0a8)" stroke-width="1" stroke-dasharray="4,4" opacity="0.7"/>
                    <text x="${W - padR - 2}" y="${(avgY - 5).toFixed(1)}" font-size="${CHART_FONT.small}"
-                     fill="#9aa0a8" text-anchor="end">avg</text>`;
+                     fill="${CHART_TICK_COLOR}" text-anchor="end">avg</text>`;
 
   const chargeIdx = chargingIndices(powerForecast, n);
   const chargingBands = buildChargingBands(chargeIdx, xLeft, xRight, padT, padT + chartH);
@@ -72,10 +82,11 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
     const d   = new Date(labels[i]);
     const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
     const bx  = xCenter(i);
-    xLabels += `<text x="${bx.toFixed(1)}" y="${H - 8}" font-size="${CHART_FONT.tick}" fill="#6b7280" text-anchor="middle">${txt}</text>`;
+    xLabels += `<text x="${bx.toFixed(1)}" y="${H - 8}" font-size="${CHART_FONT.tick}"
+                  font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}" text-anchor="middle">${txt}</text>`;
   }
 
-  const yLabel = `<text x="14" y="${(padT + chartH / 2).toFixed(1)}" font-size="${CHART_FONT.axis}" fill="#6b7280"
+  const yLabel = `<text x="14" y="${(padT + chartH / 2).toFixed(1)}" font-size="${CHART_FONT.axis}" fill="${CHART_TICK_COLOR}"
                     text-anchor="middle" transform="rotate(-90,14,${(padT + chartH / 2).toFixed(1)})">${curLabel}/kWh</text>`;
 
   return `
@@ -85,6 +96,7 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
       ${zoneBg}
       ${chargingBands}
       ${yAxis}
+      ${nowMarker}
       ${avgLine}
       ${priceLine}
       ${xLabels}

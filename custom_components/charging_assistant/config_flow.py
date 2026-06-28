@@ -1,4 +1,12 @@
-"""Config flow for the Charging Assistant integration."""
+"""Config flow for the Charging Assistant integration.
+
+This flow handles initial setup (and reconfigure) so the integration always
+creates a valid entry. It is no longer the primary editing surface: ongoing
+configuration — vehicle/sensor entities, economics, SoC targets, plot ranges
+and controller tuning — is managed from the Charging Assistant panel
+(Configuration and Tuning pages), which persists changes back to this entry's
+data via the ``charging_assistant/update_config`` websocket command.
+"""
 from __future__ import annotations
 
 import logging

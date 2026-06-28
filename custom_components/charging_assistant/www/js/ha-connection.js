@@ -46,6 +46,15 @@ export class HAConnection {
     }
   }
 
+  async updateConfig(updates) {
+    try {
+      return await this.sendCommand('charging_assistant/update_config', updates);
+    } catch (e) {
+      console.warn('[HAConnection] updateConfig failed:', e);
+      return null;
+    }
+  }
+
   async setSmartCharging(enabled) {
     try {
       return await this.sendCommand('charging_assistant/set_smart_charging', { enabled });

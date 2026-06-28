@@ -1,7 +1,18 @@
 /**
  * tuning.js
- * Controller Tuning page — MPC parameter form + solver status.
+ * Controller Tuning page — MPC parameter form, solver status, and an
+ * "effect on the charging plan" view (WP-E).
+ *
+ * The effect view renders the plan the *current* controller parameters produce
+ * (price plan + SoC trajectory, reusing the WP-C SVG helpers so it matches the
+ * overview), plus plan KPIs and the central modelling inputs that shape it.
+ * The cause→effect loop is: change a param → Save → Recalculate → the charts
+ * and KPIs below re-render from freshly fetched state. No backend preview
+ * command is used (recalculate-then-render keeps the backend untouched).
  */
+
+import { formatPrice, formatEnergy, currencySymbol } from '../utils.js';
+import { buildPlanForecastCharts, computePlanKpis } from '../chart-helpers.js';
 
 // ── Toast ──────────────────────────────────────────────────────────────────
 
@@ -15,22 +26,10 @@ function showToast(message, type = 'success') {
 
 // ── Field definitions ──────────────────────────────────────────────────────
 
+// Controller / MPC parameters only. System, sensor, economic, SoC-target and
+// plot fields are configured on the Configuration page (mirrors Heating's split).
+
 const FIELDS = [
-  {
-    id: 'price_entity',
-    label: 'Electricity price entity',
-    type: 'text',
-    configKey: 'price_entity',
-    description: 'Entity ID of the sensor reporting the current electricity spot price (e.g. sensor.nordpool_kwh_se3)',
-  },
-  {
-    id: 'currency',
-    label: 'Currency symbol',
-    type: 'text',
-    configKey: 'currency',
-    stateKey: 'currency',
-    description: 'Display currency (e.g. kr, €, $). Leave empty to auto-detect from the price entity.',
-  },
   {
     id: 'horizon',
     label: 'Horizon (steps)',
@@ -57,57 +56,116 @@ const FIELDS = [
     description: 'Cost weight for missing the departure SoC target (larger = stricter)',
   },
   {
-    id: 'price_net_tariff',
-    label: 'Price net tariff adder (/kWh)',
-    type: 'number', min: -1, max: 2, step: 0.001,
-    configKey: 'price_net_tariff',
-    description: 'Fixed adder applied to spot price for true grid cost',
-  },
-  {
-    id: 'price_spot_surcharge',
-    label: 'Price spot surcharge (/kWh)',
-    type: 'number', min: -1, max: 2, step: 0.001,
-    configKey: 'price_spot_surcharge',
-    description: 'Additional surcharge on top of spot price',
-  },
-  {
-    id: 'target_soc_pct',
-    label: 'Target SoC at departure (%)',
-    type: 'number', min: 0, max: 100, step: 1,
-    configKey: 'target_soc',
-    stateKey: 'target_soc_pct',
-    description: 'Default SoC target if no one-off departure is set',
-  },
-  {
-    id: 'min_soc_pct',
-    label: 'Minimum SoC (%)',
-    type: 'number', min: 0, max: 100, step: 1,
-    configKey: 'min_soc',
-    stateKey: 'min_soc_pct',
-    description: 'Battery will never be scheduled below this level',
-  },
-  {
-    id: 'car_max_soc',
-    label: 'Car charge limit (%)',
-    type: 'number', min: 50, max: 100, step: 1,
-    configKey: 'car_max_soc',
-    description: 'The maximum charge level set in your car or charger app. The schedule will never plan beyond this value. Set to 100 if you always charge to full.',
-  },
-  {
-    id: 'plot_history_hours',
-    label: 'Plot history hours',
-    type: 'number', min: 1, max: 72, step: 1,
-    configKey: 'plot_history_hours',
-    description: 'How many past hours to show in history charts',
-  },
-  {
-    id: 'plot_forecast_hours',
-    label: 'Plot forecast hours',
-    type: 'number', min: 1, max: 72, step: 1,
-    configKey: 'plot_forecast_hours',
-    description: 'How many future hours to show in forecast charts',
+    id: 'grid_limit',
+    label: 'Grid import limit (kW)',
+    type: 'number', min: 0, max: 100, step: 0.1,
+    configKey: 'grid_limit',
+    description: 'Maximum grid import the schedule may draw (0 = unlimited)',
   },
 ];
+
+// ── Effect view: plan charts ────────────────────────────────────────────────
+
+function buildEffectPanel(state) {
+  return `
+    <div class="card" style="margin-top:16px;">
+      <div class="card-header">
+        <span class="card-title">Effect on charging plan</span>
+        <span style="font-size:11px;color:#6b7280;">Plan produced by the current parameters</span>
+      </div>
+      <div class="card-body">
+        <p style="font-size:11px;color:#9aa0a8;margin:0 0 12px;">
+          Save parameters, then Recalculate to see the effect on the plan below.
+        </p>
+        <div id="tuning-effect-charts">${buildPlanForecastCharts(state)}</div>
+      </div>
+    </div>
+  `;
+}
+
+// ── Model-effects view (analogue of Heating's System Identification) ─────────
+
+function buildModelEffectsPanel(state, config) {
+  const currency = currencySymbol(state);
+  const cfg = config || {};
+
+  // Central modelling inputs (read from config; fall back to state where exposed).
+  const batteryCapacity = cfg.battery_capacity ?? state.battery_capacity_kwh ?? null;
+  const maxChargePower  = cfg.max_charge_power ?? state.max_charge_power_kw ?? null;
+  const minChargePower  = cfg.min_charge_power ?? null;
+  const chargeEfficiency = cfg.charge_efficiency ?? null;
+  const gridLimit       = cfg.grid_limit ?? null;
+  const chargerType     = cfg.charger_type ?? null;
+
+  const inputs = [
+    ['Battery capacity', batteryCapacity != null ? `${batteryCapacity} kWh` : null],
+    ['Charge efficiency', chargeEfficiency != null ? `${Math.round(chargeEfficiency * (chargeEfficiency <= 1 ? 100 : 1))}%` : null],
+    ['Charger type', chargerType != null ? String(chargerType) : null],
+    ['Max charge power', maxChargePower != null ? `${maxChargePower} kW` : null],
+    ['Min charge power', minChargePower != null ? `${minChargePower} kW` : null],
+    ['Grid import limit', gridLimit != null ? (Number(gridLimit) > 0 ? `${gridLimit} kW` : 'Unlimited') : null],
+  ].filter(([, v]) => v != null);
+
+  // Plan KPIs that result from those modelling decisions.
+  const kpis = computePlanKpis(state);
+  const fmtTime = ms => {
+    if (ms == null) return null;
+    const d = new Date(ms);
+    if (isNaN(d)) return null;
+    const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+    const today = new Date().toDateString() === d.toDateString();
+    return today ? time : `${time} ${d.toLocaleDateString(undefined, { weekday: 'short' })}`;
+  };
+
+  const kpiCards = [
+    ['Planned energy added', kpis.plannedEnergyKwh != null ? formatEnergy(kpis.plannedEnergyKwh) : null],
+    ['Estimated cost', kpis.estimatedCost != null ? formatPrice(kpis.estimatedCost, currency) : null],
+    ['Target reached', fmtTime(kpis.targetReachedMs)],
+    ['Final SoC', kpis.finalSocPct != null ? `${Math.round(kpis.finalSocPct)}%` : null],
+  ].filter(([, v]) => v != null);
+
+  const inputsHtml = inputs.length
+    ? inputs.map(([label, val]) => `
+        <div>
+          <div style="font-size:10px;color:#6b7280;letter-spacing:0.04em;">${label}</div>
+          <div style="font-family:monospace;font-size:13px;color:#e8eaed;">${val}</div>
+        </div>`).join('')
+    : '<p style="font-size:12px;color:#6b7280;margin:0;">No modelling inputs available.</p>';
+
+  const kpiHtml = kpiCards.length
+    ? kpiCards.map(([label, val]) => `
+        <div>
+          <div style="font-size:10px;color:#6b7280;letter-spacing:0.04em;">${label}</div>
+          <div style="font-family:monospace;font-size:13px;color:#4fc3f7;">${val}</div>
+        </div>`).join('')
+    : '<p style="font-size:12px;color:#6b7280;margin:0;">Recalculate to compute plan KPIs.</p>';
+
+  return `
+    <div class="card" style="margin-top:16px;">
+      <div class="card-header">
+        <span class="card-title">Model effects</span>
+        <span style="font-size:11px;color:#6b7280;">How modelling decisions shape the plan</span>
+      </div>
+      <div class="card-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+          <div>
+            <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:8px;">MODELLING INPUTS</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">${inputsHtml}</div>
+          </div>
+          <div>
+            <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:8px;">RESULTING PLAN</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" id="tuning-model-kpis">${kpiHtml}</div>
+          </div>
+        </div>
+        <p style="font-size:11px;color:#9aa0a8;margin:14px 0 0;">
+          Adjust these on the
+          <a href="#configuration" id="link-to-configuration" style="color:#4fc3f7;text-decoration:none;">Configuration page</a>;
+          recalculate to see the effect.
+        </p>
+      </div>
+    </div>
+  `;
+}
 
 // ── Main render ────────────────────────────────────────────────────────────
 
@@ -222,9 +280,34 @@ export async function renderTuning(container, state, conn) {
         </div>
       </div>
     </div>
+
+    <div id="tuning-effect-section">
+      ${buildEffectPanel(state)}
+      ${buildModelEffectsPanel(state, config)}
+    </div>
   `;
 
+  // ── Re-render effect view from a fresh state (after recalculate) ──────────
+  function rerenderEffect(newState) {
+    state = newState;
+    const section = container.querySelector('#tuning-effect-section');
+    if (section) {
+      section.innerHTML = `${buildEffectPanel(state)}${buildModelEffectsPanel(state, config)}`;
+      wireConfigLink();
+    }
+  }
+
+  function wireConfigLink() {
+    const link = container.querySelector('#link-to-configuration');
+    link?.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.location.hash = '#configuration';
+    });
+  }
+
   // ── Wire events ──────────────────────────────────────────────────────────
+
+  wireConfigLink();
 
   const form = container.querySelector('#tuning-form');
   form?.addEventListener('submit', async (e) => {
@@ -247,8 +330,10 @@ export async function renderTuning(container, state, conn) {
     }
 
     try {
-      await conn.sendCommand('charging_assistant/update_config', updates);
-      showToast('Parameters saved.');
+      await conn.updateConfig(updates);
+      // Reflect saved values locally so the effect/model panels stay in sync.
+      config = { ...config, ...updates };
+      showToast('Parameters saved. Recalculate to see the effect on the plan below.');
     } catch (err) {
       showToast('Failed to save parameters.', 'error');
       console.error('[tuning] save failed:', err);
@@ -263,7 +348,17 @@ export async function renderTuning(container, state, conn) {
     recalcBtn.textContent = 'Recalculating...';
     try {
       await conn.recalculate();
-      showToast('Recalculation triggered.');
+      // Re-fetch state and re-render the effect charts so the user immediately
+      // sees the new plan produced by the current parameters.
+      let newState = state;
+      try {
+        const fetched = await conn.getState();
+        if (fetched) newState = fetched;
+      } catch (e) {
+        console.warn('[tuning] getState after recalculate failed:', e);
+      }
+      rerenderEffect(newState);
+      showToast('Recalculated. Plan updated below.');
     } catch (err) {
       showToast('Failed to trigger recalculation.', 'error');
     } finally {

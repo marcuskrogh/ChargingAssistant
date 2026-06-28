@@ -1,147 +1,100 @@
-# Charging Assistant — Visual UX & Design Consistency Plan
+# Charging Assistant — Heating Assistant Design Port Plan
 
-## Goal
-
-Upgrade the Charging Assistant panel to match Heating Assistant design principles. Fix inconsistent typography, poor chart readability, unclear status indicators, clunky smart-charging controls, and overuse of pure green/yellow/red across the application.
-
-## Design Inspiration (Heating Assistant)
-
-- Teal accent (`#00d4aa`) with subtle pulsing live indicators when active
-- **Roboto** sans-serif (matches Home Assistant) + **JetBrains Mono** for numeric values
-- Muted semantic colours — tinted backgrounds with desaturated foregrounds, not pure Material green/yellow/red
-- Transparent / glass-like status strips
-- Large, obvious **ON / OFF** power control integrated cleanly into the hero card
-- Charts: step curves for piecewise-constant data, barely-visible zone backgrounds, clear legends
-
-## Issues to Address
-
-| Area | Problem |
-|---|---|
-| Typography | Fonts differ from Heating Assistant (`system-ui` vs Roboto) |
-| SoC bar | Thin min/target markers; pure red/yellow; labels too small |
-| Nav status | "DATA LIVE" always shown; subtle colour change only; unclear failure modes |
-| Smart charging | Clunky button + info box; not aligned with Heating Assistant hero layout |
-| Price plot (overview) | Wrong title ("48h Forecast"); poor teal-dot legend; opaque zone bands; smooth line instead of steps |
-| Battery trajectory | Unreadable; needs full redesign |
-| Price forecast page | Same chart issues as overview price plot |
-| Colours app-wide | Pure `#4caf50`, `#ff9800`, `#f44336` scattered in JS and CSS |
+> **Guiding integration:** Heating Assistant is the reference ("the guide").
+> All design decisions flow **from** Heating Assistant **into** Charging Assistant.
+> Goal: the two UIs should feel clearly connected, **without** being identical
+> where the apps genuinely differ (an EV charger is not a multi-room thermal model).
+>
+> Only the **ChargingAssistant** repo is modified. HeatingAssistant is read-only reference.
 
 ---
 
-## Work Packages
+## Analysis summary — how Heating Assistant is built (the design source)
 
-### WP1 — Design System Foundation (Typography & Colour Tokens)
-**Files:** `industrial.css`, `charging-assistant-panel.js`
+Files studied (HeatingAssistant):
+- `www/industrial-dashboard.js` — panel shell, nav, live-bar, HA top bar
+- `www/css/industrial.css` — shell/top-bar/nav/sticky/chart styling
+- `www/js/components/time-series-chart.js` — Chart.js plot conventions
+- `www/js/pages/{configuration,tuning-controller,system-identification}.js`
+- `config_flow.py` (+ docstring) and `__init__.py` websocket/service surface
 
-**Changes:**
-- Load Roboto (Google Fonts) in panel shell; set `--font-sans` to Roboto stack matching Heating Assistant
-- Soften status colour tokens: replace pure Material greens/ambers/reds with muted variants aligned to the industrial palette (e.g. desaturated coral for alarm, warm sand for warning, sage for good)
-- Add chart-specific tokens: zone opacity, step-line colour, charging highlight
-- Ensure all elements inherit `var(--font-sans)` / `var(--font-mono)` — remove hardcoded `system-ui` in `.chart-svg`
+### The five central design decisions (per project brief)
 
-**Success:** CSS variables define the full palette; Roboto loads and applies consistently across shell and charts.
+| # | Area | Heating Assistant (source of truth) | Charging Assistant (current) | Gap |
+|---|------|-------------------------------------|------------------------------|-----|
+| 1 | **Nav bar layout & menu** | `links \| brand \| fill \| controls(live-indicator + ⏻ run) \| toggle`. The **whole second bar is a "live-bar"**: `panel-nav--live/--stopped` tint + animated accent sweep signal run state. Burger "PAGES" toggle; grid collapse ≤1024px. | `brand \| links \| fill \| controls(health strip) \| toggle`. No live-bar tint/animation. Health strip is a good charging-specific addition. | Port the **live-bar** tint+sweep; align element order/sizing; align responsive collapse. Keep health strip (sensible divergence). |
+| 2 | **HA burger menu sticky** | `#top-bar` has elevation shadow; on ≤768px `.shell` becomes the scroll container and `#top-bar` is `position:sticky; top:0; z-index:100` so the HA sidebar burger sticks while scrolling. | `#top-bar` is `position:relative; z-index:10`, **never sticky**; no `.shell` scroll container. | Port sticky top-bar + shell scroll container + elevation shadow + z-index layering. |
+| 3 | **Plot building, text size, features** | Chart.js `TimeSeriesChart` with shared `CHART_DEFAULTS`: 10px ticks, **JetBrains Mono** numeric ticks/values, muted axis `#6b7280` + faint grid, legend top/end point-style line `#9aa0a8`, **"NOW" dashed vertical marker**, experiment/charging bands, `.chart-container` card + title, dual-axis. | Hand-rolled SVG (`chart-helpers.js`), different font scale (13/12), no NOW marker, no consistent legend/axis styling, no chart-card title convention. | **Align the SVG charts to Heating's plot conventions** (fonts, NOW marker, axis/grid colours, legend, chart-card title). Keep the lightweight SVG engine — a full Chart.js swap would make the apps identical where it doesn't make sense. |
+| 4 | **Config in UI page, not HA integration page** | `config_flow` docstring: *"Initial setup… limited to site location. All other configuration… is managed from the panel."* Configuration page is **editable** and persists via services (`update_system_config`, `update_system_params`, …). | Entities live in the **HA integration config flow**; Configuration page is **read-only** and tells users *"go to Settings → Devices & Services → Configure"*. `update_config` WS already exists but the page never calls it. Config is fragmented across the integration dialog + Tuning page. | Make the **Configuration page the editable home of config** (entities + vehicle/charger/price params) via `update_config`; slim the integration config flow to essentials; stop directing users to the HA Configure dialog. |
+| 5 | **Tuning & identification — see effects** | Tuning page previews the **effect** of controller params on forecasts (`ws_preview_tuning_forecast`). System-Identification page visualises the **effect of modelling decisions** (model fit, trajectory). | Tuning page is a bare param form + solver status — **no effect visualisation**. No identification/modelling-effect view. | Add **effect visualisation** to Tuning (resulting charging plan / SoC trajectory) and a **modelling-effects** view (battery-model / efficiency / grid-limit impact on the planned trajectory). |
 
----
-
-### WP2 — SoC Bar & Label Polish
-**Files:** `industrial.css`, `overview.js`
-
-**Changes:**
-- Increase min/target marker width (2px → 3–4px) with muted semantic colours from tokens
-- Enlarge `.soc-bar__labels` text (11px → 13px), add `font-weight: 600`
-- Replace inline `#f44336` / `#ff9800` marker colours with CSS classes using design tokens
-
-**Success:** SoC bar markers are clearly visible; labels are readable at a glance.
-
----
-
-### WP3 — Nav Status Indicator Redesign
-**Files:** `charging-assistant-panel.js`, `industrial.css`, `coordinator.py` (if new state fields needed)
-
-**Changes:**
-- Replace ambiguous "DATA LIVE" badge with a **system health strip** showing the most important issue:
-  - `ALL SYSTEMS OK` (teal pulse) — plugged in, car reachable, price data present
-  - `NOT PLUGGED IN` (amber) — cable disconnected
-  - `CAR OFFLINE` (muted red) — SoC sensor unreachable
-  - `NO PRICE DATA` (amber) — price entity missing or empty forecast
-  - `CONNECTING` (dim) — initial load
-- Primary nav dot reflects plug status; secondary label shows the specific issue (not generic "DATA LIVE")
-- Distinct visual weight per state (colour, border, icon text)
-
-**Success:** User can immediately tell what is wrong without interpreting subtle colour shifts.
+### Phase 0 — already completed (prior cosmetic pass, merged)
+Typography (Roboto + JetBrains Mono), muted sage/sand/coral palette, chart zone
+tokens, SoC-bar polish, health-strip nav indicator, step price curves, redesigned
+SoC trajectory, app-wide colour audit. This plan **builds on** that foundation and
+addresses the deeper **structural** design decisions above.
 
 ---
 
-### WP4 — Smart Charging Control Redesign
-**Files:** `overview.js`, `configuration.js`, `industrial.css`
+## Work packages
 
-**Changes:**
-- Integrate smart charging into hero card layout like Heating Assistant: horizontal row with mode strip, inline power toggle, and concise status text
-- Remove redundant label stack; use compact pill toggle or side-by-side layout
-- Apply muted styling; remove clunky centred column with duplicate status lines
+> Each WP is implemented in `/home/user/ChargingAssistant`. After each WP the
+> subagent appends a dated entry to `Docs/PROGRESS.md`. Git commit/push/PR and the
+> `PANEL_VERSION` cache-bust bump (`const.py`, currently `"8"`) are handled centrally
+> at the end so the panel and submodules never version-drift.
 
-**Success:** Smart charging control looks native to the hero card and matches Heating Assistant patterns.
+### WP-A — Sticky HA top bar & scroll behaviour  → brief #2
+**Files:** `www/css/industrial.css`, (verify) `charging-assistant-panel.js`
+- Add elevation shadow to `#top-bar` matching Heating (`box-shadow` triple layer).
+- On ≤768px: make `.shell` the scroll container (`height:100dvh; overflow-y:auto; -webkit-overflow-scrolling:touch`) and `#top-bar { position:sticky; top:0; z-index:100 }`.
+- Reconcile z-index layering (top-bar above content/charts).
+- **Success:** scrolling a long page on mobile keeps the HA burger bar pinned to the top, with an elevation shadow, exactly like Heating.
 
----
+### WP-B — Nav bar layout & "live-bar" concept  → brief #1
+**Files:** `charging-assistant-panel.js`, `www/css/industrial.css`
+- Port Heating's **live-bar**: `.panel-nav--live` (teal gradient tint + `inset` accent + glow) and the animated `::after` `live-sweep` keyframe; `.panel-nav--stopped`; `prefers-reduced-motion` guard. Drive it from `system_enabled` (and/or actively-charging) in `_updateHeader`.
+- Align nav element ordering/sizing, brand logo size, link styling, and the "PAGES" toggle to Heating; align the responsive grid collapse breakpoint/behaviour (≤1024px grid layout).
+- Keep the richer health strip (charging-specific divergence) but make it coexist with the live-bar visual.
+- **Success:** when smart charging is enabled/active the whole nav strip tints and an accent sweep animates along the bottom edge, matching Heating's signature live-bar; nav layout/sizing reads as the same family.
 
-### WP5 — Price Chart Overhaul (Shared Helpers)
-**Files:** `chart-helpers.js`, `overview.js`, `price-forecast.js`, `industrial.css`
+### WP-C — Plot design conventions parity  → brief #3
+**Files:** `www/js/chart-helpers.js`, `www/js/pages/overview.js`, `www/js/pages/price-forecast.js`, `www/css/industrial.css`
+- Reconcile chart text sizes to Heating's scale (ticks ~10px, axis labels, **JetBrains Mono** for all numeric ticks/values); update `CHART_FONT`.
+- Add a **"NOW" vertical dashed marker** to time-based charts (price plan, SoC trajectory), mirroring Heating's `nowLinePlugin` (dashed `rgba(108,122,137,…)`, "NOW" label).
+- Adopt Heating's `.chart-container` card + `.chart-container__title` convention and muted axis/grid colours (`#6b7280`, faint `rgba(54,59,68,…)` grid).
+- Align the legend styling to Heating (muted `#9aa0a8`, line point-style, top/end placement).
+- **Success:** Charging's plots use the same typography, axis/grid colours, NOW marker, titled chart-card, and legend style as Heating, while remaining lightweight SVG.
 
-**Changes:**
-1. Rename overview forecast card title to **"Price and Charging Plan"** (remove "48h Forecast")
-2. Replace teal-dot "= charging" inline legend with a proper chart legend row (Price line, Charging windows, Cheap/Normal/Expensive zones)
-3. Reduce zone background opacity (~0.10 → ~0.03) so bands are barely visible
-4. Render price as a **step curve** (horizontal segments per interval, vertical jumps at boundaries) reflecting piecewise-constant spot prices
-5. Apply identical changes to `price-forecast.js`
+### WP-D — Configuration moved into the UI Config page  → brief #4
+**Files:** `www/js/pages/configuration.js`, `www/js/ha-connection.js`, `custom_components/charging_assistant/__init__.py` (extend `update_config` WS + `_UPDATE_CONFIG_CONF_MAP`), `coordinator.py` (`update_config`), `config_flow.py` (slim), `tuning.js` (move pure-config fields out)
+- Add `updateConfig(updates)` to `ha-connection.js`.
+- Extend the `update_config` WS schema + coordinator + config-entry persistence to cover the entity IDs (charger/SoC/plugged-in/price) and vehicle params (name, battery capacity, charge power, efficiency, charger type) currently only settable in the config flow.
+- Convert the Configuration page from read-only to an **editable form** (entity pickers + number/text inputs) that persists via `updateConfig`; remove the "go to Settings → Devices & Services → Configure" guidance.
+- Reduce the HA integration `config_flow` to essential first-run setup (mirroring Heating's "panel is the source of truth") — keep reconfigure working but make the panel the primary editing surface.
+- Reconcile fields between Tuning and Configuration: **config** (entities, price tariff/surcharge/currency, plot hours, SoC targets) lives in **Configuration**; **Tuning** keeps controller/MPC params only.
+- **Success:** a user can configure entities and vehicle/price parameters entirely from the panel's Configuration page; the integration dialog is no longer the required path.
 
-**Success:** Both pages show step price curves, subtle zones, and professional legends.
-
----
-
-### WP6 — Battery Trajectory Redesign
-**Files:** `overview.js`, `industrial.css`, `chart-helpers.js`
-
-**Changes:**
-- Increase chart height and padding; add Y-axis ticks (0%, target%, 100%)
-- Draw SoC as a bold step or smooth line with filled area using `--chart-soc`
-- Min/target reference lines: thicker dashed lines with left-side labels (not tiny right-aligned text)
-- Add charging-period background shading (teal tint) synced with power forecast
-- Improve title and subtitle copy for clarity
-
-**Success:** Battery trajectory is readable at a glance with clear axis, reference lines, and charging context.
-
----
-
-### WP7 — App-wide Colour Consistency Pass
-**Files:** `overview.js`, `price-forecast.js`, `configuration.js`, `tuning.js`, `schedule.js`, `industrial.css`
-
-**Changes:**
-- Replace all hardcoded `#f44336`, `#ff9800`, `#4caf50`, `#ffc107` in JS inline styles with CSS variables or semantic classes
-- Update badges, banners, stats rows, and table accents to use muted tokens
-- Ensure toast colours use design tokens
-
-**Success:** No pure Material primaries remain in UI code; colours feel cohesive with the industrial dark theme.
+### WP-E — Tuning & modelling effect visualisation  → brief #5
+**Files:** `www/js/pages/tuning.js`, `www/js/chart-helpers.js`, optionally `custom_components/charging_assistant/__init__.py` (preview WS) and a new modelling section/page
+- Add an **effect view** to the Tuning page: render the resulting charging plan / SoC trajectory / price-window plan produced by the current parameters (reusing the WP-C charts), so the user sees the impact of tuning decisions in-page (recalculate-then-show, or a lightweight preview WS mirroring Heating's `ws_preview_tuning_forecast`).
+- Add a **modelling-effects** section showing how central modelling decisions (battery capacity, efficiency, grid limit, charger type) shape the planned trajectory — Charging's analogue to Heating's System-Identification "see the effect of the model" page.
+- **Success:** changing a tuning/modelling parameter lets the user immediately see its effect on the plan, mirroring Heating's "view effects of central tuning/modelling decisions" experience.
 
 ---
 
-## Sequencing
+## Sequencing & dependencies
+1. **WP-A** (sticky/scroll) — isolated CSS/shell foundation.
+2. **WP-B** (nav live-bar) — shell + CSS; independent of A but shares the shell file.
+3. **WP-C** (plot conventions) — chart foundation; **WP-E depends on it**.
+4. **WP-D** (config into UI page) — backend + Configuration page; largest backend change.
+5. **WP-E** (tuning/modelling effects) — uses WP-C charts; do last.
 
-1. **WP1** — Design tokens & fonts (foundation for all other work)
-2. **WP2** — SoC bar (depends on WP1 tokens)
-3. **WP3** — Nav status indicator
-4. **WP4** — Smart charging control
-5. **WP5** — Price chart helpers + both pages
-6. **WP6** — Battery trajectory (uses chart helpers from WP5)
-7. **WP7** — App-wide colour audit (final sweep)
+## Central integration step (after all WPs)
+- Bump `PANEL_VERSION` in `const.py` (`"8"` → next) to cache-bust the frontend.
+- Verify imports/paths; commit, push to `claude/charging-assistant-design-port-n9be15`, open PR.
 
-## File Change Summary
-
-| File | WP |
-|---|---|
-| `industrial.css` | WP1, WP2, WP3, WP4, WP6, WP7 |
-| `charging-assistant-panel.js` | WP1, WP3 |
-| `chart-helpers.js` | WP5, WP6 |
-| `overview.js` | WP2, WP4, WP5, WP6, WP7 |
-| `price-forecast.js` | WP5, WP7 |
-| `configuration.js` | WP4, WP7 |
-| `tuning.js`, `schedule.js` | WP7 |
+## Tracking
+- `Docs/PROGRESS.md` — appended per WP by each subagent.
+- `Docs/STATUS.md` — final cross-reference against this plan.
+</content>
+</invoke>

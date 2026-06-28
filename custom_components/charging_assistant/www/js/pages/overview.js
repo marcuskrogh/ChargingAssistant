@@ -9,12 +9,15 @@ import { formatPrice, formatPower, formatEnergy, formatSoc, formatTime, buildTim
 import { computeKpis } from '../kpi-engine.js';
 import {
   CHART_FONT,
+  CHART_TICK_COLOR,
   priceZoneThresholds,
   buildPriceZoneBackground,
   buildPriceStepLine,
   buildChargingBands,
   buildPriceChartLegend,
   buildSocTrajectoryChart,
+  buildNowMarker,
+  computeNowX,
   chargingIndices,
 } from '../chart-helpers.js';
 
@@ -164,6 +167,12 @@ function buildForecastChart(state) {
   function xRight(i)  { return padL + (i + 1) * barW; }
   function xCenter(i) { return padL + i * barW + barW / 2; }
 
+  // Forecast index 0 corresponds to "now" (buildTimeLabels defaults to Date.now()
+  // as its start). Place the NOW marker at the fractional index for the current
+  // time mapped through the same xLeft/xRight pixel mapping the chart uses.
+  const startMs = Date.now();
+  const nowX = computeNowX({ startMs, stepSeconds: dtSeconds, n, xLeft, xRight });
+
   const prices   = priceForecast.slice(0, n).map(Number);
   const validPrices = prices.filter(v => !isNaN(v));
   const zones = validPrices.length ? priceZoneThresholds(validPrices) : null;
@@ -181,7 +190,8 @@ function buildForecastChart(state) {
     const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
     const isNewDay = d.getHours() === 0 && d.getMinutes() === 0;
     xLabels += `<text x="${xCenter(i).toFixed(1)}" y="16"
-      font-size="${CHART_FONT.tick}" fill="${isNewDay ? '#9aa0a8' : '#6b7280'}"
+      font-size="${CHART_FONT.tick}" font-family="var(--font-mono)"
+      fill="${isNewDay ? 'var(--text-secondary,#9aa0a8)' : CHART_TICK_COLOR}"
       text-anchor="middle" font-weight="${isNewDay ? '600' : '400'}">${txt}</text>`;
   }
 
@@ -207,22 +217,35 @@ function buildForecastChart(state) {
     const val = (t / yTickCount) * maxPrice;
     const y   = priceY(val);
     yTicks += `<text x="${(padL - 4).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
-                fill="#6b7280" text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>`;
+                font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
+                text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>`;
   }
 
   const avgY    = priceY(avgPrice);
   const avgLine = validPrices.length
     ? `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${avgY.toFixed(1)}"
-         stroke="#9aa0a8" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
-       <text x="${(W - padR - 2).toFixed(1)}" y="${(avgY - 4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="#6b7280" text-anchor="end">avg</text>`
+         stroke="var(--text-secondary,#9aa0a8)" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
+       <text x="${(W - padR - 2).toFixed(1)}" y="${(avgY - 4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="${CHART_TICK_COLOR}" text-anchor="end">avg</text>`
     : '';
+
+  // NOW marker (dashed vertical line + label), drawn behind the price line.
+  const priceNowMarker = buildNowMarker({
+    nowX,
+    yTop: pPadT,
+    yBottom: pPadT + pChartH,
+    xMin: padL,
+    xMax: W - padR,
+  });
 
   const priceSvg = `
     <div class="chart-mini" style="margin-bottom:0;">
-      <div class="chart-mini__title">Price</div>
+      <div class="chart-mini__header">
+        <span class="chart-mini__title">Price</span>
+        <span class="chart-mini__subtitle">${currency}/kWh</span>
+      </div>
       ${buildPriceChartLegend()}
       <svg class="chart-svg" viewBox="0 0 ${W} ${PH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${PH}px;display:block;overflow:visible;">
-        ${zoneBg}${chargingBands}${yTicks}${avgLine}${priceLine}
+        ${zoneBg}${chargingBands}${yTicks}${priceNowMarker}${avgLine}${priceLine}
       </svg>
     </div>`;
 
@@ -241,6 +264,7 @@ function buildForecastChart(state) {
     minSocPct: state.min_soc_pct ?? 20,
     targetSocPct: state.target_soc_pct ?? 80,
     horizon,
+    nowX,
     W,
     padL,
     padR,

@@ -32,6 +32,16 @@ from .const import (
     CONF_CURRENCY,
     CONF_PLOT_FORECAST_HOURS,
     CONF_PERSISTED_SCHEDULES,
+    CONF_EV_NAME,
+    CONF_CHARGER_ENTITY,
+    CONF_SOC_SENSOR,
+    CONF_CAR_CONNECTED_SENSOR,
+    CONF_BATTERY_CAPACITY,
+    CONF_MAX_CHARGE_POWER,
+    CONF_MIN_CHARGE_POWER,
+    CONF_CHARGE_EFFICIENCY,
+    CONF_CHARGER_TYPE,
+    CHARGER_TYPES,
     DEFAULT_SMART_CHARGING_ENABLED,
     DEFAULT_TARGET_SOC,
     DEFAULT_MIN_SOC,
@@ -76,6 +86,16 @@ _UPDATE_CONFIG_CONF_MAP = {
     "plot_history_hours": CONF_PLOT_HISTORY_HOURS,
     "plot_forecast_hours": CONF_PLOT_FORECAST_HOURS,
     "currency": CONF_CURRENCY,
+    # Vehicle / sensor configuration (managed from the panel Configuration page)
+    "ev_name": CONF_EV_NAME,
+    "charger_entity": CONF_CHARGER_ENTITY,
+    "soc_sensor": CONF_SOC_SENSOR,
+    "car_connected_sensor": CONF_CAR_CONNECTED_SENSOR,
+    "battery_capacity": CONF_BATTERY_CAPACITY,
+    "max_charge_power": CONF_MAX_CHARGE_POWER,
+    "min_charge_power": CONF_MIN_CHARGE_POWER,
+    "charge_efficiency": CONF_CHARGE_EFFICIENCY,
+    "charger_type": CONF_CHARGER_TYPE,
 }
 
 
@@ -257,6 +277,16 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("plot_history_hours"): vol.Coerce(float),
         vol.Optional("plot_forecast_hours"): vol.Coerce(float),
         vol.Optional("currency"): str,
+        # Vehicle / sensor configuration (managed from the panel Configuration page)
+        vol.Optional("ev_name"): str,
+        vol.Optional("charger_entity"): str,
+        vol.Optional("soc_sensor"): str,
+        vol.Optional("car_connected_sensor"): str,
+        vol.Optional("battery_capacity"): vol.Coerce(float),
+        vol.Optional("max_charge_power"): vol.Coerce(float),
+        vol.Optional("min_charge_power"): vol.Coerce(float),
+        vol.Optional("charge_efficiency"): vol.Coerce(float),
+        vol.Optional("charger_type"): vol.In(CHARGER_TYPES),
     })
     @websocket_api.async_response
     async def ws_update_config(hass, connection, msg):
@@ -267,6 +297,9 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
                 "target_soc", "min_soc", "car_max_soc", "grid_limit", "departure_penalty",
                 "update_interval", "horizon", "plot_history_hours", "plot_forecast_hours",
                 "currency",
+                "ev_name", "charger_entity", "soc_sensor", "car_connected_sensor",
+                "battery_capacity", "max_charge_power", "min_charge_power",
+                "charge_efficiency", "charger_type",
             ]
             updates = {k: msg[k] for k in update_keys if k in msg}
             c.update_config(updates)
@@ -277,6 +310,8 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
                 if k in _UPDATE_CONFIG_CONF_MAP:
                     new_data[_UPDATE_CONFIG_CONF_MAP[k]] = v
             hass.config_entries.async_update_entry(entry, data=new_data)
+            # Re-read sensors and recompute so entity/vehicle changes apply live
+            await c.async_refresh()
             connection.send_result(msg["id"], {"ok": True})
         except Exception as err:
             connection.send_error(msg["id"], "update_config_failed", str(err))

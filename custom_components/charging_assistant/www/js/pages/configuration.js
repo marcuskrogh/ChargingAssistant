@@ -1,10 +1,18 @@
 /**
  * configuration.js — EV Configuration page.
- * Shows advisory mode status, entity config, smart charging toggle, session reset.
+ * Central place to configure the integration: vehicle, sensors, economics,
+ * SoC targets and plot ranges are all editable here and persist via
+ * conn.updateConfig(). Also hosts the smart-charging toggle and session reset.
  */
 
 import { buildSmartChargingControl } from './overview.js';
 import { formatPrice, currencySymbol } from '../utils.js';
+
+const CHARGER_TYPES = [
+  { value: 'ac_1ph', label: 'AC single-phase (~7.4 kW)' },
+  { value: 'ac_3ph', label: 'AC three-phase (~22 kW)' },
+  { value: 'dc',     label: 'DC fast charging' },
+];
 
 function showToast(message, type = 'success') {
   const toast = document.createElement('div');
@@ -14,20 +22,129 @@ function showToast(message, type = 'success') {
   setTimeout(() => toast.remove(), 3000);
 }
 
-function infoRow(label, value, opts = {}) {
-  const display = value != null && value !== '' ? String(value) : '&mdash;';
-  const color   = opts.color || '#e8eaed';
-  const missing = !value;
+// ── Editable field definitions ───────────────────────────────────────────────
+// Pure-configuration fields: system/sensors/economic params + SoC targets and
+// plot ranges. Controller/MPC params (horizon, update_interval, departure
+// penalty, grid_limit) stay on the Tuning page.
+
+const FIELD_SECTIONS = [
+  {
+    title: 'Vehicle',
+    fields: [
+      { id: 'ev_name', label: 'EV name', type: 'text', configKey: 'ev_name', stateKey: 'ev_name',
+        description: 'Display name for your vehicle.' },
+      { id: 'battery_capacity', label: 'Battery capacity (kWh)', type: 'number', min: 1, max: 300, step: 0.1,
+        configKey: 'battery_capacity',
+        description: 'Usable battery capacity in kWh.' },
+      { id: 'max_charge_power', label: 'Max charge power (kW)', type: 'number', min: 0, max: 350, step: 0.1,
+        configKey: 'max_charge_power',
+        description: 'Maximum charging power the car/charger supports.' },
+      { id: 'min_charge_power', label: 'Min charge power (kW)', type: 'number', min: 0, max: 50, step: 0.1,
+        configKey: 'min_charge_power',
+        description: 'Minimum charging power (0 = can turn off completely).' },
+      { id: 'charge_efficiency', label: 'Charge efficiency (0–1)', type: 'number', min: 0.5, max: 1, step: 0.01,
+        configKey: 'charge_efficiency',
+        description: 'AC→battery efficiency, e.g. 0.92 for 92%.' },
+      { id: 'charger_type', label: 'Charger type', type: 'select', configKey: 'charger_type',
+        options: CHARGER_TYPES,
+        description: 'Connection type of your charger.' },
+    ],
+  },
+  {
+    title: 'Sensors & entities',
+    fields: [
+      { id: 'charger_entity', label: 'Charger entity', type: 'text', configKey: 'charger_entity', indicator: true,
+        description: 'HA entity_id controlling the charger (switch/number). Leave empty for advisory mode.' },
+      { id: 'soc_sensor', label: 'SoC sensor', type: 'text', configKey: 'soc_sensor', indicator: true,
+        description: 'HA sensor entity_id reporting battery state of charge (%).' },
+      { id: 'car_connected_sensor', label: 'Plugged-in sensor', type: 'text', configKey: 'car_connected_sensor', indicator: true,
+        description: 'binary_sensor entity_id for cable connection (ON = plugged in).' },
+      { id: 'price_entity', label: 'Electricity price entity', type: 'text', configKey: 'price_entity', indicator: true,
+        description: 'Sensor reporting the spot price + forecast (e.g. sensor.nordpool_kwh_se3).' },
+    ],
+  },
+  {
+    title: 'Economics',
+    fields: [
+      { id: 'currency', label: 'Currency symbol', type: 'text', configKey: 'currency', stateKey: 'currency',
+        description: 'Display currency (e.g. kr, €, $). Leave empty to auto-detect.' },
+      { id: 'price_net_tariff', label: 'Net tariff adder (/kWh)', type: 'number', min: -1, max: 2, step: 0.001,
+        configKey: 'price_net_tariff',
+        description: 'Fixed adder applied to spot price for true grid cost.' },
+      { id: 'price_spot_surcharge', label: 'Spot surcharge (/kWh)', type: 'number', min: -1, max: 2, step: 0.001,
+        configKey: 'price_spot_surcharge',
+        description: 'Additional surcharge on top of spot price.' },
+    ],
+  },
+  {
+    title: 'Charge targets',
+    fields: [
+      { id: 'target_soc', label: 'Target SoC at departure (%)', type: 'number', min: 0, max: 100, step: 1,
+        configKey: 'target_soc', stateKey: 'target_soc_pct',
+        description: 'Default SoC target if no one-off departure is set.' },
+      { id: 'min_soc', label: 'Minimum SoC (%)', type: 'number', min: 0, max: 100, step: 1,
+        configKey: 'min_soc', stateKey: 'min_soc_pct',
+        description: 'Battery will never be scheduled below this level.' },
+      { id: 'car_max_soc', label: 'Car charge limit (%)', type: 'number', min: 50, max: 100, step: 1,
+        configKey: 'car_max_soc',
+        description: 'The maximum charge level set in your car/charger app. Set to 100 if you always charge to full.' },
+    ],
+  },
+  {
+    title: 'Plot ranges',
+    fields: [
+      { id: 'plot_history_hours', label: 'Plot history hours', type: 'number', min: 1, max: 72, step: 1,
+        configKey: 'plot_history_hours',
+        description: 'How many past hours to show in history charts.' },
+      { id: 'plot_forecast_hours', label: 'Plot forecast hours', type: 'number', min: 1, max: 72, step: 1,
+        configKey: 'plot_forecast_hours',
+        description: 'How many future hours to show in forecast charts.' },
+    ],
+  },
+];
+
+const ALL_FIELDS = FIELD_SECTIONS.flatMap(s => s.fields);
+
+function fieldValue(field, config, state) {
+  let raw = null;
+  if (field.configKey && config[field.configKey] != null) raw = config[field.configKey];
+  else if (field.stateKey && state[field.stateKey] != null) raw = state[field.stateKey];
+  if (raw == null) return '';
+  return raw;
+}
+
+function escapeAttr(v) {
+  return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function fieldHtml(f, config, state) {
+  const val = fieldValue(f, config, state);
+  const missing = !val && val !== 0;
+  const dot = f.indicator
+    ? `<span style="color:${missing ? '#6b7280' : '#00d4aa'};margin-right:6px;">${missing ? '&#9675;' : '&#10003;'}</span>`
+    : '';
+
+  let control;
+  if (f.type === 'select') {
+    const opts = f.options.map(o =>
+      `<option value="${o.value}" ${String(val) === o.value ? 'selected' : ''}>${o.label}</option>`
+    ).join('');
+    control = `<select class="form-input" id="config-${f.id}">${opts}</select>`;
+  } else {
+    control = `<input
+      type="${f.type}" class="form-input" id="config-${f.id}"
+      ${ f.type === 'number' && f.min  != null ? `min="${f.min}"` : '' }
+      ${ f.type === 'number' && f.max  != null ? `max="${f.max}"` : '' }
+      ${ f.type === 'number' && f.step != null ? `step="${f.step}"` : '' }
+      value="${escapeAttr(val)}"
+      placeholder="${escapeAttr(f.description || '')}">`;
+  }
+
   return `
-    <div style="display:flex;align-items:baseline;justify-content:space-between;
-                padding:10px 0;border-bottom:1px solid #2a2f38;">
-      <span style="font-size:11px;font-weight:600;letter-spacing:0.06em;
-                   text-transform:uppercase;color:#6b7280;">
-        ${ opts.indicator ? `<span style="color:${missing ? '#6b7280' : '#00d4aa'};margin-right:6px;">${missing ? '&#9675;' : '&#10003;'}</span>` : '' }
-        ${label}
-      </span>
-      <span style="font-family:'JetBrains Mono',monospace;font-size:12px;
-                   color:${missing ? '#6b7280' : color};text-align:right;max-width:60%;word-break:break-all;">${display}</span>
+    <div class="form-group">
+      <label class="form-label" for="config-${f.id}">${dot}${f.label}</label>
+      ${control}
+      ${ f.description ? `<small style="font-size:10px;color:#6b7280;">${f.description}</small>` : '' }
     </div>
   `;
 }
@@ -104,8 +221,7 @@ function buildAdvisoryCard(state, config) {
           Smart charging is running in advisory mode — the system computes the optimal schedule
           but cannot control charging hardware.
           ${ missing.length ? `<strong style="color:var(--text-primary);">Missing: ${missing.join(', ')}.</strong>` : '' }
-          To enable automatic control, go to
-          <strong style="color:var(--text-primary);">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
+          Configure the missing entities right here on this page (Sensors &amp; entities below) to enable automatic control.
         </p>
         <div style="display:flex;flex-direction:column;gap:6px;">
           ${ entities.map(e => `
@@ -132,9 +248,12 @@ export async function renderConfiguration(container, state, conn) {
     console.warn('[configuration] getConfig failed:', e);
   }
 
-  const evName     = state.ev_name || config.ev_name || '&mdash;';
-  const batCap     = state.battery_capacity_kwh  ?? config.battery_capacity  ?? null;
-  const maxPower   = state.max_charge_power_kw   ?? config.max_charge_power  ?? null;
+  const sectionsHtml = FIELD_SECTIONS.map(sec => `
+    <div style="margin-bottom:6px;">
+      <div style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6b7280;margin:6px 0 10px;">${sec.title}</div>
+      ${ sec.fields.map(f => fieldHtml(f, config, state)).join('') }
+    </div>
+  `).join('');
 
   container.innerHTML = `
     <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 20px;">EV Configuration</h2>
@@ -148,23 +267,16 @@ export async function renderConfiguration(container, state, conn) {
       <div class="card">
         <div class="card-header"><span class="card-title">Vehicle &amp; Integration</span></div>
         <div class="card-body">
-          ${infoRow('EV Name', evName)}
-          ${infoRow('Battery Capacity', batCap != null ? batCap + ' kWh' : null)}
-          ${infoRow('Max Charge Power', maxPower != null ? maxPower + ' kW' : null)}
-          ${infoRow('Charger Entity',   config.charger_entity,       { indicator: true })}
-          ${infoRow('SoC Sensor',       config.soc_sensor,           { indicator: true })}
-          ${infoRow('Plugged-In Sensor', config.car_connected_sensor, { indicator: true })}
-          ${infoRow('Price Entity',      config.price_entity,         { indicator: true })}
-          <p style="font-size:11px;color:#6b7280;margin-top:14px;line-height:1.6;">
-            The plugged-in sensor reports cable connection only &mdash; OFF means not plugged in, not that the car left home.
-            Price forecasts and charging schedules are still computed while unplugged.
-          </p>
-          <p style="font-size:11px;color:#6b7280;margin-top:8px;line-height:1.6;">
-            To change entities, go to
-            <strong style="color:#9aa0a8;">Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure</strong>.
-            To change price and tuning parameters, go to the
-            <strong style="color:#9aa0a8;">Tuning</strong> page.
-          </p>
+          <form id="config-form" autocomplete="off">
+            ${sectionsHtml}
+            <p style="font-size:11px;color:#6b7280;margin:4px 0 14px;line-height:1.6;">
+              The plugged-in sensor reports cable connection only &mdash; OFF means not plugged in, not that the car left home.
+              Price forecasts and charging schedules are still computed while unplugged.
+              Controller/MPC parameters (horizon, update interval, departure penalty, grid limit) live on the
+              <strong style="color:#9aa0a8;">Tuning</strong> page.
+            </p>
+            <button type="submit" class="btn-primary" id="btn-save-config">Save</button>
+          </form>
         </div>
       </div>
 
@@ -195,13 +307,49 @@ export async function renderConfiguration(container, state, conn) {
     </div>
   `;
 
+  // ── Save config form ───────────────────────────────────────────────────────
+  const form = container.querySelector('#config-form');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = container.querySelector('#btn-save-config');
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+    const updates = {};
+    for (const f of ALL_FIELDS) {
+      const input = container.querySelector(`#config-${f.id}`);
+      if (!input) continue;
+      const v = input.value;
+      if (v === '' || v == null) continue;          // only send non-empty fields
+      if (f.type === 'number') {
+        const num = parseFloat(v);
+        if (isNaN(num)) continue;
+        updates[f.configKey] = num;
+      } else {
+        updates[f.configKey] = String(v).trim();
+      }
+    }
+
+    try {
+      const result = await conn.updateConfig(updates);
+      if (result == null) throw new Error('updateConfig failed');
+      showToast('Configuration saved.');
+      const newState = await conn.getState();
+      renderConfiguration(container, newState, conn);
+    } catch (err) {
+      showToast('Failed to save configuration.', 'error');
+      console.error('[configuration] save failed:', err);
+      if (btn) { btn.disabled = false; btn.textContent = 'Save'; }
+    }
+  });
+
+  // ── Smart charging toggle ──────────────────────────────────────────────────
   const powerBtn = container.querySelector('#smart-charging-power-btn');
   powerBtn?.addEventListener('click', async () => {
     const nowEnabled = Boolean(state.system_enabled);
     const next       = !nowEnabled;
 
     if (next && !state.has_price_entity) {
-      showToast('Configure an electricity price entity in Tuning to enable smart charging.', 'error');
+      showToast('Configure an electricity price entity above to enable smart charging.', 'error');
       return;
     }
 
@@ -218,6 +366,7 @@ export async function renderConfiguration(container, state, conn) {
     }
   });
 
+  // ── Session reset ──────────────────────────────────────────────────────────
   const resetBtn = container.querySelector('#btn-reset-session');
   resetBtn?.addEventListener('click', async () => {
     if (!confirm('Reset session energy and cost counters? This cannot be undone.')) return;

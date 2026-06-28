@@ -27,6 +27,7 @@ from .const import (
     CONF_CAR_CONNECTED_SENSOR,
     CONF_CHARGE_EFFICIENCY,
     CONF_CHARGER_ENTITY,
+    CONF_CHARGER_TYPE,
     CONF_DEPARTURE_PENALTY,
     CONF_EV_NAME,
     CONF_GRID_LIMIT,
@@ -48,6 +49,7 @@ from .const import (
     CONF_UPDATE_INTERVAL,
     DEFAULT_BATTERY_CAPACITY,
     DEFAULT_CHARGE_EFFICIENCY,
+    DEFAULT_CHARGER_TYPE,
     DEFAULT_DEPARTURE_PENALTY,
     DEFAULT_GRID_LIMIT,
     DEFAULT_HORIZON,
@@ -98,6 +100,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._max_charge_power: float = float(_get(CONF_MAX_CHARGE_POWER, DEFAULT_MAX_CHARGE_POWER))
         self._min_charge_power: float = float(_get(CONF_MIN_CHARGE_POWER, DEFAULT_MIN_CHARGE_POWER))
         self._charge_efficiency: float = float(_get(CONF_CHARGE_EFFICIENCY, DEFAULT_CHARGE_EFFICIENCY))
+        self._charger_type: str = str(_get(CONF_CHARGER_TYPE, DEFAULT_CHARGER_TYPE))
         self._horizon: int = int(_get(CONF_HORIZON, DEFAULT_HORIZON))
         self._update_interval_s: int = int(_get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL))
         self._departure_penalty: float = float(_get(CONF_DEPARTURE_PENALTY, DEFAULT_DEPARTURE_PENALTY))
@@ -441,6 +444,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "max_charge_power": self._max_charge_power,
             "min_charge_power": self._min_charge_power,
             "charge_efficiency": self._charge_efficiency,
+            "charger_type": self._charger_type,
             "charger_entity": self._charger_entity,
             "soc_sensor": self._soc_sensor,
             "car_connected_sensor": self._car_connected_sensor,
@@ -474,12 +478,39 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "horizon": ("_horizon", int),
             "plot_history_hours": ("_plot_history_hours", float),
             "plot_forecast_hours": ("_plot_forecast_hours", float),
+            # Vehicle / sensor configuration (managed from the panel)
+            "ev_name": ("_ev_name", str),
+            "charger_entity": ("_charger_entity", str),
+            "soc_sensor": ("_soc_sensor", str),
+            "car_connected_sensor": ("_car_connected_sensor", str),
+            "battery_capacity": ("_battery_capacity", float),
+            "max_charge_power": ("_max_charge_power", float),
+            "min_charge_power": ("_min_charge_power", float),
+            "charge_efficiency": ("_charge_efficiency", float),
+            "charger_type": ("_charger_type", str),
         }
+        # Fields that require a fresh battery model when changed
+        battery_keys = {
+            "battery_capacity", "max_charge_power", "min_charge_power",
+            "charge_efficiency", "min_soc", "car_max_soc",
+        }
+        rebuild_battery = False
         for key, value in updates.items():
             if key in mapping:
                 attr, cast = mapping[key]
                 setattr(self, attr, cast(value))
-        self._battery.soc_max = self._car_max_soc_pct / 100.0
+                if key in battery_keys:
+                    rebuild_battery = True
+
+        # Entity-ID changes (charger/SoC/plugged-in) take effect automatically:
+        # the read helpers resolve them live from the updated attributes on the
+        # next refresh. Battery capacity / power limits / efficiency / SoC bounds
+        # are baked into the BatteryModel, so rebuild it to apply them.
+        if rebuild_battery:
+            self._battery = self._build_battery()
+        else:
+            self._battery.soc_max = self._car_max_soc_pct / 100.0
+
         self._controller.update_config(
             horizon=self._horizon,
             departure_penalty=self._departure_penalty,
