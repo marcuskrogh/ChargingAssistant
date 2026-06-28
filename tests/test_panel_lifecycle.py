@@ -11,11 +11,13 @@ HARNESS = ROOT / "tests" / "panel_lifecycle.harness.mjs"
 
 
 def test_panel_lifecycle_handles_sidebar_navigation() -> None:
-    """Panel must self-resume after HA sidebar navigation without a force reload."""
+    """Panel must boot after HA sidebar navigation without a force reload."""
     source = PANEL_JS.read_text(encoding="utf-8")
-    assert "_resumePanel" in source
+    assert "connectedCallback" in source
     assert "setProperties" in source
     assert "_bootGeneration" in source
+    assert "_resumePanel" not in source
+    assert "_initialized" not in source
 
     result = subprocess.run(
         ["node", str(HARNESS)],

@@ -30,7 +30,6 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._router = null;     // Router instance
     this._state = {};        // latest coordinator state dict
     this._stateLoaded = false;
-    this._initialized = false;
     this._booting = false;
     this._bootGeneration = 0;
     this._pollTimer = null;
@@ -50,21 +49,12 @@ class HaChargingAssistantPanel extends HTMLElement {
     if (this._menuButton) {
       this._menuButton.hass = hass;
     }
-    if (!this._initialized && hass) {
-      this._initialized = true;
-      this._boot();
-    } else if (
-      this._initialized &&
-      !this._router &&
-      this.isConnected &&
-      hass &&
-      !this._booting
-    ) {
-      // Boot was interrupted (e.g. navigated away during INITIALIZING).
-      this._boot();
-    } else if (this._initialized) {
+    if (this._router) {
       // Refresh state on every hass update (entities may have changed).
       this._fetchState();
+    } else if (this.isConnected && hass && !this._booting) {
+      // Properties may arrive after appendChild in some HA versions.
+      this._boot();
     }
   }
 
@@ -88,10 +78,10 @@ class HaChargingAssistantPanel extends HTMLElement {
   }
 
   connectedCallback() {
-    // HA reuses the same element when returning via the sidebar and may not
-    // call set hass again — resume routing, polling, and live state here.
-    if (this._initialized || this._hass) {
-      this._resumePanel();
+    // HA sets panel properties before appendChild and may not call set hass
+    // again when the hass object reference is unchanged — boot here instead.
+    if (this._hass && !this._router && !this._booting) {
+      this._boot();
     }
   }
 
@@ -102,41 +92,25 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._stopPoll();
     if (this._router) {
       this._router.stop();
+      this._router = null;
     }
+    this._conn = null;
+    this._menuButton = null;
+    this._pageFactories = null;
+    if (this._currentPage?.destroy) {
+      this._currentPage.destroy();
+    }
+    this._currentPage = null;
     window.removeEventListener('hashchange', this._onHashChange);
-  }
-
-  _resumePanel() {
-    if (this._menuButton && this._hass) {
-      this._menuButton.hass = this._hass;
-      this._menuButton.narrow = this._narrow ?? window.innerWidth < 870;
-    }
-    if (this._conn && this._hass) {
-      this._conn.updateHass(this._hass);
-    }
-
-    if (!this._router) {
-      if (this._hass && !this._booting) {
-        this._boot();
-      }
-      return;
-    }
-
-    this._router.start();
-    this._startPoll();
-    window.addEventListener('hashchange', this._onHashChange);
-    this._updateActiveNav();
-    this._fetchState();
-    this._updateHeader();
-
-    if (this._router.currentPage && this._pageFactories) {
-      this._renderPage(this._router.currentPage);
-    }
   }
 
   // ── Boot ────────────────────────────────────────────────────────────────
 
   async _boot() {
+    if (!this.isConnected || !this._hass) {
+      return;
+    }
+
     const generation = ++this._bootGeneration;
     this._booting = true;
     this._renderShell();
