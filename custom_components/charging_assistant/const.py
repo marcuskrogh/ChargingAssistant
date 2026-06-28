@@ -33,6 +33,7 @@ CONF_PLOT_FORECAST_HOURS = "plot_forecast_hours" # hours of forecast shown in UI
 # Persisted runtime state
 CONF_TARGET_SOC = "target_soc"                   # % target SoC at departure
 CONF_MIN_SOC = "min_soc"                         # % minimum SoC to maintain at all times
+CONF_CAR_MAX_SOC = "car_max_soc"                 # % the car's own internal charge limit
 CONF_DEPARTURE_TIME = "departure_time"           # ISO datetime string for next departure
 CONF_PERSISTED_SCHEDULES = "persisted_schedules" # list of recurring departure schedules
 CONF_SMART_CHARGING_ENABLED = "smart_charging_enabled"  # bool: MPC enabled
@@ -65,6 +66,7 @@ DEFAULT_MIN_CHARGE_POWER = 0.0         # kW (can turn off completely)
 DEFAULT_CHARGE_EFFICIENCY = 0.92       # 92% AC->battery efficiency (typical onboard charger)
 DEFAULT_TARGET_SOC = 80.0             # % default target SoC
 DEFAULT_MIN_SOC = 20.0                # % minimum SoC to maintain
+DEFAULT_CAR_MAX_SOC = 100.0           # % car's internal charge limit (100 = no limit configured)
 DEFAULT_DEPARTURE_PENALTY = 10000.0   # large penalty to enforce departure constraint
 DEFAULT_GRID_LIMIT = 0.0              # kW (0 = unlimited)
 DEFAULT_HORIZON = 48                  # 48 steps = 24h at 30-min steps
@@ -99,7 +101,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "5"   # bump on every frontend change
+PANEL_VERSION = "7"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

@@ -87,6 +87,13 @@ const FIELDS = [
     description: 'Battery will never be scheduled below this level',
   },
   {
+    id: 'car_max_soc',
+    label: 'Car charge limit (%)',
+    type: 'number', min: 50, max: 100, step: 1,
+    configKey: 'car_max_soc',
+    description: 'The maximum charge level set in your car or charger app. The schedule will never plan beyond this value. Set to 100 if you always charge to full.',
+  },
+  {
     id: 'plot_history_hours',
     label: 'Plot history hours',
     type: 'number', min: 1, max: 72, step: 1,

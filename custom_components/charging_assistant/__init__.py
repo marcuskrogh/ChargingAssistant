@@ -20,6 +20,7 @@ from .const import (
     CONF_DEPARTURE_TIME,
     CONF_TARGET_SOC,
     CONF_MIN_SOC,
+    CONF_CAR_MAX_SOC,
     CONF_PRICE_ENTITY,
     CONF_PRICE_NET_TARIFF,
     CONF_PRICE_SPOT_SURCHARGE,
@@ -67,6 +68,7 @@ _UPDATE_CONFIG_CONF_MAP = {
     "price_spot_surcharge": CONF_PRICE_SPOT_SURCHARGE,
     "target_soc": CONF_TARGET_SOC,
     "min_soc": CONF_MIN_SOC,
+    "car_max_soc": CONF_CAR_MAX_SOC,
     "grid_limit": CONF_GRID_LIMIT,
     "departure_penalty": CONF_DEPARTURE_PENALTY,
     "update_interval": CONF_UPDATE_INTERVAL,
@@ -247,6 +249,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("price_spot_surcharge"): vol.Coerce(float),
         vol.Optional("target_soc"): vol.Coerce(float),
         vol.Optional("min_soc"): vol.Coerce(float),
+        vol.Optional("car_max_soc"): vol.Coerce(float),
         vol.Optional("grid_limit"): vol.Coerce(float),
         vol.Optional("departure_penalty"): vol.Coerce(float),
         vol.Optional("update_interval"): vol.Coerce(int),
@@ -261,7 +264,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
             c = _get_coordinator(hass)
             update_keys = [
                 "price_entity", "price_net_tariff", "price_spot_surcharge",
-                "target_soc", "min_soc", "grid_limit", "departure_penalty",
+                "target_soc", "min_soc", "car_max_soc", "grid_limit", "departure_penalty",
                 "update_interval", "horizon", "plot_history_hours", "plot_forecast_hours",
                 "currency",
             ]
@@ -329,6 +332,17 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "force_charge_failed", str(err))
 
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/cancel_force_charge"})
+    @websocket_api.async_response
+    async def ws_cancel_force_charge(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            c.cancel_force_charge()
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True})
+        except Exception as err:
+            connection.send_error(msg["id"], "cancel_force_charge_failed", str(err))
+
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/reset_session"})
     @websocket_api.async_response
     async def ws_reset_session(hass, connection, msg):
@@ -358,6 +372,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save_schedules)
     websocket_api.async_register_command(hass, ws_set_soc)
     websocket_api.async_register_command(hass, ws_force_charge)
+    websocket_api.async_register_command(hass, ws_cancel_force_charge)
     websocket_api.async_register_command(hass, ws_reset_session)
     websocket_api.async_register_command(hass, ws_recalculate)
 

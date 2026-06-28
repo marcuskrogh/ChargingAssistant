@@ -440,8 +440,9 @@ function buildChargeWindowsCard(state, title = 'Upcoming Charge Windows') {
 // ── Departure inline card (WP2 — always-visible with inline edit) ──────────
 
 function buildDepartureInline(state) {
-  const depTime   = state.departure_time || null;
-  const targetSoc = state.target_soc_pct ?? 80;
+  const depTime    = state.departure_time || null;
+  const targetSoc  = state.target_soc_pct ?? 80;
+  const carMaxSoc  = state.car_max_soc_pct ?? 100;
 
   function toLocalInput(isoStr) {
     if (!isoStr) return '';
@@ -503,7 +504,8 @@ function buildDepartureInline(state) {
           </div>
           <div class="form-group">
             <label class="form-label">Target SoC (%)</label>
-            <input type="number" class="form-input" id="dep-soc-input" min="0" max="100" step="1" value="${Math.round(targetSoc)}">
+            <input type="number" class="form-input" id="dep-soc-input" min="0" max="${carMaxSoc}" step="1" value="${Math.min(Math.round(targetSoc), carMaxSoc)}">
+            ${ carMaxSoc < 100 ? `<div style="font-size:11px;color:var(--text-dim,#9aa0a8);margin-top:4px;">Car charge limit is set to ${carMaxSoc}%. To charge higher, update this in Tuning.</div>` : '' }
           </div>
           <div style="display:flex;gap:8px;margin-top:8px;">
             <button class="btn-primary btn-sm" id="btn-save-departure">Save</button>
@@ -818,13 +820,27 @@ export function renderOverview(container, state, conn) {
   // Force charge button
   const forceChargeBtn = container.querySelector('#btn-force-charge');
   if (forceChargeBtn) {
-    forceChargeBtn.addEventListener('click', async () => {
+    forceChargeBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const isActive = kpis.forceCharging;
       forceChargeBtn.disabled = true; forceChargeBtn.textContent = '...';
       try {
-        await conn.sendCommand('charging_assistant/force_charge', { duration_minutes: 60 });
-        showToast(state.advisory_mode ? 'Advisory schedule set to max power for 1h.' : 'Force charge activated for 1h.');
+        if (isActive) {
+          await conn.sendCommand('charging_assistant/cancel_force_charge', {});
+          showToast(state.advisory_mode ? 'Advisory override cancelled.' : 'Force charge cancelled.');
+        } else {
+          await conn.sendCommand('charging_assistant/force_charge', { duration_minutes: 60 });
+          showToast(state.advisory_mode ? 'Advisory schedule set to max power for 1h.' : 'Force charge activated for 1h.');
+        }
+        const sessionPanelOpen = sessionPanel?.style.display !== 'none';
         const newState = await conn.getState();
         renderOverview(container, newState, conn);
+        if (sessionPanelOpen) {
+          const newPanel = container.querySelector('#session-details-panel');
+          const newToggleBtn = container.querySelector('#btn-toggle-session');
+          if (newPanel) newPanel.style.display = 'block';
+          if (newToggleBtn) newToggleBtn.textContent = 'Session details ▴';
+        }
       } catch (e) {
         showToast('Failed.', 'error');
         forceChargeBtn.disabled = false;
