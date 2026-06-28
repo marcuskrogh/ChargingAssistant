@@ -22,6 +22,7 @@ class _DataUpdateCoordinator:
     def __init__(self, hass, logger, name, update_interval):
         self.hass = hass
         self.data = None
+        self.update_interval = update_interval
 
 
 def _install_ha_mocks() -> None:
@@ -31,7 +32,11 @@ def _install_ha_mocks() -> None:
 
     modules = {
         "homeassistant.config_entries": {"ConfigEntry": MagicMock},
-        "homeassistant.core": {"HomeAssistant": MagicMock, "ServiceCall": MagicMock},
+        "homeassistant.core": {
+            "HomeAssistant": MagicMock,
+            "ServiceCall": MagicMock,
+            "callback": lambda fn: fn,
+        },
         "homeassistant.exceptions": {
             "ConfigEntryNotReady": type("ConfigEntryNotReady", (Exception,), {}),
         },
@@ -39,6 +44,9 @@ def _install_ha_mocks() -> None:
         "homeassistant.helpers.update_coordinator": {
             "DataUpdateCoordinator": _DataUpdateCoordinator,
             "UpdateFailed": type("UpdateFailed", (Exception,), {}),
+        },
+        "homeassistant.helpers.event": {
+            "async_track_state_change_event": MagicMock(return_value=MagicMock()),
         },
         "homeassistant.helpers.storage": {"Store": MagicMock},
         "homeassistant.helpers.entity_platform": {"AddEntitiesCallback": MagicMock},
@@ -179,6 +187,7 @@ def _make_hass(
     }
     hass.states.get.side_effect = lambda entity_id: states.get(entity_id)
     hass.services.async_call = AsyncMock()
+    hass.async_create_task = MagicMock()
     return hass
 
 
@@ -371,3 +380,91 @@ async def test_soc_forecast_converted_to_percent_in_panel(
     panel = coordinator.get_panel_state()
     assert panel["soc_forecast"][0] == pytest.approx(50.0)
     assert panel["soc_forecast"][-1] == pytest.approx(74.0)
+
+
+@pytest.mark.asyncio
+async def test_price_entity_listener_registered_on_setup(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Price entity state changes should register a listener at setup."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    with patch(
+        "custom_components.charging_assistant.coordinator.async_track_state_change_event",
+    ) as track_mock:
+        await coordinator.async_setup_listeners()
+        track_mock.assert_called_once()
+        assert track_mock.call_args[0][1] == ["sensor.electricity_price"]
+
+
+@pytest.mark.asyncio
+async def test_price_listener_triggers_refresh_when_entity_becomes_available(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Listener should refresh when the price entity leaves unavailable."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator.async_refresh = AsyncMock()
+
+    callback_holder = {}
+
+    def _capture_callback(_hass, entities, callback):
+        callback_holder["fn"] = callback
+        return MagicMock()
+
+    with patch(
+        "custom_components.charging_assistant.coordinator.async_track_state_change_event",
+        side_effect=_capture_callback,
+    ):
+        await coordinator.async_setup_listeners()
+
+    new_state = SimpleNamespace(state="0.15", attributes={})
+    event = SimpleNamespace(data={"new_state": new_state})
+    callback_holder["fn"](event)
+    hass.async_create_task.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_update_interval_change_rebuilds_battery_and_reschedules(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Changing update_interval must rebuild the battery model and reschedule polling."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    old_dt = coordinator._battery.dt
+    old_interval = coordinator.update_interval
+
+    coordinator.update_config({"update_interval": 900})
+
+    assert coordinator._update_interval_s == 900
+    assert coordinator._battery.dt == 900.0
+    assert coordinator._battery.dt != old_dt
+    assert coordinator.update_interval != old_interval
+    assert coordinator.update_interval.total_seconds() == 900
+
+
+@pytest.mark.asyncio
+async def test_price_retry_refreshes_when_entity_available(
+    mock_controller_solve,
+):
+    """Startup retry should refresh when the price entity is available but forecast is empty."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._price_forecast = []
+    async def fake_refresh():
+        coordinator._price_forecast = list(MOCK_PRICES)
+
+    coordinator.async_refresh = AsyncMock(side_effect=fake_refresh)
+
+    with patch("custom_components.charging_assistant.coordinator.asyncio.sleep", new=AsyncMock()):
+        await coordinator.async_schedule_price_retry()
+
+    assert coordinator.async_refresh.call_count >= 1

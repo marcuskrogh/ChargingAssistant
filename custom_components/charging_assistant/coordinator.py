@@ -1,15 +1,17 @@
 """Data-update coordinator for the Charging Assistant integration."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import deque
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as ha_dt
 
@@ -126,6 +128,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._session_cost: float = 0.0
         self._session_start_soc: Optional[float] = None
         self._history: deque = deque(maxlen=HISTORY_BUFFER_SIZE)
+        self._unsub_price_entity: Optional[Callable[[], None]] = None
 
         # Build battery model and MPC controller
         self._battery = self._build_battery()
@@ -150,6 +153,58 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     def advisory_mode(self) -> bool:
         """True when no charger entity is configured — MPC runs but no hardware is controlled."""
         return not bool(self._charger_entity)
+
+    # ------------------------------------------------------------------
+    # Entity listeners
+    # ------------------------------------------------------------------
+
+    async def async_setup_listeners(self) -> None:
+        """Register entity listeners so late-loading integrations are picked up."""
+        self._async_setup_price_entity_listener()
+
+    def async_shutdown_listeners(self) -> None:
+        """Remove entity listeners on unload."""
+        if self._unsub_price_entity:
+            self._unsub_price_entity()
+            self._unsub_price_entity = None
+
+    def _async_setup_price_entity_listener(self) -> None:
+        """Refresh when the configured price entity becomes available or changes."""
+        if self._unsub_price_entity:
+            self._unsub_price_entity()
+            self._unsub_price_entity = None
+
+        if not self._price_entity:
+            return
+
+        @callback
+        def _on_price_entity_changed(event) -> None:
+            new_state = event.data.get("new_state")
+            if new_state is None or new_state.state in ("unknown", "unavailable"):
+                return
+            self.hass.async_create_task(self.async_refresh())
+
+        self._unsub_price_entity = async_track_state_change_event(
+            self.hass,
+            [self._price_entity],
+            _on_price_entity_changed,
+        )
+
+    async def async_schedule_price_retry(self) -> None:
+        """Retry loading prices after startup when the upstream integration loads late."""
+        if not self._price_entity or self._price_forecast:
+            return
+
+        for delay in (15, 30, 60, 120):
+            await asyncio.sleep(delay)
+            if self._price_forecast:
+                return
+            state = self.hass.states.get(self._price_entity)
+            if state is None or state.state in ("unknown", "unavailable"):
+                continue
+            await self.async_refresh()
+            if self._price_forecast:
+                return
 
     # ------------------------------------------------------------------
     # Build helpers
@@ -492,15 +547,21 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         # Fields that require a fresh battery model when changed
         battery_keys = {
             "battery_capacity", "max_charge_power", "min_charge_power",
-            "charge_efficiency", "min_soc", "car_max_soc",
+            "charge_efficiency", "min_soc", "car_max_soc", "update_interval",
         }
         rebuild_battery = False
+        reschedule_interval = False
+        rebind_price_listener = False
         for key, value in updates.items():
             if key in mapping:
                 attr, cast = mapping[key]
                 setattr(self, attr, cast(value))
                 if key in battery_keys:
                     rebuild_battery = True
+                if key == "update_interval":
+                    reschedule_interval = True
+                if key == "price_entity":
+                    rebind_price_listener = True
 
         # Entity-ID changes (charger/SoC/plugged-in) take effect automatically:
         # the read helpers resolve them live from the updated attributes on the
@@ -510,6 +571,12 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._battery = self._build_battery()
         else:
             self._battery.soc_max = self._car_max_soc_pct / 100.0
+
+        if reschedule_interval:
+            self.update_interval = timedelta(seconds=self._update_interval_s)
+
+        if rebind_price_listener:
+            self._async_setup_price_entity_listener()
 
         self._controller.update_config(
             horizon=self._horizon,
