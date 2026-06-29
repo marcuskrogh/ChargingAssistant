@@ -7,7 +7,8 @@
  *   router.onNavigate((pageKey) => renderPage(pageKey));
  *   router.start();
  *   // ...
- *   router.navigate('#schedule');
+ *   router.navigate('schedule');
+ *   router.navigate('schedule', 'edit/' + scheduleId);
  *   router.stop();
  */
 
@@ -21,6 +22,7 @@ export class Router {
     this._hashToKey = {};            // reverse map: '#hash' → pageKey
     this._callbacks = [];            // onNavigate subscribers
     this._currentPage = null;
+    this._currentSubRoute = '';
     this._bound = this._onHashChange.bind(this);
 
     // Build reverse map.
@@ -45,12 +47,23 @@ export class Router {
   }
 
   /**
-   * Programmatically navigate to a hash.
-   * @param {string} hash - e.g. '#overview' or 'overview'
+   * Programmatically navigate to a page.
+   * @param {string} pageKeyOrHash - page key (e.g. 'schedule') or legacy hash ('#schedule')
+   * @param {string} [subPath] - optional sub-route appended after the page hash
    */
-  navigate(hash) {
-    const normalised = hash.startsWith('#') ? hash : '#' + hash;
-    window.location.hash = normalised;
+  navigate(pageKeyOrHash, subPath) {
+    let hash;
+    if (subPath !== undefined) {
+      const baseHash = this._routes[pageKeyOrHash] || `#${pageKeyOrHash}`;
+      const prefix = baseHash.replace(/^#/, '');
+      const cleanSub = String(subPath).replace(/^\//, '');
+      hash = cleanSub ? `#${prefix}/${cleanSub}` : baseHash;
+    } else if (this._routes[pageKeyOrHash]) {
+      hash = this._routes[pageKeyOrHash];
+    } else {
+      hash = pageKeyOrHash.startsWith('#') ? pageKeyOrHash : `#${pageKeyOrHash}`;
+    }
+    window.location.hash = hash;
     // hashchange will fire and call _navigate; nothing more needed here.
   }
 
@@ -67,6 +80,15 @@ export class Router {
     return this._currentPage;
   }
 
+  /**
+   * Sub-route segment after the page hash, e.g. 'edit/abc-uuid' for
+   * '#schedule/edit/abc-uuid'. Empty string when none.
+   * @returns {string}
+   */
+  getSubRoute() {
+    return this._currentSubRoute;
+  }
+
   // ── Internal ───────────────────────────────────────────────────────────
 
   _onHashChange() {
@@ -75,8 +97,9 @@ export class Router {
 
   _navigate() {
     const rawHash = window.location.hash || '';
-    // Strip '#' and any sub-path (e.g. '#overview/detail' → 'overview').
-    const segment = rawHash.replace(/^#/, '').split('/')[0] || '';
+    const parts = rawHash.replace(/^#/, '').split('/');
+    const segment = parts[0] || '';
+    const subRoute = parts.slice(1).join('/');
 
     // Look up by '#segment' then by bare 'segment', fallback to first route.
     const pageKey =
@@ -84,8 +107,9 @@ export class Router {
       this._hashToKey[segment] ||
       this._getDefaultKey();
 
-    if (pageKey === this._currentPage) return;
+    if (pageKey === this._currentPage && subRoute === this._currentSubRoute) return;
     this._currentPage = pageKey;
+    this._currentSubRoute = subRoute;
 
     for (const cb of this._callbacks) {
       try {

@@ -250,7 +250,8 @@ function buildSkipTodayCard(skipDates) {
 
 // ── Main render ────────────────────────────────────────────────────────────
 
-export async function renderSchedule(container, state, conn) {
+export async function renderSchedule(container, state, conn, options = {}) {
+  const { editScheduleId: _editScheduleId = null } = options;
   container.innerHTML = `<div class="loading">Loading schedules...</div>`;
 
   let schedules = [];
