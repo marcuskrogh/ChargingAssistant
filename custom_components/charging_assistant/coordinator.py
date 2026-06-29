@@ -156,10 +156,22 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._plot_history_hours: float = float(_get(CONF_PLOT_HISTORY_HOURS, DEFAULT_PLOT_HISTORY_HOURS))
         self._plot_forecast_hours: float = float(_get(CONF_PLOT_FORECAST_HOURS, DEFAULT_PLOT_FORECAST_HOURS))
 
-        # Runtime state
+        # Runtime state — seed from live sensors when available so first MPC solve
+        # and panel plots do not briefly use the 50 % placeholder.
         self._current_soc_pct: float = 50.0
         self._manual_soc_pct: Optional[float] = None  # user-supplied override when no SoC sensor
         self._car_connected: bool = False
+        if self._soc_sensor:
+            try:
+                soc_state = hass.states.get(self._soc_sensor)
+                if soc_state is not None and soc_state.state not in ("unknown", "unavailable"):
+                    self._current_soc_pct = float(np.clip(float(soc_state.state), 0.0, 100.0))
+            except (ValueError, TypeError):
+                pass
+        if self._car_connected_sensor:
+            plug_state = hass.states.get(self._car_connected_sensor)
+            if plug_state is not None and plug_state.state not in ("unknown", "unavailable"):
+                self._car_connected = plug_state.state == "on"
         self._current_price: Optional[float] = None
         self._price_forecast: List[float] = []
         self._last_solution: Optional[MPCSolution] = None
@@ -1020,16 +1032,47 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             return extract_currency(state)
         return "€"
 
-    def _soc_forecast_for_panel(self) -> List[float]:
+    @staticmethod
+    def _anchor_soc_forecast_at_live(
+        forecast: List[float],
+        live_soc: Optional[float],
+    ) -> List[float]:
+        """Shift MPC SoC trajectory so its start matches live sensor SoC."""
+        if not forecast or live_soc is None:
+            return forecast
+        delta = live_soc - forecast[0]
+        if abs(delta) <= 0.5:
+            return forecast
+        return [float(np.clip(v + delta, 0.0, 100.0)) for v in forecast]
+
+    def _soc_forecast_for_panel(self, live_soc: Optional[float] = None) -> List[float]:
         """Convert MPC SoC trajectory (0–1 fractions) to panel percent values."""
         data = self.data or {}
         raw = data.get("soc_forecast", [])
         if not raw:
-            return []
+            return [live_soc] if live_soc is not None else []
         values = [float(v) for v in raw]
         if max(values) <= 1.0:
-            return [v * 100.0 for v in values]
-        return values
+            values = [v * 100.0 for v in values]
+        return self._anchor_soc_forecast_at_live(values, live_soc)
+
+    def _history_for_panel(
+        self,
+        history: List[Dict[str, Any]],
+        live_soc: Optional[float],
+    ) -> List[Dict[str, Any]]:
+        """Append a NOW point at live SoC so plots bridge correctly on restart/reload."""
+        if live_soc is None:
+            return list(history)
+        data = self.data or {}
+        result = list(history)
+        result.append({
+            "t": ha_dt.now().isoformat(),
+            "soc": live_soc,
+            "power": float(data.get(ATTR_OPTIMAL_POWER, 0.0)),
+            "car_connected": self._read_car_connected(),
+        })
+        return result
 
     def get_panel_state(self) -> Dict[str, Any]:
         data = self.data or {}
@@ -1055,10 +1098,10 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "min_soc_pct": data.get("min_soc_pct", self._min_soc_pct),
             "car_max_soc_pct": self._car_max_soc_pct,
             "force_charging": data.get("force_charging", False),
-            "soc_forecast": self._soc_forecast_for_panel(),
+            "soc_forecast": self._soc_forecast_for_panel(live_soc),
             "power_forecast": data.get("power_forecast", []),
             "price_forecast": data.get("price_forecast", []),
-            "history": data.get("history", []),
+            "history": self._history_for_panel(data.get("history", []), live_soc),
             "update_interval_s": self._update_interval_s,
             "horizon": self._horizon,
             "battery_capacity_kwh": self._battery_capacity,

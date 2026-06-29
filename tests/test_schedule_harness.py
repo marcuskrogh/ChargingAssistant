@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCHEDULE_PAGE_HARNESS = ROOT / "tests" / "schedule_page.harness.mjs"
 TIMELINE_HARNESS = ROOT / "tests" / "timeline_constraints.harness.mjs"
+CHART_LIVE_SOC_HARNESS = ROOT / "tests" / "chart_live_soc.harness.mjs"
 
 
 def test_schedule_page_harness_passes() -> None:
@@ -27,6 +28,19 @@ def test_timeline_constraints_harness_passes() -> None:
     """Timeline constraints must handle typed and legacy schedule formats."""
     result = subprocess.run(
         ["node", str(TIMELINE_HARNESS)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_chart_live_soc_harness_passes() -> None:
+    """Overview plots must anchor stale MPC forecast at live sensor SoC."""
+    result = subprocess.run(
+        ["node", str(CHART_LIVE_SOC_HARNESS)],
         cwd=ROOT,
         capture_output=True,
         text=True,

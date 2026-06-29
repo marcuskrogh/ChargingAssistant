@@ -393,7 +393,7 @@ async def test_soc_forecast_converted_to_percent_in_panel(
     mock_build_price_forecast,
     mock_controller_solve,
 ):
-    """MPC soc_trajectory fractions are exposed as percent in panel state."""
+    """MPC soc_trajectory fractions are exposed as percent and anchored at live SoC."""
     hass = _make_hass(car_connected=False)
     entry = _make_entry()
     coordinator = _make_coordinator(hass, entry, mock_controller_solve)
@@ -402,8 +402,48 @@ async def test_soc_forecast_converted_to_percent_in_panel(
     coordinator.data = data
 
     panel = coordinator.get_panel_state()
-    assert panel["soc_forecast"][0] == pytest.approx(50.0)
-    assert panel["soc_forecast"][-1] == pytest.approx(74.0)
+    assert panel["soc_forecast"][0] == pytest.approx(55.0)
+    assert panel["soc_forecast"][-1] == pytest.approx(79.0)
+
+
+@pytest.mark.asyncio
+async def test_panel_state_anchors_stale_soc_forecast_to_live_sensor(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Stale MPC trajectory is shifted to match live SoC between coordinator cycles."""
+    hass = _make_hass(car_connected=True, soc="72")
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+    coordinator.data = data
+
+    # Sensor moved but coordinator has not re-solved yet.
+    hass.states.get.side_effect = lambda entity_id: {
+        "binary_sensor.car_plugged_in": _make_state("binary_sensor.car_plugged_in", "on"),
+        "sensor.ev_soc": _make_state("sensor.ev_soc", "72"),
+        "sensor.electricity_price": _make_state("sensor.electricity_price", "0.12"),
+    }.get(entity_id)
+
+    panel = coordinator.get_panel_state()
+    assert panel["soc"] == 72.0
+    assert panel["soc_forecast"][0] == pytest.approx(72.0)
+    assert len(panel["history"]) >= 1
+    assert panel["history"][-1]["soc"] == pytest.approx(72.0)
+
+
+@pytest.mark.asyncio
+async def test_coordinator_seeds_soc_from_sensor_on_init(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Coordinator should not keep the 50 % placeholder when a SoC sensor is available."""
+    hass = _make_hass(car_connected=True, soc="68")
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    assert coordinator._current_soc_pct == pytest.approx(68.0)
 
 
 @pytest.mark.asyncio
