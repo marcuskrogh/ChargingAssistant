@@ -21,8 +21,34 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     assert "_resumePanel" not in source
     assert "_initialized" not in source
 
+    # Self-healing watchdog: a stalled boot must be retried so the panel can
+    # never get permanently stuck on "INITIALIZING…" requiring a force reload.
+    assert "_startBootWatchdog" in source
+    assert "_clearBootWatchdog" in source
+    assert "BOOT_WATCHDOG_MS" in source
+
+    # First paint must not block on the WebSocket round-trip: the page is
+    # rendered immediately and coordinator state is fetched in the background
+    # (the old blocking `this._state = await this._conn.getState()` is gone).
+    assert "this._state = await this._conn.getState()" not in source
+    assert "this._fetchState();" in source
+
     result = subprocess.run(
         ["node", str(HARNESS)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_panel_watchdog_recovers_stalled_boot() -> None:
+    """A boot that stalls before a router exists must self-recover (no reload)."""
+    harness = ROOT / "tests" / "panel_watchdog.harness.mjs"
+    result = subprocess.run(
+        ["node", str(harness)],
         cwd=ROOT,
         capture_output=True,
         text=True,

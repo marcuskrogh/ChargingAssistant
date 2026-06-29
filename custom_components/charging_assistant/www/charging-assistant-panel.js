@@ -15,11 +15,18 @@ const PANEL_VERSION = (() => {
   } catch (e) {
     /* fall through */
   }
-  return '1';
+  // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
+  return '12';
 })();
 
 // Poll interval: refresh panel state from the backend every 60 s.
 const POLL_INTERVAL_MS = 60_000;
+
+// If a boot stalls (a hung dynamic import leaves the panel on "INITIALIZING…"
+// with no router), the watchdog abandons the stalled attempt and retries so the
+// panel can never get permanently stuck requiring a manual page reload.  Generous
+// enough that a slow first-ever asset fetch is not interrupted.
+const BOOT_WATCHDOG_MS = 6000;
 
 class HaChargingAssistantPanel extends HTMLElement {
   constructor() {
@@ -33,6 +40,8 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._booting = false;
     this._bootGeneration = 0;
     this._renderGeneration = 0;
+    // Recovery timer that re-boots if an attempt stalls before a router exists.
+    this._watchdogTimer = null;
     this._pollTimer = null;
     this._navOpen = false;
     // Stable reference so the same listener can be added/removed across
@@ -78,6 +87,29 @@ class HaChargingAssistantPanel extends HTMLElement {
     if ('panel' in props) this.panel = props.panel;
   }
 
+  _startBootWatchdog(generation) {
+    this._clearBootWatchdog();
+    this._watchdogTimer = setTimeout(() => {
+      this._watchdogTimer = null;
+      // Only intervene if THIS boot attempt is still the current one, we are
+      // still connected, and it never produced a router (i.e. it stalled).
+      if (this.isConnected && !this._router && generation === this._bootGeneration) {
+        // Invalidate the stalled attempt so its eventual (or never) resolution
+        // cannot race the retry, release the guard, and boot again from scratch.
+        this._bootGeneration++;
+        this._booting = false;
+        this._boot();
+      }
+    }, BOOT_WATCHDOG_MS);
+  }
+
+  _clearBootWatchdog() {
+    if (this._watchdogTimer) {
+      clearTimeout(this._watchdogTimer);
+      this._watchdogTimer = null;
+    }
+  }
+
   connectedCallback() {
     // HA sets panel properties before appendChild and may not call set hass
     // again when the hass object reference is unchanged — boot here instead.
@@ -90,6 +122,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     // Discard any in-flight async boot work started before disconnect.
     this._bootGeneration++;
     this._booting = false;
+    this._clearBootWatchdog();
     this._stopPoll();
     if (this._router) {
       this._router.stop();
@@ -114,6 +147,7 @@ class HaChargingAssistantPanel extends HTMLElement {
 
     const generation = ++this._bootGeneration;
     this._booting = true;
+    this._startBootWatchdog(generation);
     this._renderShell();
 
     try {
@@ -140,11 +174,6 @@ class HaChargingAssistantPanel extends HTMLElement {
       }
 
       this._conn = new HAConnection(this._hass);
-
-      // Fetch initial coordinator state.
-      this._state = await this._conn.getState().catch(() => ({}));
-      this._stateLoaded = true;
-      this._updateHeader();
 
       const contentEl = this.shadowRoot.getElementById('content');
 
@@ -173,9 +202,19 @@ class HaChargingAssistantPanel extends HTMLElement {
         this._updateActiveNav();
       });
 
+      // Render the page immediately from whatever state we have so first paint
+      // never blocks on a WebSocket round-trip.  A working router means boot
+      // succeeded — stand the watchdog down.
       this._router.start();
+      this._clearBootWatchdog();
       this._updateActiveNav();
+      this._updateHeader();
       this._startPoll();
+
+      // Fetch the initial coordinator state in the background and update the
+      // already-rendered page when it arrives; a slow/hung WS can no longer
+      // freeze the UI on "INITIALIZING…".
+      this._fetchState();
     } catch (err) {
       if (generation !== this._bootGeneration) {
         return;
