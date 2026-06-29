@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>no-soc-sensor</title>
+<link rel="stylesheet" href="../../../custom_components/charging_assistant/www/css/industrial.css">
+<style>
+:root, body {
+  /* Typography (inherited by shadow DOM) */
+  --font-sans: 'Roboto', 'Noto', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+  font-family: var(--font-sans);
+
+  /* Backgrounds */
+  --bg-primary: #1a1d23;
+  --bg-card: #22262e;
+  --bg-elevated: #2a2f38;
+
+  /* Borders */
+  --border: #363b44;
+
+  /* Text */
+  --text-primary: #e8eaed;
+  --text-secondary: #9aa0a8;
+  --text-dim: #6b7280;
+
+  /* Accent */
+  --accent: #00d4aa;
+  --accent-dim: rgba(0, 212, 170, 0.15);
+  --accent-hover: rgba(0, 212, 170, 0.25);
+
+  /* Status colours — muted industrial variants */
+  --status-green: #6b9e7a;
+  --status-amber: #c9a227;
+  --status-red: #c75c5c;
+
+  /* Semantic aliases (used in JS components) */
+  --good: #6b9e7a;
+  --warning: #c9a227;
+  --alarm: #c75c5c;
+
+  /* Status tinted backgrounds */
+  --good-bg: rgba(107, 158, 122, 0.15);
+  --warning-bg: rgba(201, 162, 39, 0.10);
+  --alarm-bg: rgba(199, 92, 92, 0.12);
+
+  /* Chart series colours */
+  --chart-soc: #4fc3f7;
+  --chart-power: #00d4aa;
+  --chart-price: #81c784;
+  --chart-price-high: #c9a227;
+
+  /* Chart zone & overlay tokens */
+  --chart-zone-cheap: rgba(107, 158, 122, 0.18);
+  --chart-zone-normal: rgba(201, 162, 39, 0.14);
+  --chart-zone-expensive: rgba(199, 92, 92, 0.18);
+  --chart-price-line: #8fb8ad;
+  --chart-charging-highlight: rgba(0, 212, 170, 0.16);
+
+  /* Geometry */
+  --radius: 8px;
+  --radius-sm: 4px;
+
+  /* Elevation */
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.5);
+
+  /* Transitions */
+  --transition: 200ms ease;
+}
+html, body { background: var(--bg-primary); color: var(--text-primary); font-family: var(--font-sans); }
+body { padding: 16px; }
+.content { max-width: 960px; margin: 0 auto; }
+.qa-banner { font: 12px var(--font-mono); color: var(--text-dim); margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="qa-banner">QA PREVIEW — no-soc-sensor </div>
+<div class="content">
+    
+    
+    <div class="ov-hero" style="margin-bottom:16px;">
+      <div class="hero-status__header">
+        <span class="hero-status__vehicle">Tesla Model 3</span>
+      </div>
+      <!-- Large SoC number -->
+      <div class="hero-status__soc-display">
+        <span class="hero-status__soc-value">45</span>
+        <span class="hero-status__soc-unit">%<span class="text-amber ov-soc-note">manual</span></span>
+      </div>
+
+      
+      <!-- Allowed charge range band (min → target) -->
+      <div class="soc-bar" style="margin-bottom:4px;">
+        <div class="soc-bar__band" style="left:20%;width:60%;" title="Allowed charge range: 20% – 80%"></div>
+        <div class="soc-bar__fill soc-bar__fill--medium" style="width:45.0%;"></div>
+        <div class="soc-bar__marker soc-bar__marker--min" style="left:20%;" title="Min SoC: 20%"></div>
+        <div class="soc-bar__marker soc-bar__marker--target" style="left:80%;" title="Target SoC: 80%"></div>
+      </div>
+      <div class="soc-bar__labels">
+        <span class="soc-bar__label soc-bar__label--min">Min 20%</span>
+        <span class="soc-bar__label" style="color:var(--accent);">Charge range</span>
+        <span class="soc-bar__label soc-bar__label--target">Target 80%</span>
+      </div>
+
+      <!-- Mode strip + smart charging toggle -->
+      <div class="hero-mode-row">
+        <div class="mode-strip mode-strip--charging">
+          <span class="mode-strip__label">CHARGING</span>
+          <span class="mode-strip__detail">3.6 kW &middot; full by 08:44</span>
+        </div>
+        
+    <div class="smart-charging-bar">
+      <span class="smart-charging-bar__label">Smart Charging</span>
+      <button type="button"
+              class="smart-charging-bar__toggle smart-charging-bar__toggle--on"
+              id="smart-charging-power-btn"
+              
+              title="Tap to turn off smart charging"
+              aria-label="Smart charging on">
+        ON
+      </button>
+    </div>
+  
+      </div>
+
+      <div class="ov-answer-row"><div class="ov-answer">
+        <span class="ov-answer__value ov-answer__value--accent">08:44</span>
+        <span class="ov-answer__label">READY BY</span>
+      </div><div class="ov-answer">
+        <span class="ov-answer__value">0.85 kr.</span>
+        <span class="ov-answer__label">EST. COST</span>
+      </div><div class="ov-answer">
+        <span class="ov-answer__value ov-answer__value--accent">0.77 kr.</span>
+        <span class="ov-answer__label">SAVING</span>
+      </div><div class="ov-answer">
+        <span class="ov-answer__value">0.18 kr.</span>
+        <span class="ov-answer__label">PRICE NOW</span>
+      </div></div>
+    </div>
+  
+    
+    <div class="card card--manual-soc">
+      <div class="card-header">
+        <span class="card-title">Battery Level</span>
+        <span class="manual-input-badge">MANUAL INPUT</span>
+      </div>
+      <div class="card-body">
+        <p class="form-hint" style="margin-bottom:14px;">
+          No SoC sensor is configured. Enter your car's current battery level so the
+          schedule is computed from the right starting point.
+        </p>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <input type="range" id="soc-slider" min="0" max="100" step="1"
+                 value="45"
+                 style="width:160px;accent-color:var(--accent);cursor:pointer;">
+          <input type="number" id="soc-number-input" class="form-input"
+                 min="0" max="100" step="1" value="45"
+                 style="width:70px;">
+          <span class="text-dim" style="font-size:13px;">%</span>
+          <button class="btn-primary btn-sm" id="btn-set-soc">Update Schedule</button>
+        </div>
+        <p class="form-hint" style="margin-top:10px;">
+          Using: <strong style="color:var(--text-primary);">45%</strong>
+          &nbsp;&middot;&nbsp;
+          Manually set
+        </p>
+      </div>
+    </div>
+  
+
+    <div class="card ov-timeline-card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">Battery &amp; charging plan</span>
+        
+    <div class="chart-legend">
+      <span class="chart-legend__item">
+        <span class="chart-legend__swatch chart-legend__swatch--soc" aria-hidden="true"></span>Battery
+      </span>
+      <span class="chart-legend__item">
+        <span class="chart-legend__swatch chart-legend__swatch--charging" aria-hidden="true"></span>Charging
+      </span>
+      <span class="chart-legend__item">
+        <span class="chart-legend__swatch chart-legend__swatch--price" aria-hidden="true"></span>Price (cheap shaded)
+      </span>
+    </div>
+      </div>
+      <div class="card-body"><svg class="chart-svg ov-timeline-svg" role="img" aria-label="Battery 45% now; charging plan reaches 80% by 08:44; cheapest window around 07:14; 9.0 kWh planned for ~0.85."
+      viewBox="0 0 580 240" xmlns="http://www.w3.org/2000/svg"
+      style="width:100%;height:auto;display:block;overflow:visible;">
+      
+        <rect x="128.3" y="18.0" width="132.5"
+              height="196.0" fill="var(--chart-zone-cheap)"/>
+        <text x="132.3" y="27.0" font-size="10"
+              fill="var(--status-green)" text-anchor="start">Cheapest</text><g opacity="0.55"><path d="M 40.0 180.3 H 84.2 V 191.5 H 128.3 V 197.1 H 172.5 V 199.0 H 216.7 V 193.4 H 260.8 V 172.8 H 305.0 V 155.9 H 349.2 V 167.2 H 393.3 V 187.8 H 437.5 V 195.3 H 481.7 V 197.1 H 525.8 V 189.6 H 570.0" fill="none" stroke="var(--chart-price-line,#8fb8ad)" stroke-width="1.5"/></g><rect x="128.3" y="18.0" width="44.2" height="196.0"
+              fill="var(--chart-charging-highlight)"/><rect x="172.5" y="18.0" width="44.2" height="196.0"
+              fill="var(--chart-charging-highlight)"/><rect x="216.7" y="18.0" width="44.2" height="196.0"
+              fill="var(--chart-charging-highlight)"/><rect x="437.5" y="18.0" width="44.2" height="196.0"
+              fill="var(--chart-charging-highlight)"/><rect x="481.7" y="18.0" width="44.2" height="196.0"
+              fill="var(--chart-charging-highlight)"/><line x1="40" y1="214.0" x2="570" y2="214.0"
+      stroke="var(--border)" stroke-width="1" opacity="0.35"/><text x="34.0" y="214.0" font-size="11"
+        font-family="var(--font-mono)" fill="var(--text-dim,#6b7280)" text-anchor="end"
+        dominant-baseline="middle">0%</text><line x1="40" y1="174.8" x2="570" y2="174.8"
+      stroke="var(--border)" stroke-width="1" opacity="0.35"/><line x1="40" y1="57.2" x2="570" y2="57.2"
+      stroke="var(--border)" stroke-width="1" opacity="0.35"/><line x1="40" y1="18.0" x2="570" y2="18.0"
+      stroke="var(--border)" stroke-width="1" opacity="0.35"/><text x="34.0" y="18.0" font-size="11"
+        font-family="var(--font-mono)" fill="var(--text-dim,#6b7280)" text-anchor="end"
+        dominant-baseline="middle">100%</text>
+    <line x1="40" y1="57.2" x2="570" y2="57.2"
+          stroke="var(--warning)" stroke-width="1.75" stroke-dasharray="5,4"/>
+    <text x="34.0" y="57.2" font-size="11"
+          fill="var(--warning)" text-anchor="end" dominant-baseline="middle">Target 80%</text>
+    <line x1="40" y1="174.8" x2="570" y2="174.8"
+          stroke="var(--alarm)" stroke-width="1.75" stroke-dasharray="5,4"/>
+    <text x="34.0" y="174.8" font-size="11"
+          fill="var(--alarm)" text-anchor="end" dominant-baseline="middle">Min 20%</text>
+    <line x1="40.0" y1="18.0" x2="40.0" y2="214.0"
+          stroke="rgba(108,122,137,0.6)" stroke-width="1" stroke-dasharray="4,4"/>
+    <text x="40.0" y="15.0" font-size="10"
+          fill="rgba(108,122,137,0.8)" text-anchor="middle">NOW</text><polygon points="40.0,214.0 40.0,106.2 84.2,106.2 128.3,92.5 172.5,76.8 216.7,61.1 260.8,57.2 305.0,57.2 349.2,57.2 393.3,57.2 437.5,45.4 481.7,33.7 525.8,33.7 525.8,214.0"
+      fill="var(--chart-soc)" fill-opacity="0.10" stroke="none"/><polyline points="40.0,106.2 84.2,106.2 128.3,92.5 172.5,76.8 216.7,61.1 260.8,57.2 305.0,57.2 349.2,57.2 393.3,57.2 437.5,45.4 481.7,33.7 525.8,33.7" fill="none"
+      stroke="var(--chart-soc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="260.8" cy="57.2" r="3" fill="var(--accent)"/>
+      <text x="266.8" y="51.2" font-size="11"
+            fill="var(--accent)" text-anchor="start">▲ 80% by 08:44</text><line x1="481.7" y1="18.0" x2="481.7" y2="214.0"
+      stroke="var(--text-secondary)" stroke-width="1" stroke-dasharray="2,3" opacity="0.7"/><text x="481.7" y="15.0" font-size="10"
+        fill="var(--text-secondary)" text-anchor="middle">Dep 11:14</text><text x="40.0" y="228.0" font-size="11"
+      font-family="var(--font-mono)" text-anchor="start"
+      fill="var(--text-dim,#6b7280)"
+      font-weight="400">06:14</text><text x="146.0" y="228.0" font-size="11"
+      font-family="var(--font-mono)" text-anchor="middle"
+      fill="var(--text-dim,#6b7280)"
+      font-weight="400">07:26</text><text x="252.0" y="228.0" font-size="11"
+      font-family="var(--font-mono)" text-anchor="middle"
+      fill="var(--text-dim,#6b7280)"
+      font-weight="400">08:38</text><text x="358.0" y="228.0" font-size="11"
+      font-family="var(--font-mono)" text-anchor="middle"
+      fill="var(--text-dim,#6b7280)"
+      font-weight="400">09:50</text><text x="464.0" y="228.0" font-size="11"
+      font-family="var(--font-mono)" text-anchor="middle"
+      fill="var(--text-dim,#6b7280)"
+      font-weight="400">11:02</text><text x="570.0" y="228.0" font-size="11"
+      font-family="var(--font-mono)" text-anchor="end"
+      fill="var(--text-dim,#6b7280)"
+      font-weight="400">12:14</text>
+    </svg>
+    <p class="ov-sr-summary">Battery 45% now; charging plan reaches 80% by 08:44; cheapest window around 07:14; 9.0 kWh planned for ~0.85.</p></div>
+    </div>
+
+    
+    <div class="card ov-plan-summary" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">Charging plan</span>
+        <span class="text-dim">2 windows</span>
+      </div>
+      <div class="card-body">
+        <div class="charge-window">
+          <div style="flex:1">
+            <div class="charge-window__day">Today</div>
+            <div class="charge-window__time">07:14 &ndash; 08:44</div>
+          </div>
+          <div class="charge-window__energy">~5.4 kWh</div>
+          <div class="charge-window__price">0.09 kr./kWh</div>
+        </div>
+        
+    <div class="ov-plan-totals">
+      <span>Planned 9.0 kWh</span>
+      <span>&asymp; 0.85 kr.</span>
+    </div>
+        <a class="toggle-link" href="#price-forecast">View full price forecast &rarr;</a>
+      </div>
+    </div>
+  
+
+    <div class="ov-secondary-grid">
+      
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">Next Departure</span>
+        <button class="btn-secondary btn-sm" id="btn-edit-departure">Edit</button>
+      </div>
+      <div class="card-body">
+        <div class="departure-inline">
+        <div style="flex:1">
+          <div class="departure-inline__remaining">in 4h 59m</div>
+          <div class="departure-inline__time">11:14 Mon</div>
+          
+        </div>
+        <span class="departure-inline__target">&rarr; 80%</span>
+      </div>
+        <div id="departure-form" style="display:none;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
+          <div class="form-group">
+            <label class="form-label">Departure time</label>
+            <input type="datetime-local" class="form-input" id="dep-time-input" value="2026-06-29T11:14">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Target SoC (%)</label>
+            <input type="number" class="form-input" id="dep-soc-input" min="0" max="100" step="1" value="80">
+            
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button class="btn-primary btn-sm" id="btn-save-departure">Save</button>
+            <button class="btn-secondary btn-sm" id="btn-cancel-departure">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  
+      
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">Session</span>
+        <button class="toggle-link" id="btn-toggle-session" aria-expanded="false" aria-controls="session-details-panel">Details &#9660;</button>
+      </div>
+      <div class="card-body">
+        <div id="session-details-panel" style="display:none;">
+          <div class="session-kpi-row">
+            <div class="session-kpi">
+              <div class="session-kpi__value">8.4 <span style="font-size:12px;font-weight:400;">kWh</span></div>
+              <div class="session-kpi__label">Session Energy</div>
+            </div>
+            <div class="session-kpi">
+              <div class="session-kpi__value">1.92 <span style="font-size:12px;font-weight:400;">kr.</span></div>
+              <div class="session-kpi__label">Session Cost</div>
+            </div>
+            
+            <div class="session-kpi">
+              <div class="session-kpi__value">0.77 <span style="font-size:12px;font-weight:400;">kr.</span></div>
+              <div class="session-kpi__label">Est. Saving</div>
+            </div>
+            <div class="session-kpi" style="align-self:flex-end;"><button class="btn-secondary btn-sm" id="btn-force-charge">&#9889; Force Charge 1h</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  
+    </div>
+  </div>
+</body>
+</html>
