@@ -85,6 +85,7 @@
 /* ── Shell & Layout ─────────────────────────────────────────────────────── */
 
 .shell {
+  position: relative;
   min-height: 100vh;
   background: var(--bg-primary);
   color: var(--text-primary);
@@ -2100,32 +2101,42 @@ input[type="checkbox"].toggle:checked::after {
 }
 
 .sch-timeline__days {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 8px;
-  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .sch-timeline__day {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
 
 .sch-timeline__day-label {
+  flex: 0 0 42px;
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
-  text-align: center;
-  margin-bottom: 8px;
+  text-align: right;
   letter-spacing: 0.04em;
+  line-height: 1;
 }
 
 .sch-timeline__day-track {
   position: relative;
   flex: 1;
-  min-height: 160px;
-  background: var(--bg-primary);
+  height: 24px;
+  background:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(25% - 1px),
+      var(--border) calc(25% - 1px),
+      var(--border) 25%
+    ),
+    var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -2133,8 +2144,8 @@ input[type="checkbox"].toggle:checked::after {
 
 .sch-timeline__away-band {
   position: absolute;
-  left: 0;
-  right: 0;
+  top: 0;
+  bottom: 0;
   border: none;
   padding: 0;
   margin: 0;
@@ -2150,39 +2161,28 @@ input[type="checkbox"].toggle:checked::after {
 
 .sch-timeline__dep-marker {
   position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 4px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
   border: none;
-  background: transparent;
+  background: var(--accent);
   cursor: pointer;
   z-index: 2;
-}
-
-.sch-timeline__dep-marker::before {
-  content: '';
-  width: 2px;
-  height: 12px;
-  background: var(--accent);
+  padding: 0;
   border-radius: 1px;
 }
 
+.sch-timeline__dep-marker::before {
+  display: none;
+}
+
 .sch-timeline__dep-time {
-  font-size: 9px;
-  font-weight: 600;
-  color: var(--accent);
-  font-family: var(--font-mono);
-  white-space: nowrap;
+  display: none;
 }
 
 .sch-timeline__dep-soc {
-  font-size: 8px;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
+  display: none;
 }
 
 .sch-section {
@@ -2247,7 +2247,7 @@ input[type="checkbox"].toggle:checked::after {
 }
 
 .sch-config-overlay {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 100;
   display: flex;
@@ -2333,18 +2333,6 @@ input[type="checkbox"].toggle:checked::after {
 
 .sch-config-close:hover {
   color: var(--text-primary);
-}
-
-@media (max-width: 768px) {
-  .sch-timeline__days {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
-@media (max-width: 480px) {
-  .sch-timeline__days {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 
 /* ── Responsive additions ───────────────────────────────────────────────── */

@@ -256,26 +256,23 @@ function buildTimelineHtml(schedules, skips) {
       const startMin = parseTimeToMinutes(occ.away_start);
       let endMin = parseTimeToMinutes(occ.away_end);
       if (endMin <= startMin) endMin += 1440;
-      const top = minutesToPercent(startMin);
-      const height = minutesToPercent(endMin - startMin);
+      const left = minutesToPercent(startMin);
+      const width = minutesToPercent(endMin - startMin);
       const sid = occ.schedule_id || '';
       return `<button type="button" class="sch-timeline__away-band"
-        style="top:${top.toFixed(2)}%;height:${height.toFixed(2)}%"
+        style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"
         data-schedule-id="${sid}" title="Away ${occ.away_start}–${occ.away_end}"
         aria-label="Edit away schedule"></button>`;
     }).join('');
 
     const depMarkers = departures.map((occ) => {
-      const top = minutesToPercent(parseTimeToMinutes(occ.time));
+      const left = minutesToPercent(parseTimeToMinutes(occ.time));
       const soc = Math.round(occ.target_soc ?? 80);
       const sid = occ.schedule_id || '';
       return `<button type="button" class="sch-timeline__dep-marker"
-        style="top:${top.toFixed(2)}%"
+        style="left:${left.toFixed(2)}%"
         data-schedule-id="${sid}" title="Departure ${occ.time} → ${soc}%"
-        aria-label="Edit departure at ${occ.time}">
-        <span class="sch-timeline__dep-time">${occ.time}</span>
-        <span class="sch-timeline__dep-soc">${soc}%</span>
-      </button>`;
+        aria-label="Edit departure at ${occ.time}"></button>`;
     }).join('');
 
     return `
@@ -297,7 +294,7 @@ function buildTimelineHtml(schedules, skips) {
 // ── List items ───────────────────────────────────────────────────────────────
 
 function scheduleListItemHtml(sched) {
-  const sid = sched.id || '';
+  const sid = sched.id || sched.schedule_id || '';
   const disabled = sched.enabled === false ? ' sch-list-item--disabled' : '';
   const typeLabel = sched.type === 'away' ? 'Away' : 'Departure';
   return `
