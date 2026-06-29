@@ -321,3 +321,38 @@ Caveats:
   charger type, max/min charge power, grid import limit.
 - `node --check` passes on chart-helpers.js and tuning.js. PANEL_VERSION not
   bumped; no `.py` changed; Phase 0 / WP-A/B/C/D untouched.
+
+---
+
+## Overview page redesign — modern EV insight & unified timeline (2026-06-29)
+
+Full visual redesign of the Overview page, run as a managed research → design →
+implementation → testing effort. Artifacts under `Docs/redesign/`
+(`RESEARCH.md`, `DESIGN_SPEC.md`, `qa/` screenshots + preview harness).
+
+Changes:
+
+- **Unified timeline** (`chart-helpers.js` `buildUnifiedTimeline`): a single
+  inline-SVG chart on one continuous time axis — recent `history` (previously
+  unused) left of a NOW divider, the forecast plan to the right. Layers: a
+  restrained price step-line backdrop with a single highlighted cheapest
+  window, past + future charging bands, Min/Target reference lines, the SoC
+  line (solid history → dashed forecast continuation), a "reaches target at
+  HH:MM" callout and a departure marker. Degrades to forecast-only (NOW at the
+  left edge) when `history` is absent. New helpers `buildTimelineLegend` and
+  `cheapestWindowStartMs`.
+- **Consolidated hero** (`overview.js`): one status/mode line plus a
+  plain-language KPI answer row (ready by, est. cost, saving vs now, cheapest
+  window, price now, energy to target) selected per app state. The redundant
+  SYSTEM STATUS box and the dead gauge/schedule-table builders were removed.
+- **Concise plan summary** replacing the long charge-window pill list, linking
+  to the Price Forecast page; collapsible session card split out.
+- All colours moved onto design tokens (no inline hex); supporting `.ov-*`
+  classes added to `industrial.css`. Render-then-wire entry point and every
+  interactive behaviour preserved.
+
+Testing: new 12-state regression harness `tests/overview_states.harness.mjs`
+(wired into pytest); existing `overview_render` harness + pytest stay green;
+panel lifecycle/watchdog harnesses pass. Headless Chromium screenshots across
+states confirm the redesign renders cleanly with no horizontal overflow down to
+360px. `PANEL_VERSION` bumped 12 → 13 to cache-bust the frontend.

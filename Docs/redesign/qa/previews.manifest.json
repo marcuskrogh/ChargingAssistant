@@ -1,0 +1,32 @@
+[
+  {
+    "name": "plugged-charging",
+    "ok": true,
+    "len": 13025,
+    "file": "preview-plugged-charging.html"
+  },
+  {
+    "name": "unplugged",
+    "ok": true,
+    "len": 11667,
+    "file": "preview-unplugged.html"
+  },
+  {
+    "name": "advisory",
+    "ok": true,
+    "len": 13311,
+    "file": "preview-advisory.html"
+  },
+  {
+    "name": "no-soc-sensor",
+    "ok": true,
+    "len": 13463,
+    "file": "preview-no-soc-sensor.html"
+  },
+  {
+    "name": "no-forecast",
+    "ok": true,
+    "len": 6365,
+    "file": "preview-no-forecast.html"
+  }
+]

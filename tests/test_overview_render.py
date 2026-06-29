@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OVERVIEW_JS = ROOT / "custom_components" / "charging_assistant" / "www" / "js" / "pages" / "overview.js"
 HARNESS = ROOT / "tests" / "overview_render.harness.mjs"
+STATES_HARNESS = ROOT / "tests" / "overview_states.harness.mjs"
 
 
 def test_overview_plan_summary_defines_currency() -> None:
@@ -23,6 +24,19 @@ def test_overview_render_harness_passes() -> None:
     """Overview must render charge windows without throwing a currency ReferenceError."""
     result = subprocess.run(
         ["node", str(HARNESS)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_overview_states_harness_passes() -> None:
+    """Overview must render across the full state matrix without throwing."""
+    result = subprocess.run(
+        ["node", str(STATES_HARNESS)],
         cwd=ROOT,
         capture_output=True,
         text=True,
