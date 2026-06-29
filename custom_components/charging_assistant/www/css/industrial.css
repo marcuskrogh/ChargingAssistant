@@ -1872,6 +1872,26 @@ input[type="checkbox"].toggle:checked::after {
   overflow: hidden;
 }
 
+.ov-timeline-stack {
+  width: 100%;
+}
+
+.ov-timeline-stack .chart-mini--price {
+  margin-bottom: 0;
+}
+
+.ov-timeline-stack .ov-timeline-axis {
+  margin: 2px 0;
+}
+
+.ov-timeline-stack .chart-svg--price,
+.ov-timeline-stack .chart-svg--soc {
+  width: 100%;
+  display: block;
+  overflow: visible;
+}
+
+/* Legacy single-SVG timeline (retained for QA previews) */
 .ov-timeline-svg {
   width: 100%;
   height: auto;

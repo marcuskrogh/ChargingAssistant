@@ -685,10 +685,62 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
 }
 
 /**
- * Build the unified Overview timeline as a single inline SVG on one continuous
- * time axis: recent history left of a NOW divider, the forecast plan to its
- * right. Returns the SVG plus a visually-hidden text summary, or a muted
- * placeholder when no forecast data exists.
+ * Shade charging intervals on a time-based timeline (history + forecast).
+ */
+function _timelineChargingBands(hist, nowMs, powerForecast, nFc, xOf, xLeft, xRight, yTop, yBottom) {
+  const h = yBottom - yTop;
+  let svg = '';
+  if (hist.length) {
+    for (let i = 0; i < hist.length; i++) {
+      if (!(hist[i].power > 0.05)) continue;
+      const a = xOf(hist[i].ms);
+      const b = xOf(i + 1 < hist.length ? hist[i + 1].ms : nowMs);
+      const w = b - a;
+      if (w <= 0) continue;
+      svg += `<rect x="${a.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}"
+        height="${h.toFixed(1)}" fill="var(--chart-charging-highlight)" fill-opacity="0.5"/>`;
+    }
+  }
+  const chargeIdx = chargingIndices(powerForecast, nFc);
+  svg += buildChargingBands(chargeIdx, xLeft, xRight, yTop, yBottom);
+  return svg;
+}
+
+/** Away / unavailable windows on a time-based timeline. */
+function _timelineAwayBands(constraints, xOf, yTop, yBottom) {
+  let svg = '';
+  for (const win of constraints.away) {
+    const ax = xOf(win.startMs);
+    const aw = xOf(win.endMs) - ax;
+    if (aw <= 0) continue;
+    svg += `<rect x="${ax.toFixed(1)}" y="${yTop.toFixed(1)}" width="${aw.toFixed(1)}"
+      height="${(yBottom - yTop).toFixed(1)}" fill="var(--chart-away,#3a3f48)" fill-opacity="0.35"/>`;
+  }
+  return svg;
+}
+
+/** Departure vertical markers shared across stacked timeline plots. */
+function _timelineDepartureMarkers(constraints, xOf, nowX, plotL, plotR, yTop, yBottom, { labels = false } = {}) {
+  let svg = '';
+  for (const dep of constraints.departures) {
+    const dx = xOf(dep.ms);
+    if (dx < plotL || dx > plotR) continue;
+    svg += `<line x1="${dx.toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${dx.toFixed(1)}" y2="${yBottom.toFixed(1)}"
+      stroke="var(--text-secondary)" stroke-width="1" stroke-dasharray="2,3" opacity="0.75"/>`;
+    if (labels && Math.abs(dx - nowX) >= 28) {
+      const labelY = Math.max(yTop + 2, 16);
+      svg += `<text x="${dx.toFixed(1)}" y="${labelY.toFixed(1)}" font-size="${CHART_FONT.now}"
+        fill="var(--text-secondary)" text-anchor="middle">${dep.label}</text>`;
+    }
+  }
+  return svg;
+}
+
+/**
+ * Build the unified Overview timeline as stacked price + SoC plots on one
+ * continuous time axis: recent history left of a NOW divider, the forecast
+ * plan to its right. Charging bands and vertical markers are drawn in both
+ * plots so the cheapest-price windows align with charging periods.
  *
  * Feature-detects `state.history`: when absent (e.g. the Node harness), the
  * domain starts at NOW (forecast-only, NOW at the left edge).
@@ -737,28 +789,21 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const domainStartMs = hist.length ? histStartMs : nowMs;
   const domainEndMs   = forecastEndMs;
 
-  // ── Geometry ───────────────────────────────────────────────────────────
-  const W = 620, padL = 44, padR = 48, padT = 28, padB = 28;
-  const plotL = padL, plotR = W - padR, plotT = padT, plotB = 240 - padB;
-  const H = 240;
-  const clipId = 'ovPlotClip';
-
+  // ── Shared geometry (both plots use the same x mapping) ────────────────
+  const W = 620, padL = 44, padR = 48;
+  const plotL = padL, plotR = W - padR;
   const span = (domainEndMs - domainStartMs) || 1;
   function xOf(ms) {
     return plotL + ((ms - domainStartMs) / span) * (plotR - plotL);
   }
-  function socY(pct) {
-    return plotB - (Math.max(0, Math.min(100, pct)) / 100) * (plotB - plotT);
-  }
   const nowX = xOf(nowMs);
-
-  // Per-interval x closures for forecast bands (combined domain).
   const xLeft  = (i) => xOf(nowMs + i * dtMs);
   const xRight = (i) => xOf(nowMs + (i + 1) * dtMs);
 
   const minSoc    = state.min_soc_pct ?? 20;
   const targetSoc = state.target_soc_pct ?? 80;
   const soc       = kpis.socPct;
+  const currency  = currencySymbol(state);
 
   const constraints = computeTimelineConstraints(state, domainStartMs, domainEndMs);
 
@@ -767,35 +812,34 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const validPrices = prices.filter(v => !isNaN(v));
   const priceNowVal = Number(state.price_now ?? kpis.priceNow);
   if (!isNaN(priceNowVal)) validPrices.push(priceNowVal);
-  const hasPrice    = validPrices.length > 0 && Boolean(state.has_price_entity ?? true);
-  const rawMax      = validPrices.length ? Math.max(...validPrices) : 0;
-  const pMax        = (rawMax > 0 ? rawMax * 1.08 : 0.5) || 0.5;
-  const priceBandTop = plotB - 0.32 * (plotB - plotT);
+  const hasPrice = validPrices.length > 0 && Boolean(state.has_price_entity ?? true);
+  const zones    = hasPrice ? priceZoneThresholds(validPrices) : null;
+  const pMax     = zones?.chartMax ?? 0.5;
+  const lo       = zones?.lo ?? 0;
+  const hi       = zones?.hi ?? 0;
+  const avgPrice = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
+
+  // ── Chart 1: Price (top) ───────────────────────────────────────────────
+  const PH = 150, pPadT = 14, pPadB = 6;
+  const pChartH = PH - pPadT - pPadB;
+  const pPlotB = pPadT + pChartH;
+  const priceClipId = 'ovPriceClip';
+
   function priceY(p) {
-    return plotB - (Math.max(0, p) / pMax) * (plotB - priceBandTop);
+    return pPadT + pChartH - (Math.max(0, p) / (pMax || 1)) * pChartH;
   }
 
-  let layers = '';
-
-  const clipDef = `
+  const priceClipDef = `
     <defs>
-      <clipPath id="${clipId}">
-        <rect x="${plotL}" y="${plotT}" width="${(plotR - plotL).toFixed(1)}" height="${(plotB - plotT).toFixed(1)}"/>
+      <clipPath id="${priceClipId}">
+        <rect x="${plotL}" y="${pPadT}" width="${(plotR - plotL).toFixed(1)}" height="${pChartH.toFixed(1)}"/>
       </clipPath>
     </defs>`;
 
-  // 0. Away / unavailable windows (behind everything else in plot).
-  let awayLayers = '';
-  for (const win of constraints.away) {
-    const ax = xOf(win.startMs);
-    const aw = xOf(win.endMs) - ax;
-    if (aw <= 0) continue;
-    awayLayers += `<rect x="${ax.toFixed(1)}" y="${plotT.toFixed(1)}" width="${aw.toFixed(1)}"
-      height="${(plotB - plotT).toFixed(1)}" fill="var(--chart-away,#3a3f48)" fill-opacity="0.35"/>`;
-  }
-  layers += `<g clip-path="url(#${clipId})">${awayLayers}`;
+  const zoneBg = zones
+    ? buildPriceZoneBackground(plotL, plotR, pPadT, pChartH, priceY, lo, hi)
+    : '';
 
-  // 1. Price backdrop (step-line) + cheapest region.
   let cheapestRect = '';
   if (hasPrice && prices.filter(v => !isNaN(v)).length >= 3) {
     const bestMs = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
@@ -804,85 +848,138 @@ export function buildUnifiedTimeline(state, kpis, plan) {
       const rx = xOf(nowMs + bestIdx * dtMs);
       const rw = xOf(nowMs + (bestIdx + 3) * dtMs) - rx;
       cheapestRect = `
-        <rect x="${rx.toFixed(1)}" y="${priceBandTop.toFixed(1)}" width="${Math.max(0, rw).toFixed(1)}"
-              height="${(plotB - priceBandTop).toFixed(1)}" fill="var(--chart-zone-cheap)" fill-opacity="0.45"/>`;
+        <rect x="${rx.toFixed(1)}" y="${pPadT.toFixed(1)}" width="${Math.max(0, rw).toFixed(1)}"
+              height="${pChartH.toFixed(1)}" fill="var(--chart-zone-cheap)" fill-opacity="0.45"/>`;
     }
   }
+
+  const priceCharging = _timelineChargingBands(
+    hist, nowMs, powerForecast, nFc, xOf, xLeft, xRight, pPadT, pPlotB,
+  );
+  const priceAway = _timelineAwayBands(constraints, xOf, pPadT, pPlotB);
   const priceLine = hasPrice
-    ? `<g opacity="0.85">${buildPriceStepLine(prices, xLeft, xRight, priceY, nFc)
-        .replace('stroke-width="2"', 'stroke-width="1.75"')}</g>`
+    ? buildPriceStepLine(prices, xLeft, xRight, priceY, nFc)
     : '';
-  layers += cheapestRect + priceLine;
 
-  // 2. Charging bands — past (history) + future (forecast).
-  let pastBands = '';
-  if (hist.length) {
-    for (let i = 0; i < hist.length; i++) {
-      if (!(hist[i].power > 0.05)) continue;
-      const a = xOf(hist[i].ms);
-      const b = xOf(i + 1 < hist.length ? hist[i + 1].ms : nowMs);
-      const w = b - a;
-      if (w <= 0) continue;
-      pastBands += `<rect x="${a.toFixed(1)}" y="${plotT.toFixed(1)}" width="${w.toFixed(1)}"
-        height="${(plotB - plotT).toFixed(1)}" fill="var(--chart-charging-highlight)" fill-opacity="0.5"/>`;
-    }
-  }
-  const chargeIdx     = chargingIndices(powerForecast, nFc);
-  const futureBands   = buildChargingBands(chargeIdx, xLeft, xRight, plotT, plotB);
-  layers += pastBands + futureBands;
-
-  // Close clipped plot group before axes/labels drawn outside clip.
-  layers += '</g>';
-
-  // Right-side price axis (aligned with bottom price band).
-  if (hasPrice) {
-    const currency = currencySymbol(state);
-    let priceAxis = `
-      <text x="${(plotR + 4).toFixed(1)}" y="${(plotT + 8).toFixed(1)}" font-size="${CHART_FONT.axis}"
-            fill="${CHART_TICK_COLOR}" text-anchor="start">${currency}/kWh</text>`;
-    const tickCount = 3;
-    for (let t = 0; t <= tickCount; t++) {
-      const val = (t / tickCount) * pMax;
-      const y = priceY(val);
-      priceAxis += `
-        <line x1="${plotL}" y1="${y.toFixed(1)}" x2="${plotR}" y2="${y.toFixed(1)}"
-              stroke="var(--border)" stroke-width="1" opacity="0.18"/>
-        <text x="${(plotR + 4).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
-              font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
-              text-anchor="start" dominant-baseline="middle">${val.toFixed(2)}</text>`;
-    }
-    if (!isNaN(priceNowVal)) {
-      const py = priceY(priceNowVal);
-      priceAxis += `
-        <circle cx="${plotR.toFixed(1)}" cy="${py.toFixed(1)}" r="2.5" fill="var(--chart-price-line,#8fb8ad)"/>`;
-    }
-    layers += priceAxis;
+  let priceYTicks = '';
+  const priceTickCount = 3;
+  for (let t = 0; t <= priceTickCount; t++) {
+    const val = (t / priceTickCount) * pMax;
+    const y = priceY(val);
+    priceYTicks += `
+      <line x1="${plotL}" y1="${y.toFixed(1)}" x2="${plotR}" y2="${y.toFixed(1)}"
+            stroke="var(--border)" stroke-width="1" opacity="0.18"/>
+      <text x="${(plotR + 4).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
+            font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
+            text-anchor="start" dominant-baseline="middle">${val.toFixed(2)}</text>`;
   }
 
-  // Cheapest label (inside plot bounds).
+  const avgY = priceY(avgPrice);
+  const avgLine = validPrices.length
+    ? `<line x1="${plotL}" y1="${avgY.toFixed(1)}" x2="${plotR}" y2="${avgY.toFixed(1)}"
+         stroke="var(--text-secondary,#9aa0a8)" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
+       <text x="${(plotR - 2).toFixed(1)}" y="${(avgY - 4).toFixed(1)}" font-size="${CHART_FONT.small}"
+             fill="${CHART_TICK_COLOR}" text-anchor="end">avg</text>`
+    : '';
+
+  const priceNowMarker = buildNowMarker({
+    nowX, yTop: pPadT, yBottom: pPlotB, xMin: plotL, xMax: plotR,
+  });
+  const priceDepMarkers = _timelineDepartureMarkers(
+    constraints, xOf, nowX, plotL, plotR, pPadT, pPlotB, { labels: true },
+  );
+
+  let cheapestLabel = '';
   if (hasPrice && prices.filter(v => !isNaN(v)).length >= 3) {
     const bestMs = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
     if (bestMs != null) {
       const rx = xOf(bestMs);
       const labelX = Math.min(Math.max(rx + 4, plotL + 2), plotR - 52);
-      layers += `<text x="${labelX.toFixed(1)}" y="${(plotT + 10).toFixed(1)}" font-size="${CHART_FONT.now}"
+      cheapestLabel = `<text x="${labelX.toFixed(1)}" y="${(pPadT + 10).toFixed(1)}" font-size="${CHART_FONT.now}"
         fill="var(--status-green)" text-anchor="start">Cheapest</text>`;
     }
   }
 
-  // 3. Gridlines + 4. reference lines (Min / Target).
+  const priceNowDot = !isNaN(priceNowVal)
+    ? `<circle cx="${plotR.toFixed(1)}" cy="${priceY(priceNowVal).toFixed(1)}" r="2.5"
+         fill="var(--chart-price-line,#8fb8ad)"/>`
+    : '';
+
+  const priceLayers = `
+    <g clip-path="url(#${priceClipId})">
+      ${priceAway}${zoneBg}${cheapestRect}${priceCharging}
+    </g>
+    ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${priceLine}${priceNowDot}${cheapestLabel}`;
+
+  const priceSvg = hasPrice
+    ? `
+    <div class="chart-mini chart-mini--price">
+      <div class="chart-mini__header">
+        <span class="chart-mini__title">Price</span>
+        <span class="chart-mini__subtitle">${currency}/kWh</span>
+      </div>
+      <svg class="chart-svg chart-svg--price ov-timeline-price" viewBox="0 0 ${W} ${PH}"
+           xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
+           style="width:100%;height:${PH}px;display:block;overflow:visible;">
+        ${priceClipDef}${priceLayers}
+      </svg>
+    </div>`
+    : '';
+
+  // ── Shared X-axis (between price and SoC) ──────────────────────────────
+  const AH = 20;
+  const TICKS = (typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 600) ? 4 : 5;
+  let xTicks = '';
+  for (let k = 0; k <= TICKS; k++) {
+    const ms = domainStartMs + (k / TICKS) * (domainEndMs - domainStartMs);
+    const x  = xOf(ms);
+    const d  = new Date(ms);
+    const isMidnight = d.getHours() === 0 && d.getMinutes() === 0;
+    const anchor = k === 0 ? 'start' : k === TICKS ? 'end' : 'middle';
+    xTicks += `<text x="${x.toFixed(1)}" y="16" font-size="${CHART_FONT.tick}"
+      font-family="var(--font-mono)" text-anchor="${anchor}"
+      fill="${isMidnight ? 'var(--text-secondary)' : CHART_TICK_COLOR}"
+      font-weight="${isMidnight ? '600' : '400'}">${_timeLabel(ms)}</text>`;
+  }
+  const axisSvg = `<svg class="chart-svg ov-timeline-axis" viewBox="0 0 ${W} ${AH}"
+    xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
+    style="width:100%;height:${AH}px;display:block;">${xTicks}</svg>`;
+
+  // ── Chart 2: SoC (bottom) ─────────────────────────────────────────────
+  const SH = 180, sPadT = 16, sPadB = 8;
+  const sChartH = SH - sPadT - sPadB;
+  const sPlotB = sPadT + sChartH;
+  const socClipId = 'ovSocClip';
+
+  function socY(pct) {
+    return sPadT + sChartH - (Math.max(0, Math.min(100, pct)) / 100) * sChartH;
+  }
+
+  const socClipDef = `
+    <defs>
+      <clipPath id="${socClipId}">
+        <rect x="${plotL}" y="${sPadT}" width="${(plotR - plotL).toFixed(1)}" height="${sChartH.toFixed(1)}"/>
+      </clipPath>
+    </defs>`;
+
+  const socCharging = _timelineChargingBands(
+    hist, nowMs, powerForecast, nFc, xOf, xLeft, xRight, sPadT, sPlotB,
+  );
+  const socAway = _timelineAwayBands(constraints, xOf, sPadT, sPlotB);
+
   const tickValues = [...new Set([0, minSoc, targetSoc, 100])].sort((a, b) => a - b);
-  let gridlines = '';
+  let socGridlines = '';
   for (const pct of tickValues) {
     const y = socY(pct);
-    gridlines += `<line x1="${plotL}" y1="${y.toFixed(1)}" x2="${plotR}" y2="${y.toFixed(1)}"
+    socGridlines += `<line x1="${plotL}" y1="${y.toFixed(1)}" x2="${plotR}" y2="${y.toFixed(1)}"
       stroke="var(--border)" stroke-width="1" opacity="0.35"/>`;
     if (pct === 0 || pct === 100) {
-      gridlines += `<text x="${(plotL - 6).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
+      socGridlines += `<text x="${(plotL - 6).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
         font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}" text-anchor="end"
         dominant-baseline="middle">${Math.round(pct)}%</text>`;
     }
   }
+
   const minY = socY(minSoc), tgtY = socY(targetSoc);
   const refLines = `
     <line x1="${plotL}" y1="${tgtY.toFixed(1)}" x2="${plotR}" y2="${tgtY.toFixed(1)}"
@@ -893,12 +990,14 @@ export function buildUnifiedTimeline(state, kpis, plan) {
           stroke="var(--alarm)" stroke-width="1.75" stroke-dasharray="5,4"/>
     <text x="${(plotL - 6).toFixed(1)}" y="${minY.toFixed(1)}" font-size="${CHART_FONT.axis}"
           fill="var(--alarm)" text-anchor="end" dominant-baseline="middle">Min ${Math.round(minSoc)}%</text>`;
-  layers += gridlines + refLines;
 
-  // 5. NOW divider (label kept inside top padding).
-  layers += buildNowMarker({ nowX, yTop: plotT, yBottom: plotB, xMin: plotL, xMax: plotR });
+  const socNowMarker = buildNowMarker({
+    nowX, yTop: sPadT, yBottom: sPlotB, xMin: plotL, xMax: plotR,
+  });
+  const socDepMarkers = _timelineDepartureMarkers(
+    constraints, xOf, nowX, plotL, plotR, sPadT, sPlotB,
+  );
 
-  // 6. SoC line — history actual (solid) + forecast continuation (dashed).
   let socLines = '';
   const histPts = hist
     .filter(h => !isNaN(h.soc))
@@ -917,15 +1016,13 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     const firstX = xOf(nowMs);
     const lastMs = nowMs + (fcPts.length - 1) * dtMs;
     const lastX  = xOf(lastMs);
-    socLines += `<polygon points="${firstX.toFixed(1)},${plotB.toFixed(1)} ${fcPts.join(' ')} ${lastX.toFixed(1)},${plotB.toFixed(1)}"
+    socLines += `<polygon points="${firstX.toFixed(1)},${sPlotB.toFixed(1)} ${fcPts.join(' ')} ${lastX.toFixed(1)},${sPlotB.toFixed(1)}"
       fill="var(--chart-soc)" fill-opacity="0.10" stroke="none"/>`;
     const dash = hasHist ? ' stroke-dasharray="2,3" stroke-opacity="0.85"' : '';
     socLines += `<polyline points="${fcPts.join(' ')}" fill="none"
       stroke="var(--chart-soc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
   }
-  layers += socLines;
 
-  // 7. Target-reached callout (clamped inside plot).
   let callout = '';
   if (plan && plan.targetReachedMs != null
       && plan.targetReachedMs >= nowMs && plan.targetReachedMs <= domainEndMs
@@ -936,45 +1033,32 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     const tx = anchor === 'end'
       ? Math.min(cx - 6, plotR - 4)
       : Math.max(cx + 6, plotL + 4);
-    const ty = Math.max(cy - 6, plotT + 10);
+    const ty = Math.max(cy - 6, sPadT + 10);
     const label = `▲ ${Math.round(targetSoc)}% by ${_timeLabel(plan.targetReachedMs)}`;
     callout = `
       <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="var(--accent)"/>
       <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${CHART_FONT.axis}"
             fill="var(--accent)" text-anchor="${anchor}">${label}</text>`;
   }
-  layers += callout;
 
-  // 8. Departure markers (recurring + one-off).
-  let depMarker = '';
-  for (const dep of constraints.departures) {
-    const dx = xOf(dep.ms);
-    if (dx < plotL || dx > plotR) continue;
-    depMarker += `<line x1="${dx.toFixed(1)}" y1="${plotT.toFixed(1)}" x2="${dx.toFixed(1)}" y2="${plotB.toFixed(1)}"
-      stroke="var(--text-secondary)" stroke-width="1" stroke-dasharray="2,3" opacity="0.75"/>`;
-    if (Math.abs(dx - nowX) >= 28) {
-      const labelY = Math.max(plotT + 2, 16);
-      depMarker += `<text x="${dx.toFixed(1)}" y="${labelY.toFixed(1)}" font-size="${CHART_FONT.now}"
-        fill="var(--text-secondary)" text-anchor="middle">${dep.label}</text>`;
-    }
-  }
-  layers += depMarker;
+  const socLayers = `
+    <g clip-path="url(#${socClipId})">
+      ${socAway}${socCharging}
+    </g>
+    ${socGridlines}${socNowMarker}${socDepMarkers}${refLines}${socLines}${callout}`;
 
-  // 9. X-axis time ticks (whole domain).
-  const TICKS = (typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 600) ? 4 : 5;
-  let xTicks = '';
-  for (let k = 0; k <= TICKS; k++) {
-    const ms = domainStartMs + (k / TICKS) * (domainEndMs - domainStartMs);
-    const x  = xOf(ms);
-    const d  = new Date(ms);
-    const isMidnight = d.getHours() === 0 && d.getMinutes() === 0;
-    const anchor = k === 0 ? 'start' : k === TICKS ? 'end' : 'middle';
-    xTicks += `<text x="${x.toFixed(1)}" y="${(plotB + 14).toFixed(1)}" font-size="${CHART_FONT.tick}"
-      font-family="var(--font-mono)" text-anchor="${anchor}"
-      fill="${isMidnight ? 'var(--text-secondary)' : CHART_TICK_COLOR}"
-      font-weight="${isMidnight ? '600' : '400'}">${_timeLabel(ms)}</text>`;
-  }
-  layers += xTicks;
+  const socSvg = `
+    <div class="chart-mini chart-mini--soc">
+      <div class="chart-mini__header">
+        <span class="chart-mini__title">Battery Level</span>
+        <span class="chart-mini__subtitle">SoC</span>
+      </div>
+      <svg class="chart-svg chart-svg--soc ov-timeline-soc" viewBox="0 0 ${W} ${SH}"
+           xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
+           style="width:100%;height:${SH}px;display:block;overflow:visible;">
+        ${socClipDef}${socLayers}
+      </svg>
+    </div>`;
 
   // ── Accessibility summary ──────────────────────────────────────────────
   const clauses = [];
@@ -992,13 +1076,11 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   }
   const summary = (clauses.join('; ') || 'Charging plan timeline') + '.';
 
-  const svg = `<svg class="chart-svg ov-timeline-svg" role="img" aria-label="${_escAttr(summary)}"
-      viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
-      preserveAspectRatio="xMidYMid meet">
-      ${clipDef}${layers}
-    </svg>
-    <p class="ov-sr-summary">${summary}</p>`;
-  return svg;
+  return `
+    <div class="chart-stack ov-timeline-stack" role="img" aria-label="${_escAttr(summary)}">
+      ${priceSvg}${axisSvg}${socSvg}
+      <p class="ov-sr-summary">${summary}</p>
+    </div>`;
 }
 
 /** HH:MM label for a ms timestamp (24h). */
