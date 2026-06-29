@@ -90,6 +90,9 @@ class MockMenuButton extends MockElement {
 globalThis.HTMLElement = MockElement;
 globalThis.customElements = {
   define() {},
+  get() {
+    return undefined;
+  },
 };
 globalThis.document = {
   currentScript: { src: '/ha-charging-assistant-panel/charging-assistant-panel.js?v=11' },
@@ -277,6 +280,20 @@ function testSetPropertiesRoutesToSetters() {
   assert(panelSeen?.title === 'Charging Assistant', 'setProperties should forward panel');
 }
 
+function testEnsureBootCalledFromSetPropertiesWhenConnected() {
+  hashListeners.clear();
+  setConnected(new MockElement(), true);
+
+  const panel = new PanelClass();
+  setConnected(panel, true);
+  let bootCalls = 0;
+  panel._boot = async () => {
+    bootCalls += 1;
+  };
+  panel.setProperties({ hass: { states: {} }, narrow: false, panel: {} });
+  assert(bootCalls >= 1, 'setProperties after connect must trigger _ensureBoot');
+}
+
 async function testAsyncPageRenderDoesNotOverwriteNewerNavigation() {
   hashListeners.clear();
   setConnected(new MockElement(), true);
@@ -318,6 +335,7 @@ async function main() {
   testDisconnectClearsBootingAndNullsRefs();
   await testFreshElementBootsAfterSidebarNavigation();
   testSetPropertiesRoutesToSetters();
+  testEnsureBootCalledFromSetPropertiesWhenConnected();
   await testAsyncPageRenderDoesNotOverwriteNewerNavigation();
   console.log('panel lifecycle harness: ok');
   process.exit(0);

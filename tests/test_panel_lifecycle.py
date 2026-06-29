@@ -27,6 +27,10 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     assert "_clearBootWatchdog" in source
     assert "BOOT_WATCHDOG_MS" in source
     assert "_ensureImportMap" in source
+    assert "dataset.version" in source or "dataset?.version" in source
+    assert "_ensureBoot" in source
+    assert "_renderBootPlaceholder" in source
+    assert "customElements.get" in source
 
     # First paint must not block on the WebSocket round-trip: the page is
     # rendered immediately and coordinator state is fetched in the background
@@ -48,6 +52,20 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
 def test_panel_watchdog_recovers_stalled_boot() -> None:
     """A boot that stalls before a router exists must self-recover (no reload)."""
     harness = ROOT / "tests" / "panel_watchdog.harness.mjs"
+    result = subprocess.run(
+        ["node", str(harness)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_panel_remount_after_sidebar_navigation() -> None:
+    """Fresh element must boot on every HA sidebar visit without a full reload."""
+    harness = ROOT / "tests" / "panel_remount.harness.mjs"
     result = subprocess.run(
         ["node", str(harness)],
         cwd=ROOT,
