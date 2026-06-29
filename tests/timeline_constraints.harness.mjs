@@ -97,7 +97,18 @@ async function main() {
     power_forecast: [0, 3.6, 3.6, 0, 0, 3.6, 0, 0],
     soc_forecast: [55, 62, 70, 78, 80, 85, 88, 90],
     price_now: 0.12,
-    schedules: typedSchedules,
+    schedules: [
+      ...typedSchedules,
+      // Full-day away on today so shading overlaps the live forecast domain.
+      {
+        id: 'away-timeline-all-day',
+        type: 'away',
+        enabled: true,
+        days: [weekday],
+        away_start: '00:00',
+        away_end: '23:59',
+      },
+    ],
     schedule_skips: [],
   };
 
@@ -105,9 +116,15 @@ async function main() {
   const plan = computePlanKpis(state);
   const html = buildUnifiedTimeline(state, kpis, plan);
 
-  assert(html.includes('ovPlotClip'), 'timeline should define plot clip path');
-  assert(html.includes('/kWh'), 'timeline should render right-side price axis label');
+  assert(html.includes('ov-timeline-stack'), 'timeline should render stacked price + SoC plots');
+  assert(html.includes('ovPriceClip'), 'price plot should define clip path');
+  assert(html.includes('ovSocClip'), 'SoC plot should define clip path');
+  assert(html.includes('/kWh'), 'timeline should render price axis label');
   assert(html.includes('chart-away') || html.includes('--chart-away'), 'timeline should render away shading');
+  assert(
+    (html.match(/chart-charging-highlight/g) || []).length >= 2,
+    'charging bands should appear in both price and SoC plots',
+  );
 
   console.log('timeline constraints harness: ok');
 }
