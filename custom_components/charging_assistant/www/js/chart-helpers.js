@@ -34,6 +34,53 @@ export const CHART_TICK_COLOR = 'var(--text-dim,#6b7280)';
 export const CHART_GRID_COLOR = 'var(--border,#363b44)';
 
 /**
+ * Shift an MPC SoC forecast so its first point matches live sensor SoC.
+ * Preserves the planned charging curve shape when coordinator data is stale
+ * (e.g. default 50 % before the first solve, or between update cycles).
+ *
+ * @param {number[]} socForecast
+ * @param {number|null|undefined} liveSocPct
+ * @returns {number[]}
+ */
+export function anchorSocForecastAtLive(socForecast, liveSocPct) {
+  if (liveSocPct == null || !Array.isArray(socForecast) || socForecast.length === 0) {
+    return socForecast;
+  }
+  const first = Number(socForecast[0]);
+  if (isNaN(first)) return socForecast;
+  const delta = liveSocPct - first;
+  if (Math.abs(delta) <= 0.5) return socForecast;
+  return socForecast.map((s) => {
+    const v = Number(s);
+    return isNaN(v) ? s : Math.max(0, Math.min(100, v + delta));
+  });
+}
+
+/**
+ * Ensure history ends at live SoC at NOW for timeline rendering.
+ *
+ * @param {Array<{ms:number,soc:number,power:number,conn:boolean}>} hist
+ * @param {number} nowMs
+ * @param {number|null|undefined} liveSocPct
+ * @param {number} livePower
+ * @param {boolean} livePlugged
+ * @returns {Array<{ms:number,soc:number,power:number,conn:boolean}>}
+ */
+export function bridgeHistoryToLiveSoc(hist, nowMs, liveSocPct, livePower = 0, livePlugged = false) {
+  if (liveSocPct == null || isNaN(liveSocPct)) return hist;
+  const last = hist.length ? hist[hist.length - 1] : null;
+  if (last && Math.abs(last.ms - nowMs) < 5000 && Math.abs(last.soc - liveSocPct) <= 0.5) {
+    return hist;
+  }
+  return [...hist, {
+    ms: nowMs,
+    soc: liveSocPct,
+    power: livePower,
+    conn: livePlugged,
+  }];
+}
+
+/**
  * Reusable "NOW" marker — a dashed vertical line plus a small centered "NOW"
  * label above the plot, matching Heating's nowLinePlugin (setLineDash([4,4]),
  * stroke rgba(108,122,137,0.6), 9px label rgba(108,122,137,0.8)).
@@ -298,7 +345,11 @@ export function buildSocTrajectoryChart({
 export function buildPlanForecastCharts(state) {
   const currency      = currencySymbol(state);
   const horizon       = state.horizon || 24;
-  const socForecast   = Array.isArray(state.soc_forecast)   ? state.soc_forecast   : [];
+  const liveSoc       = state.soc != null ? Number(state.soc) : null;
+  const socForecast   = anchorSocForecastAtLive(
+    Array.isArray(state.soc_forecast) ? state.soc_forecast : [],
+    liveSoc != null && !isNaN(liveSoc) ? liveSoc : null,
+  );
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtSeconds     = state.update_interval_s || 1800;
@@ -419,9 +470,13 @@ export function buildPlanForecastCharts(state) {
  * @returns {{plannedEnergyKwh:number|null, estimatedCost:number|null, finalSocPct:number|null, targetReachedMs:number|null}}
  */
 export function computePlanKpis(state) {
+  const liveSoc = state.soc != null ? Number(state.soc) : null;
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
-  const socForecast   = Array.isArray(state.soc_forecast)   ? state.soc_forecast   : [];
+  const socForecast   = anchorSocForecastAtLive(
+    Array.isArray(state.soc_forecast) ? state.soc_forecast : [],
+    liveSoc != null && !isNaN(liveSoc) ? liveSoc : null,
+  );
   const dtSeconds     = state.update_interval_s || 1800;
   const dtHours       = dtSeconds / 3600;
 
@@ -787,7 +842,11 @@ function _timelineDepartureMarkers(constraints, xOf, nowX, plotL, plotR, yTop, y
  */
 export function buildUnifiedTimeline(state, kpis, plan) {
   const horizon       = state.horizon || 24;
-  const socForecast   = Array.isArray(state.soc_forecast)   ? state.soc_forecast   : [];
+  const liveSoc       = kpis.socPct;
+  const socForecast   = anchorSocForecastAtLive(
+    Array.isArray(state.soc_forecast) ? state.soc_forecast : [],
+    liveSoc,
+  );
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtMs          = (state.update_interval_s || 1800) * 1000;
@@ -820,6 +879,13 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     : [];
   const histStartMs = hist.length ? Math.max(hist[0].ms, nowMs - HIST_CAP_MS) : nowMs;
   hist = hist.filter(h => h.ms >= histStartMs);
+  hist = bridgeHistoryToLiveSoc(
+    hist,
+    nowMs,
+    liveSoc,
+    Number(state.optimal_power ?? 0),
+    Boolean(state.plugged_in ?? state.car_connected),
+  );
 
   const domainStartMs = hist.length ? histStartMs : nowMs;
   const domainEndMs   = forecastEndMs;
@@ -837,7 +903,6 @@ export function buildUnifiedTimeline(state, kpis, plan) {
 
   const minSoc    = state.min_soc_pct ?? 20;
   const targetSoc = state.target_soc_pct ?? 80;
-  const soc       = kpis.socPct;
   const currency  = currencySymbol(state);
 
   const constraints = computeTimelineConstraints(state, domainStartMs, domainEndMs);
@@ -1041,7 +1106,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   let callout = '';
   if (plan && plan.targetReachedMs != null
       && plan.targetReachedMs >= nowMs && plan.targetReachedMs <= domainEndMs
-      && soc != null) {
+      && liveSoc != null) {
     const cx = xOf(plan.targetReachedMs);
     const cy = socY(targetSoc);
     const anchor = cx > (plotL + plotR) * 0.72 ? 'end' : 'start';
@@ -1102,7 +1167,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
 
   // ── Accessibility summary ──────────────────────────────────────────────
   const clauses = [];
-  if (soc != null) clauses.push(`Battery ${Math.round(soc)}% now`);
+  if (liveSoc != null) clauses.push(`Battery ${Math.round(liveSoc)}% now`);
   if (plan && plan.targetReachedMs != null) {
     clauses.push(`charging plan reaches ${Math.round(targetSoc)}% by ${_timeLabel(plan.targetReachedMs)}`);
   }
