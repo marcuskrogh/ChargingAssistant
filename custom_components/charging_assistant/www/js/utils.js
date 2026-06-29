@@ -125,6 +125,19 @@ export function currencySymbol(state) {
 // ── Time label generation ──────────────────────────────────────────────────
 
 /**
+ * Today's local calendar date as YYYY-MM-DD (for schedule skip dates).
+ * @returns {string}
+ */
+export function todayDateStr() {
+  const d = new Date();
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+/**
  * Build an array of ISO datetime strings for chart x-axis labels.
  *
  * @param {number} horizon     - Number of time steps
