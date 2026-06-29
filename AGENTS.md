@@ -1,0 +1,26 @@
+# AGENTS.md
+
+## Cursor Cloud specific instructions
+
+Charging Assistant is a **single Home Assistant custom integration** (`custom_components/charging_assistant/`) — a Python MPC EV-charging controller plus a vanilla-JS shadow-DOM Lovelace panel. There is no separate backend/frontend server, database, or build step; the "application" is Home Assistant Core with this component installed.
+
+### Python environment
+- Dependencies are installed into a virtualenv at `/workspace/.venv` (gitignored). The startup update script (re)creates it and installs deps. Activate with `source /workspace/.venv/bin/activate` or call binaries directly via `/workspace/.venv/bin/python`.
+- `requirements.txt` (numpy, scipy, highspy, `mbc` from a GitHub archive) covers runtime deps. `mbc` install needs network access. Test/runtime extras (`pytest`, `pytest-asyncio`, `homeassistant`) are NOT in `requirements.txt` and are added by the update script.
+- `homeassistant` is required even just to run the tests: `custom_components/charging_assistant/__init__.py` imports `homeassistant.*`, so `test_battery_model.py` / `test_controller.py` fail to import without it (the other tests mock HA, but importing the package still triggers it).
+
+### Tests / lint / build
+- Tests: `pytest` (run from `/workspace`; config in `pytest.ini`, `asyncio_mode=auto`). All 88 currently pass.
+- Some Python tests shell out to `node` to run `tests/*.harness.mjs` (plain Node, no npm deps). Node must be on PATH (v22 present).
+- No lint step and no build step are defined (README: "no external formatters are mandated"; JS/CSS served as static assets).
+
+### Running the application (Home Assistant)
+- A ready HA config dir lives at `~/hass_config` with `custom_components/charging_assistant` symlinked to the repo. Start with: `source /workspace/.venv/bin/activate && hass -c ~/hass_config`. Web UI: http://localhost:8123 (first start takes ~15–30s before port 8123 listens).
+- If `~/hass_config` is missing, recreate it: `mkdir -p ~/hass_config/custom_components && ln -sfn /workspace/custom_components/charging_assistant ~/hass_config/custom_components/charging_assistant`, add a `configuration.yaml` with `default_config:`, then start hass and complete onboarding.
+- Onboarding account already created (if `~/hass_config` persisted): user `admin` / password `charging123`.
+- Add the integration via Settings → Devices & Services → Add Integration → "Charging Assistant". Only EV name is required; entity fields (charger, SoC, price) are optional and the optimizer falls back to a generic flat price. It creates ~12 entities.
+- The custom panel is served by HA (no separate port) at http://localhost:8123/ha-charging-assistant.
+
+### Known caveats (not environment problems)
+- On startup `default_config` logs setup failures for `assist_pipeline`/`cloud`/`conversation`/`dhcp`/`go2rtc`/`mobile_app` (network-only deps like `pyspeex-noise`, and an `aiodns`/`pycares` version quirk). These are unrelated to Charging Assistant; the frontend, config UI, recorder, and the integration all load fine.
+- The panel's **Schedule** page currently throws a `todayDateStr is not defined` page error — this is a pre-existing bug in the panel JS, not an environment issue. Overview and Price Forecast pages render correctly.
