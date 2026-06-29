@@ -52,20 +52,33 @@ globalThis.customElements = { define() {}, get() { return undefined; } };
 globalThis.document = { currentScript: { src: '/x?v=12' }, createElement() { return new Shim(); }, addEventListener() {} };
 globalThis.window = {
   innerWidth: 1200,
-  location: { hash: '' },
+  location: { pathname: '/ha-charging-assistant', hash: '' },
   addEventListener(t, fn) { if (t === 'hashchange') hashListeners.push(fn); },
   removeEventListener(t, fn) { const i = hashListeners.indexOf(fn); if (i >= 0) hashListeners.splice(i, 1); },
 };
 
-// ---- real router.js ---------------------------------------------------------
-const routerSrc = readFileSync(join(WWW, 'js/router.js'), 'utf8').replace(/export\s+class\s+Router/, 'class Router');
-const Router = new Function(`${routerSrc}\nreturn Router;`)();
+// ---- real router.js (with panel-hash stubs for the harness) -----------------
+const routerSrc = readFileSync(join(WWW, 'js/router.js'), 'utf8')
+  .replace(/import\s+\{[^}]+\}\s+from\s+['"]\.\/panel-hash\.js['"];\s*/, '')
+  .replace(/export\s+class\s+Router/, 'class Router');
+const Router = new Function(
+  'isOnPanelRoute',
+  'setPanelHash',
+  `${routerSrc}\nreturn Router;`,
+)(() => true, (hash) => { window.location.hash = hash; });
 
 const stub = (name) => (contentEl) => { contentEl.innerHTML = `PAGE:${name}`; return { destroy() {}, update() {} }; };
 
 // import() loader — controllable per scenario.
 let importPlan = {};
 globalThis.__imp = async (spec) => {
+  if (spec.includes('/panel-hash.js')) {
+    return {
+      setPanelHash: (hash) => { window.location.hash = hash; },
+      installPanelHashGuard: () => {},
+      stripLeakedPanelHash: () => {},
+    };
+  }
   if (spec.includes('/router.js')) {
     if (importPlan.hangRouterOnce && !importPlan._routerDone) { importPlan._routerDone = true; return new Promise(() => {}); }
     return { Router };
@@ -153,6 +166,7 @@ async function main() {
   await wait(50);
   assert(!!el3._router, 'router must exist before schedule navigation');
   el3._router.navigate('schedule');
+  for (const fn of hashListeners) fn();
   await flush(); await flush();
   await wait(100);
   const scheduleHtml = content(el3);

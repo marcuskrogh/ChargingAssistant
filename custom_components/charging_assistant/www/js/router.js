@@ -12,6 +12,8 @@
  *   router.stop();
  */
 
+import { isOnPanelRoute, setPanelHash } from './panel-hash.js';
+
 export class Router {
   /**
    * @param {Object.<string, string>} routes
@@ -52,6 +54,8 @@ export class Router {
    * @param {string} [subPath] - optional sub-route appended after the page hash
    */
   navigate(pageKeyOrHash, subPath) {
+    if (!isOnPanelRoute()) return;
+
     let hash;
     if (subPath !== undefined) {
       const baseHash = this._routes[pageKeyOrHash] || `#${pageKeyOrHash}`;
@@ -63,7 +67,7 @@ export class Router {
     } else {
       hash = pageKeyOrHash.startsWith('#') ? pageKeyOrHash : `#${pageKeyOrHash}`;
     }
-    window.location.hash = hash;
+    setPanelHash(hash);
     // hashchange will fire and call _navigate; nothing more needed here.
   }
 
@@ -96,6 +100,8 @@ export class Router {
   }
 
   _navigate() {
+    if (!isOnPanelRoute()) return;
+
     const rawHash = window.location.hash || '';
     const parts = rawHash.replace(/^#/, '').split('/');
     const segment = parts[0] || '';

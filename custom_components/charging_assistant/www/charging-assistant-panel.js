@@ -16,7 +16,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '16';
+  return '17';
 })();
 
 const IMPORT_MAP_ID = 'charging-assistant-importmap';
@@ -50,10 +50,12 @@ function _ensureImportMap(version) {
         '../chart-helpers.js': tag('/js/chart-helpers.js'),
         '../utils.js': tag('/js/utils.js'),
         '../kpi-engine.js': tag('/js/kpi-engine.js'),
+        '../panel-hash.js': tag('/js/panel-hash.js'),
         './overview.js': tag('/js/pages/overview.js'),
       },
       [`${BASE_PATH}/js/`]: {
         './utils.js': tag('/js/utils.js'),
+        './panel-hash.js': tag('/js/panel-hash.js'),
       },
     },
   });
@@ -97,7 +99,18 @@ class HaChargingAssistantPanel extends HTMLElement {
 
   // ── HA lifecycle ────────────────────────────────────────────────────────
 
-  _ensureBoot() {
+  _resetStaleBoot() {
+    // Sidebar remount can reconnect before a stalled boot clears _booting,
+    // leaving the panel stuck until a full page reload.
+    if (this._booting && !this._router && this.isConnected) {
+      this._bootGeneration++;
+      this._booting = false;
+      this._clearBootWatchdog();
+    }
+  }
+
+  _ensureBooted() {
+    this._resetStaleBoot();
     if (this._hass && this.isConnected && !this._router && !this._booting) {
       this._boot();
     }
@@ -115,7 +128,7 @@ class HaChargingAssistantPanel extends HTMLElement {
       // Refresh state on every hass update (entities may have changed).
       this._fetchState();
     } else {
-      this._ensureBoot();
+      this._ensureBooted();
     }
   }
 
@@ -138,7 +151,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     if ('panel' in props) this.panel = props.panel;
     // HA normally calls setProperties before appendChild, but some frontend
     // paths deliver a batched update after connect — cover both orderings.
-    this._ensureBoot();
+    this._ensureBooted();
   }
 
   _startBootWatchdog(generation) {
@@ -167,7 +180,7 @@ class HaChargingAssistantPanel extends HTMLElement {
   connectedCallback() {
     // HA sets panel properties before appendChild and may not call set hass
     // again when the hass object reference is unchanged — boot here instead.
-    this._ensureBoot();
+    this._ensureBooted();
   }
 
   disconnectedCallback() {
@@ -189,6 +202,9 @@ class HaChargingAssistantPanel extends HTMLElement {
     }
     this._currentPage = null;
     window.removeEventListener('hashchange', this._onHashChange);
+    if (this._stripLeakedPanelHash) {
+      this._stripLeakedPanelHash();
+    }
   }
 
   // ── Boot ────────────────────────────────────────────────────────────────
@@ -201,10 +217,22 @@ class HaChargingAssistantPanel extends HTMLElement {
     const generation = ++this._bootGeneration;
     this._booting = true;
     this._startBootWatchdog(generation);
-    this._renderShell();
     _ensureImportMap(PANEL_VERSION);
 
     try {
+      const { setPanelHash, installPanelHashGuard, stripLeakedPanelHash } = await import(
+        `${BASE_PATH}/js/panel-hash.js?v=${PANEL_VERSION}`,
+      );
+
+      if (generation !== this._bootGeneration || !this.isConnected) {
+        return;
+      }
+
+      this._setPanelHash = setPanelHash;
+      this._stripLeakedPanelHash = stripLeakedPanelHash;
+      installPanelHashGuard();
+      this._renderShell();
+
       const [
         { HAConnection },
         { Router },
@@ -536,7 +564,8 @@ class HaChargingAssistantPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll('.panel-nav__link').forEach((link) => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
-        window.location.hash = link.getAttribute('href');
+        const setHash = this._setPanelHash || ((h) => { window.location.hash = h; });
+        setHash(link.getAttribute('href'));
         // Close mobile dropdown.
         if (links) {
           links.classList.remove('panel-nav__links--open');
