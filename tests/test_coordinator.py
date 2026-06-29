@@ -25,6 +25,18 @@ class _DataUpdateCoordinator:
         self.update_interval = update_interval
 
 
+class _MockStore:
+  """Minimal Store stand-in for isolated coordinator tests."""
+
+  def __init__(self, hass, version, key):
+      self.hass = hass
+      self.version = version
+      self.key = key
+      self.async_load = AsyncMock(return_value=None)
+      self.async_save = AsyncMock()
+      self.async_delay_save = MagicMock()
+
+
 def _install_ha_mocks() -> None:
     """Install minimal Home Assistant module stubs for isolated imports."""
     ha = types.ModuleType("homeassistant")
@@ -48,7 +60,7 @@ def _install_ha_mocks() -> None:
         "homeassistant.helpers.event": {
             "async_track_state_change_event": MagicMock(return_value=MagicMock()),
         },
-        "homeassistant.helpers.storage": {"Store": MagicMock},
+        "homeassistant.helpers.storage": {"Store": _MockStore},
         "homeassistant.helpers.entity_platform": {"AddEntitiesCallback": MagicMock},
         "homeassistant.helpers.selector": {},
         "homeassistant.components": types.ModuleType("homeassistant.components"),
@@ -118,6 +130,7 @@ def _bootstrap_charging_assistant():
     _load_package_module("battery_model", "battery_model.py")
     _load_package_module("controller", "controller.py")
     _load_package_module("electricity_price", "electricity_price.py")
+    _load_package_module("history_store", "history_store.py")
     coordinator = _load_package_module("coordinator", "coordinator.py")
     return const, coordinator
 
