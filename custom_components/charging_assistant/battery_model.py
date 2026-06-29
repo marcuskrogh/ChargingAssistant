@@ -58,9 +58,9 @@ class BatteryModel:
     soc: float = field(default=0.5, repr=True)
 
     def __post_init__(self) -> None:
-        self.capacity_kwh = max(1.0, float(self.capacity_kwh))
-        self.charge_efficiency = float(np.clip(self.charge_efficiency, 0.5, 1.0))
-        self.dt = max(60.0, float(self.dt))
+        self.capacity_kwh = max(1e-6, float(self.capacity_kwh))
+        self.charge_efficiency = float(np.clip(self.charge_efficiency, 0.0, 1.0))
+        self.dt = max(1.0, float(self.dt))
         self.soc_min = float(np.clip(self.soc_min, 0.0, 1.0))
         self.soc_max = float(np.clip(self.soc_max, self.soc_min, 1.0))
         self.soc = float(np.clip(self.soc, self.soc_min, self.soc_max))

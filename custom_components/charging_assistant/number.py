@@ -26,14 +26,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
 
 class _BaseNumber(CoordinatorEntity, NumberEntity):
-    def __init__(self, coordinator, entry, ev_name, key, name, unit, min_val, max_val, step=1.0):
+    def __init__(self, coordinator, entry, ev_name, key, name, unit, min_val, max_val=None, step=1.0):
         super().__init__(coordinator)
         self._key = key
         self._attr_name = f"{ev_name} {name}"
         self._attr_unique_id = f"{DOMAIN}_{entry.entry_id}_{key}"
         self._attr_native_unit_of_measurement = unit
         self._attr_native_min_value = min_val
-        self._attr_native_max_value = max_val
+        if max_val is not None:
+            self._attr_native_max_value = max_val
         self._attr_native_step = step
         self._attr_mode = NumberMode.BOX
 
@@ -72,7 +73,7 @@ class MinSocNumber(_BaseNumber):
 class GridLimitNumber(_BaseNumber):
     """Maximum grid import limit."""
     def __init__(self, coordinator, entry, ev_name):
-        super().__init__(coordinator, entry, ev_name, "grid_limit", "Grid Limit", UnitOfPower.KILO_WATT, 0, 100, 0.1)
+        super().__init__(coordinator, entry, ev_name, "grid_limit", "Grid Limit", UnitOfPower.KILO_WATT, 0, step=0.1)
         self._attr_icon = "mdi:transmission-tower"
 
     @property

@@ -34,7 +34,7 @@ const FIELDS = [
   {
     id: 'horizon',
     label: 'Horizon (steps)',
-    type: 'number', min: 12, max: 168, step: 1,
+    type: 'number', min: 1, step: 1,
     configKey: 'horizon',
     stateKey: 'horizon',
     description: 'Number of MPC time steps (1 step = update_interval seconds)',
@@ -42,7 +42,7 @@ const FIELDS = [
   {
     id: 'update_interval_min',
     label: 'Update interval (minutes)',
-    type: 'number', min: 15, max: 120, step: 1,
+    type: 'number', min: 1, step: 1,
     configKey: 'update_interval',
     stateKey: 'update_interval_s',
     toDisplay: v => v != null ? Math.round(v / 60) : '',
@@ -52,14 +52,14 @@ const FIELDS = [
   {
     id: 'departure_penalty',
     label: 'Departure penalty (ρ)',
-    type: 'number', min: 100, max: 100000, step: 1,
+    type: 'number', min: 0, step: 1,
     configKey: 'departure_penalty',
     description: 'Cost weight for missing the departure SoC target (larger = stricter)',
   },
   {
     id: 'grid_limit',
     label: 'Grid import limit (kW)',
-    type: 'number', min: 0, max: 100, step: 0.1,
+    type: 'number', min: 0, step: 0.1,
     configKey: 'grid_limit',
     description: 'Maximum grid import the schedule may draw (0 = unlimited)',
   },
