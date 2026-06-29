@@ -15,6 +15,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as ha_dt
 
+from .config_validation import normalize_config_value
 from .const import (
     ATTR_CAR_CONNECTED,
     ATTR_CHARGING_POWER,
@@ -959,7 +960,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         for key, value in updates.items():
             if key in mapping:
                 attr, cast = mapping[key]
-                setattr(self, attr, cast(value))
+                normalized = normalize_config_value(key, value)
+                setattr(self, attr, cast(normalized))
                 if key in battery_keys:
                     rebuild_battery = True
                 if key == "update_interval":

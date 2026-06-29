@@ -49,8 +49,10 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-def _number_box(*, min_value: float, max_value: float, step: float | str = 1.0, unit: Optional[str] = None) -> NumberSelector:
-    kwargs: Dict[str, Any] = {"min": min_value, "max": max_value, "step": step, "mode": NumberSelectorMode.BOX}
+def _number_box(*, min_value: float, max_value: float | None = None, step: float | str = 1.0, unit: Optional[str] = None) -> NumberSelector:
+    kwargs: Dict[str, Any] = {"min": min_value, "step": step, "mode": NumberSelectorMode.BOX}
+    if max_value is not None:
+        kwargs["max"] = max_value
     if unit is not None:
         kwargs["unit_of_measurement"] = unit
     return NumberSelector(NumberSelectorConfig(**kwargs))
@@ -88,10 +90,10 @@ def _ev_schema(defaults: Dict[str, Any]) -> vol.Schema:
             EntitySelectorConfig(domain=["sensor"])
         ),
         vol.Required(CONF_BATTERY_CAPACITY, default=float(defaults.get(CONF_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY))): _number_box(
-            min_value=5.0, max_value=200.0, step=0.5, unit="kWh"
+            min_value=0.1, step=0.5, unit="kWh"
         ),
         vol.Required(CONF_MAX_CHARGE_POWER, default=float(defaults.get(CONF_MAX_CHARGE_POWER, DEFAULT_MAX_CHARGE_POWER))): _number_box(
-            min_value=1.0, max_value=350.0, step=0.1, unit="kW"
+            min_value=0.0, step=0.1, unit="kW"
         ),
         vol.Required(CONF_CHARGER_TYPE, default=defaults.get(CONF_CHARGER_TYPE, DEFAULT_CHARGER_TYPE)): SelectSelector(
             SelectSelectorConfig(options=list(CHARGER_TYPES), mode=SelectSelectorMode.DROPDOWN)

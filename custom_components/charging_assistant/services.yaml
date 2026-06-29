@@ -43,7 +43,6 @@ force_charge:
       selector:
         number:
           min: 0
-          max: 480
           step: 1
           unit_of_measurement: "min"
 
