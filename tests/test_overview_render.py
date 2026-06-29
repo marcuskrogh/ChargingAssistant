@@ -10,10 +10,10 @@ OVERVIEW_JS = ROOT / "custom_components" / "charging_assistant" / "www" / "js" /
 HARNESS = ROOT / "tests" / "overview_render.harness.mjs"
 
 
-def test_overview_charge_windows_define_currency() -> None:
-    """Charge windows card must resolve currency before formatting prices."""
+def test_overview_plan_summary_defines_currency() -> None:
+    """Plan summary must resolve currency before formatting prices."""
     source = OVERVIEW_JS.read_text(encoding="utf-8")
-    start = source.index("function buildChargeWindowsCard")
+    start = source.index("function buildPlanSummary")
     end = source.index("function buildDepartureInline", start)
     block = source[start:end]
     assert "const currency = currencySymbol(state)" in block

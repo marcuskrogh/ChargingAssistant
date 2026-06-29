@@ -460,3 +460,315 @@ export function computePlanKpis(state) {
 
   return { plannedEnergyKwh, estimatedCost, finalSocPct, targetReachedMs };
 }
+
+// ── Unified Overview timeline (history → NOW → forecast) ───────────────────
+
+/**
+ * Find the start time (ms) of the cheapest contiguous `slots`-wide price window
+ * within `prices`. Scans the forecast for the lowest mean over a sliding window.
+ *
+ * @param {Array<number>} prices  - forecast prices (per interval).
+ * @param {number} dtMs           - interval length in ms.
+ * @param {number} nowMs          - forecast start time in ms.
+ * @param {number} slots          - window width in intervals (default 3).
+ * @returns {number|null} ms of the window start, or null when too few valid prices.
+ */
+export function cheapestWindowStartMs(prices, dtMs, nowMs, slots = 3) {
+  const arr = Array.isArray(prices) ? prices.map(Number) : [];
+  if (arr.length < slots) return null;
+  let bestIdx = null;
+  let bestMean = Infinity;
+  for (let i = 0; i + slots <= arr.length; i++) {
+    let sum = 0;
+    let valid = 0;
+    for (let k = 0; k < slots; k++) {
+      const v = arr[i + k];
+      if (!isNaN(v)) { sum += v; valid++; }
+    }
+    if (valid === 0) continue;
+    const m = sum / valid;
+    if (m < bestMean) { bestMean = m; bestIdx = i; }
+  }
+  return bestIdx == null ? null : nowMs + bestIdx * dtMs;
+}
+
+/**
+ * Minimal HTML legend for the unified Overview timeline (≤3 items).
+ * Swatches are aria-hidden; each colour is paired with a text label.
+ */
+export function buildTimelineLegend() {
+  return `
+    <div class="chart-legend">
+      <span class="chart-legend__item">
+        <span class="chart-legend__swatch chart-legend__swatch--soc" aria-hidden="true"></span>Battery
+      </span>
+      <span class="chart-legend__item">
+        <span class="chart-legend__swatch chart-legend__swatch--charging" aria-hidden="true"></span>Charging
+      </span>
+      <span class="chart-legend__item">
+        <span class="chart-legend__swatch chart-legend__swatch--price" aria-hidden="true"></span>Price (cheap shaded)
+      </span>
+    </div>`;
+}
+
+/**
+ * Build the unified Overview timeline as a single inline SVG on one continuous
+ * time axis: recent history left of a NOW divider, the forecast plan to its
+ * right. Returns the SVG plus a visually-hidden text summary, or a muted
+ * placeholder when no forecast data exists.
+ *
+ * Feature-detects `state.history`: when absent (e.g. the Node harness), the
+ * domain starts at NOW (forecast-only, NOW at the left edge).
+ *
+ * @param {object} state
+ * @param {object} kpis  - computeKpis(state)
+ * @param {object} plan  - computePlanKpis(state)
+ * @returns {string} HTML string.
+ */
+export function buildUnifiedTimeline(state, kpis, plan) {
+  const horizon       = state.horizon || 24;
+  const socForecast   = Array.isArray(state.soc_forecast)   ? state.soc_forecast   : [];
+  const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
+  const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
+  const dtMs          = (state.update_interval_s || 1800) * 1000;
+  const nowMs         = Date.now();
+
+  const nFc = Math.min(
+    horizon,
+    Math.max(socForecast.length, priceForecast.length, powerForecast.length, 1),
+  );
+
+  // No forecast at all → muted placeholder (mirrors buildPlanForecastCharts).
+  if (socForecast.length === 0 && priceForecast.length === 0 && powerForecast.length === 0) {
+    return '<p class="ov-empty">No forecast data yet. Waiting for the next update cycle…</p>';
+  }
+
+  const forecastEndMs = nowMs + nFc * dtMs;
+
+  // ── History (feature-detected) ─────────────────────────────────────────
+  const HIST_CAP_MS = 6 * 3600 * 1000;
+  let hist = Array.isArray(state.history)
+    ? state.history
+        .map(h => ({
+          ms: Date.parse(h.t),
+          soc: Number(h.soc),
+          power: Number(h.power),
+          conn: !!h.car_connected,
+        }))
+        .filter(h => !isNaN(h.ms) && h.ms <= nowMs)
+        .sort((a, b) => a.ms - b.ms)
+    : [];
+  const histStartMs = hist.length ? Math.max(hist[0].ms, nowMs - HIST_CAP_MS) : nowMs;
+  hist = hist.filter(h => h.ms >= histStartMs);
+
+  const domainStartMs = hist.length ? histStartMs : nowMs;
+  const domainEndMs   = forecastEndMs;
+
+  // ── Geometry ───────────────────────────────────────────────────────────
+  const W = 580, padL = 40, padR = 10, padT = 18, padB = 26;
+  const plotL = padL, plotR = W - padR, plotT = padT, plotB = 240 - padB;
+  const H = 240;
+
+  const span = (domainEndMs - domainStartMs) || 1;
+  function xOf(ms) {
+    return plotL + ((ms - domainStartMs) / span) * (plotR - plotL);
+  }
+  function socY(pct) {
+    return plotB - (Math.max(0, Math.min(100, pct)) / 100) * (plotB - plotT);
+  }
+  const nowX = xOf(nowMs);
+
+  // Per-interval x closures for forecast bands (combined domain).
+  const xLeft  = (i) => xOf(nowMs + i * dtMs);
+  const xRight = (i) => xOf(nowMs + (i + 1) * dtMs);
+
+  const minSoc    = state.min_soc_pct ?? 20;
+  const targetSoc = state.target_soc_pct ?? 80;
+  const soc       = kpis.socPct;
+
+  // ── Price scaling (B.3) ────────────────────────────────────────────────
+  const prices      = priceForecast.slice(0, nFc).map(Number);
+  const validPrices = prices.filter(v => !isNaN(v));
+  const hasPrice    = validPrices.length > 0 && Boolean(state.has_price_entity ?? true);
+  const pMax        = (validPrices.length ? Math.max(...validPrices) * 1.08 : 0) || 0.5;
+  const priceBandTop = plotB - 0.32 * (plotB - plotT);
+  function priceY(p) {
+    return plotB - (Math.max(0, p) / pMax) * (plotB - priceBandTop);
+  }
+
+  let layers = '';
+
+  // 1. Price backdrop (restrained step-line) + cheapest region.
+  let cheapestRect = '';
+  if (hasPrice && validPrices.length >= 3) {
+    const bestMs = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
+    if (bestMs != null) {
+      const bestIdx = Math.round((bestMs - nowMs) / dtMs);
+      const rx = xOf(nowMs + bestIdx * dtMs);
+      const rw = xOf(nowMs + (bestIdx + 3) * dtMs) - rx;
+      cheapestRect = `
+        <rect x="${rx.toFixed(1)}" y="${plotT.toFixed(1)}" width="${Math.max(0, rw).toFixed(1)}"
+              height="${(plotB - plotT).toFixed(1)}" fill="var(--chart-zone-cheap)"/>
+        <text x="${(rx + 4).toFixed(1)}" y="${(plotT + 9).toFixed(1)}" font-size="${CHART_FONT.now}"
+              fill="var(--status-green)" text-anchor="start">Cheapest</text>`;
+    }
+  }
+  const priceLine = hasPrice
+    ? `<g opacity="0.55">${buildPriceStepLine(prices, xLeft, xRight, priceY, nFc)
+        .replace('stroke-width="2"', 'stroke-width="1.5"')}</g>`
+    : '';
+  layers += cheapestRect + priceLine;
+
+  // 2. Charging bands — past (history) + future (forecast).
+  let pastBands = '';
+  if (hist.length) {
+    for (let i = 0; i < hist.length; i++) {
+      if (!(hist[i].power > 0.05)) continue;
+      const a = xOf(hist[i].ms);
+      const b = xOf(i + 1 < hist.length ? hist[i + 1].ms : nowMs);
+      const w = b - a;
+      if (w <= 0) continue;
+      pastBands += `<rect x="${a.toFixed(1)}" y="${plotT.toFixed(1)}" width="${w.toFixed(1)}"
+        height="${(plotB - plotT).toFixed(1)}" fill="var(--chart-charging-highlight)" fill-opacity="0.5"/>`;
+    }
+  }
+  const chargeIdx     = chargingIndices(powerForecast, nFc);
+  const futureBands   = buildChargingBands(chargeIdx, xLeft, xRight, plotT, plotB);
+  layers += pastBands + futureBands;
+
+  // 3. Gridlines + 4. reference lines (Min / Target).
+  const tickValues = [...new Set([0, minSoc, targetSoc, 100])].sort((a, b) => a - b);
+  let gridlines = '';
+  for (const pct of tickValues) {
+    const y = socY(pct);
+    gridlines += `<line x1="${plotL}" y1="${y.toFixed(1)}" x2="${plotR}" y2="${y.toFixed(1)}"
+      stroke="var(--border)" stroke-width="1" opacity="0.35"/>`;
+    if (pct === 0 || pct === 100) {
+      gridlines += `<text x="${(plotL - 6).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
+        font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}" text-anchor="end"
+        dominant-baseline="middle">${Math.round(pct)}%</text>`;
+    }
+  }
+  const minY = socY(minSoc), tgtY = socY(targetSoc);
+  const refLines = `
+    <line x1="${plotL}" y1="${tgtY.toFixed(1)}" x2="${plotR}" y2="${tgtY.toFixed(1)}"
+          stroke="var(--warning)" stroke-width="1.75" stroke-dasharray="5,4"/>
+    <text x="${(plotL - 6).toFixed(1)}" y="${tgtY.toFixed(1)}" font-size="${CHART_FONT.axis}"
+          fill="var(--warning)" text-anchor="end" dominant-baseline="middle">Target ${Math.round(targetSoc)}%</text>
+    <line x1="${plotL}" y1="${minY.toFixed(1)}" x2="${plotR}" y2="${minY.toFixed(1)}"
+          stroke="var(--alarm)" stroke-width="1.75" stroke-dasharray="5,4"/>
+    <text x="${(plotL - 6).toFixed(1)}" y="${minY.toFixed(1)}" font-size="${CHART_FONT.axis}"
+          fill="var(--alarm)" text-anchor="end" dominant-baseline="middle">Min ${Math.round(minSoc)}%</text>`;
+  layers += gridlines + refLines;
+
+  // 5. NOW divider.
+  layers += buildNowMarker({ nowX, yTop: plotT, yBottom: plotB, xMin: plotL, xMax: plotR });
+
+  // 6. SoC line — history actual (solid) + forecast continuation (dashed).
+  let socLines = '';
+  const histPts = hist
+    .filter(h => !isNaN(h.soc))
+    .map(h => `${xOf(h.ms).toFixed(1)},${socY(h.soc).toFixed(1)}`);
+  const hasHist = histPts.length >= 2;
+  if (hasHist) {
+    socLines += `<polyline points="${histPts.join(' ')}" fill="none"
+      stroke="var(--chart-soc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  const fcPts = [];
+  for (let i = 0; i < nFc; i++) {
+    const s = Number(socForecast[i]);
+    if (!isNaN(s)) fcPts.push(`${xOf(nowMs + i * dtMs).toFixed(1)},${socY(s).toFixed(1)}`);
+  }
+  if (fcPts.length >= 2) {
+    const firstX = xOf(nowMs);
+    const lastMs = nowMs + (fcPts.length - 1) * dtMs;
+    const lastX  = xOf(lastMs);
+    socLines += `<polygon points="${firstX.toFixed(1)},${plotB.toFixed(1)} ${fcPts.join(' ')} ${lastX.toFixed(1)},${plotB.toFixed(1)}"
+      fill="var(--chart-soc)" fill-opacity="0.10" stroke="none"/>`;
+    const dash = hasHist ? ' stroke-dasharray="2,3" stroke-opacity="0.85"' : '';
+    socLines += `<polyline points="${fcPts.join(' ')}" fill="none"
+      stroke="var(--chart-soc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
+  }
+  layers += socLines;
+
+  // 7. Target-reached callout.
+  let callout = '';
+  if (plan && plan.targetReachedMs != null
+      && plan.targetReachedMs >= nowMs && plan.targetReachedMs <= domainEndMs
+      && soc != null) {
+    const cx = xOf(plan.targetReachedMs);
+    const cy = socY(targetSoc);
+    const anchor = cx > W * 0.7 ? 'end' : 'start';
+    const tx = anchor === 'end' ? cx - 6 : cx + 6;
+    const label = `▲ ${Math.round(targetSoc)}% by ${_timeLabel(plan.targetReachedMs)}`;
+    callout = `
+      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="var(--accent)"/>
+      <text x="${tx.toFixed(1)}" y="${(cy - 6).toFixed(1)}" font-size="${CHART_FONT.axis}"
+            fill="var(--accent)" text-anchor="${anchor}">${label}</text>`;
+  }
+  layers += callout;
+
+  // 8. Departure marker.
+  let depMarker = '';
+  const depMs = state.departure_time ? Date.parse(state.departure_time) : NaN;
+  if (!isNaN(depMs) && depMs >= domainStartMs && depMs <= domainEndMs) {
+    const dx = xOf(depMs);
+    depMarker = `<line x1="${dx.toFixed(1)}" y1="${plotT.toFixed(1)}" x2="${dx.toFixed(1)}" y2="${plotB.toFixed(1)}"
+      stroke="var(--text-secondary)" stroke-width="1" stroke-dasharray="2,3" opacity="0.7"/>`;
+    if (Math.abs(dx - nowX) >= 28) {
+      depMarker += `<text x="${dx.toFixed(1)}" y="${(plotT - 3).toFixed(1)}" font-size="${CHART_FONT.now}"
+        fill="var(--text-secondary)" text-anchor="middle">Dep ${_timeLabel(depMs)}</text>`;
+    }
+  }
+  layers += depMarker;
+
+  // 9. X-axis time ticks (whole domain).
+  const TICKS = (typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 600) ? 4 : 5;
+  let xTicks = '';
+  for (let k = 0; k <= TICKS; k++) {
+    const ms = domainStartMs + (k / TICKS) * (domainEndMs - domainStartMs);
+    const x  = xOf(ms);
+    const d  = new Date(ms);
+    const isMidnight = d.getHours() === 0 && d.getMinutes() === 0;
+    const anchor = k === 0 ? 'start' : k === TICKS ? 'end' : 'middle';
+    xTicks += `<text x="${x.toFixed(1)}" y="${(plotB + 14).toFixed(1)}" font-size="${CHART_FONT.tick}"
+      font-family="var(--font-mono)" text-anchor="${anchor}"
+      fill="${isMidnight ? 'var(--text-secondary)' : CHART_TICK_COLOR}"
+      font-weight="${isMidnight ? '600' : '400'}">${_timeLabel(ms)}</text>`;
+  }
+  layers += xTicks;
+
+  // ── Accessibility summary ──────────────────────────────────────────────
+  const clauses = [];
+  if (soc != null) clauses.push(`Battery ${Math.round(soc)}% now`);
+  if (plan && plan.targetReachedMs != null) {
+    clauses.push(`charging plan reaches ${Math.round(targetSoc)}% by ${_timeLabel(plan.targetReachedMs)}`);
+  }
+  if (hasPrice && validPrices.length >= 3) {
+    const bestMs = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
+    if (bestMs != null) clauses.push(`cheapest window around ${_timeLabel(bestMs)}`);
+  }
+  if (plan && plan.plannedEnergyKwh != null && plan.plannedEnergyKwh > 0) {
+    const costStr = plan.estimatedCost != null ? ` for ~${plan.estimatedCost.toFixed(2)}` : '';
+    clauses.push(`${plan.plannedEnergyKwh.toFixed(1)} kWh planned${costStr}`);
+  }
+  const summary = (clauses.join('; ') || 'Charging plan timeline') + '.';
+
+  const svg = `<svg class="chart-svg ov-timeline-svg" role="img" aria-label="${_escAttr(summary)}"
+      viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
+      style="width:100%;height:auto;display:block;overflow:visible;">
+      ${layers}
+    </svg>
+    <p class="ov-sr-summary">${summary}</p>`;
+  return svg;
+}
+
+/** HH:MM label for a ms timestamp (24h). */
+function _timeLabel(ms) {
+  return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+/** Escape a string for use inside an HTML attribute (aria-label). */
+function _escAttr(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
