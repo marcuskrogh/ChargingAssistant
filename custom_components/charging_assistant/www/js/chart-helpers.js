@@ -719,6 +719,41 @@ function _timelineAwayBands(constraints, xOf, yTop, yBottom) {
   return svg;
 }
 
+/**
+ * Shared time-axis for stacked overview plots.
+ * Tick marks align across price (top) and SoC (bottom); labels render only on SoC.
+ */
+function _timelineXAxis({
+  plotL,
+  plotR,
+  domainStartMs,
+  domainEndMs,
+  xOf,
+  axisY,
+  tickCount,
+  withLabels = false,
+}) {
+  let svg = `<line x1="${plotL}" y1="${axisY.toFixed(1)}" x2="${plotR}" y2="${axisY.toFixed(1)}"
+    stroke="${CHART_GRID_COLOR}" stroke-width="1"/>`;
+  for (let k = 0; k <= tickCount; k++) {
+    const ms = domainStartMs + (k / tickCount) * (domainEndMs - domainStartMs);
+    const x = xOf(ms);
+    const d = new Date(ms);
+    const isMidnight = d.getHours() === 0 && d.getMinutes() === 0;
+    const tickLen = withLabels ? 5 : 4;
+    svg += `<line x1="${x.toFixed(1)}" y1="${axisY.toFixed(1)}" x2="${x.toFixed(1)}"
+      y2="${(axisY + tickLen).toFixed(1)}" stroke="${CHART_TICK_COLOR}" stroke-width="1"/>`;
+    if (withLabels) {
+      const anchor = k === 0 ? 'start' : k === tickCount ? 'end' : 'middle';
+      svg += `<text x="${x.toFixed(1)}" y="${(axisY + 16).toFixed(1)}" font-size="${CHART_FONT.tick}"
+        font-family="var(--font-mono)" text-anchor="${anchor}"
+        fill="${isMidnight ? 'var(--text-secondary)' : CHART_TICK_COLOR}"
+        font-weight="${isMidnight ? '600' : '400'}">${_timeLabel(ms)}</text>`;
+    }
+  }
+  return svg;
+}
+
 /** Departure vertical markers shared across stacked timeline plots. */
 function _timelineDepartureMarkers(constraints, xOf, nowX, plotL, plotR, yTop, yBottom, { labels = false } = {}) {
   let svg = '';
@@ -806,6 +841,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const currency  = currencySymbol(state);
 
   const constraints = computeTimelineConstraints(state, domainStartMs, domainEndMs);
+  const xTickCount = (typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 600) ? 4 : 5;
 
   // ── Price scaling (include current price in domain) ────────────────────
   const prices      = priceForecast.slice(0, nFc).map(Number);
@@ -820,7 +856,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const avgPrice = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
 
   // ── Chart 1: Price (top) ───────────────────────────────────────────────
-  const PH = 150, pPadT = 14, pPadB = 6;
+  const PH = 154, pPadT = 14, pPadB = 10;
   const pChartH = PH - pPadT - pPadB;
   const pPlotB = pPadT + pChartH;
   const priceClipId = 'ovPriceClip';
@@ -905,48 +941,27 @@ export function buildUnifiedTimeline(state, kpis, plan) {
          fill="var(--chart-price-line,#8fb8ad)"/>`
     : '';
 
+  const priceXAxis = _timelineXAxis({
+    plotL, plotR, domainStartMs, domainEndMs, xOf,
+    axisY: pPlotB, tickCount: xTickCount, withLabels: false,
+  });
+
   const priceLayers = `
     <g clip-path="url(#${priceClipId})">
       ${priceAway}${zoneBg}${cheapestRect}${priceCharging}
     </g>
-    ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${priceLine}${priceNowDot}${cheapestLabel}`;
+    ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${priceLine}${priceNowDot}${cheapestLabel}${priceXAxis}`;
 
-  const priceSvg = hasPrice
-    ? `
-    <div class="chart-mini chart-mini--price">
-      <div class="chart-mini__header">
-        <span class="chart-mini__title">Price</span>
-        <span class="chart-mini__subtitle">${currency}/kWh</span>
-      </div>
-      <svg class="chart-svg chart-svg--price ov-timeline-price" viewBox="0 0 ${W} ${PH}"
+  const pricePlotSvg = hasPrice
+    ? `<svg class="chart-svg chart-svg--price ov-timeline-price" viewBox="0 0 ${W} ${PH}"
            xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
            style="width:100%;height:${PH}px;display:block;overflow:visible;">
         ${priceClipDef}${priceLayers}
-      </svg>
-    </div>`
+      </svg>`
     : '';
 
-  // ── Shared X-axis (between price and SoC) ──────────────────────────────
-  const AH = 20;
-  const TICKS = (typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 600) ? 4 : 5;
-  let xTicks = '';
-  for (let k = 0; k <= TICKS; k++) {
-    const ms = domainStartMs + (k / TICKS) * (domainEndMs - domainStartMs);
-    const x  = xOf(ms);
-    const d  = new Date(ms);
-    const isMidnight = d.getHours() === 0 && d.getMinutes() === 0;
-    const anchor = k === 0 ? 'start' : k === TICKS ? 'end' : 'middle';
-    xTicks += `<text x="${x.toFixed(1)}" y="16" font-size="${CHART_FONT.tick}"
-      font-family="var(--font-mono)" text-anchor="${anchor}"
-      fill="${isMidnight ? 'var(--text-secondary)' : CHART_TICK_COLOR}"
-      font-weight="${isMidnight ? '600' : '400'}">${_timeLabel(ms)}</text>`;
-  }
-  const axisSvg = `<svg class="chart-svg ov-timeline-axis" viewBox="0 0 ${W} ${AH}"
-    xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
-    style="width:100%;height:${AH}px;display:block;">${xTicks}</svg>`;
-
   // ── Chart 2: SoC (bottom) ─────────────────────────────────────────────
-  const SH = 180, sPadT = 16, sPadB = 8;
+  const SH = 192, sPadT = 4, sPadB = 20;
   const sChartH = SH - sPadT - sPadB;
   const sPlotB = sPadT + sChartH;
   const socClipId = 'ovSocClip';
@@ -1041,23 +1056,48 @@ export function buildUnifiedTimeline(state, kpis, plan) {
             fill="var(--accent)" text-anchor="${anchor}">${label}</text>`;
   }
 
+  const socXAxis = _timelineXAxis({
+    plotL, plotR, domainStartMs, domainEndMs, xOf,
+    axisY: sPlotB, tickCount: xTickCount, withLabels: true,
+  });
+
   const socLayers = `
     <g clip-path="url(#${socClipId})">
       ${socAway}${socCharging}
     </g>
-    ${socGridlines}${socNowMarker}${socDepMarkers}${refLines}${socLines}${callout}`;
+    ${socGridlines}${socNowMarker}${socDepMarkers}${refLines}${socLines}${callout}${socXAxis}`;
 
-  const socSvg = `
+  const socPlotSvg = `<svg class="chart-svg chart-svg--soc ov-timeline-soc" viewBox="0 0 ${W} ${SH}"
+           xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
+           style="width:100%;height:${SH}px;display:block;overflow:visible;">
+        ${socClipDef}${socLayers}
+      </svg>`;
+
+  const timelinePanel = hasPrice
+    ? `
+    <div class="ov-timeline-panel">
+      <div class="ov-timeline-headers">
+        <div class="chart-mini__header ov-timeline-header ov-timeline-header--price">
+          <span class="chart-mini__title">Price</span>
+          <span class="chart-mini__subtitle">${currency}/kWh</span>
+        </div>
+        <div class="chart-mini__header ov-timeline-header ov-timeline-header--soc">
+          <span class="chart-mini__title">Battery Level</span>
+          <span class="chart-mini__subtitle">SoC</span>
+        </div>
+      </div>
+      <div class="ov-timeline-plots">
+        ${pricePlotSvg}
+        ${socPlotSvg}
+      </div>
+    </div>`
+    : `
     <div class="chart-mini chart-mini--soc">
       <div class="chart-mini__header">
         <span class="chart-mini__title">Battery Level</span>
         <span class="chart-mini__subtitle">SoC</span>
       </div>
-      <svg class="chart-svg chart-svg--soc ov-timeline-soc" viewBox="0 0 ${W} ${SH}"
-           xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
-           style="width:100%;height:${SH}px;display:block;overflow:visible;">
-        ${socClipDef}${socLayers}
-      </svg>
+      ${socPlotSvg}
     </div>`;
 
   // ── Accessibility summary ──────────────────────────────────────────────
@@ -1078,7 +1118,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
 
   return `
     <div class="chart-stack ov-timeline-stack" role="img" aria-label="${_escAttr(summary)}">
-      ${priceSvg}${axisSvg}${socSvg}
+      ${timelinePanel}
       <p class="ov-sr-summary">${summary}</p>
     </div>`;
 }

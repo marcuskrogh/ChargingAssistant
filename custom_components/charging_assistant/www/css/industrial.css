@@ -1876,12 +1876,38 @@ input[type="checkbox"].toggle:checked::after {
   width: 100%;
 }
 
-.ov-timeline-stack .chart-mini--price {
+.ov-timeline-panel {
+  width: 100%;
+}
+
+.ov-timeline-headers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.ov-timeline-header {
   margin-bottom: 0;
 }
 
-.ov-timeline-stack .ov-timeline-axis {
-  margin: 2px 0;
+.ov-timeline-header--soc {
+  text-align: right;
+}
+
+.ov-timeline-plots {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  line-height: 0;
+}
+
+.ov-timeline-plots .chart-svg--price {
+  margin-bottom: 0;
+}
+
+.ov-timeline-plots .chart-svg--soc {
+  margin-top: 0;
 }
 
 .ov-timeline-stack .chart-svg--price,
