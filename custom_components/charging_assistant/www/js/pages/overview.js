@@ -282,16 +282,62 @@ function formatOccurrenceDetail(occ) {
   return `${time} → ${target}%`;
 }
 
+function overviewScheduleSummary(sched) {
+  if (sched.type === 'away') {
+    const start = sched.away_start || '';
+    const end = sched.away_end || '';
+    const days = Array.isArray(sched.days) && sched.days.length > 0
+      ? `${sched.days.length}d/wk`
+      : '';
+    const parts = ['Away'];
+    if (start && end) parts.push(`${start}–${end}`);
+    if (days) parts.push(days);
+    return parts.join(' · ');
+  }
+  const time = sched.time || '';
+  const soc = sched.target_soc != null ? `${Math.round(sched.target_soc)}%` : '';
+  const parts = ['Departure'];
+  if (time) parts.push(time);
+  if (soc) parts.push(`→ ${soc}`);
+  return parts.join(' · ');
+}
+
 function buildTodayScheduleCard(state) {
   const today = todayDateStr();
   const occurrences = todayOccurrences(state);
 
   if (occurrences.length === 0) {
+    const allSchedules = Array.isArray(state.schedules) ? state.schedules : [];
+    const enabled = allSchedules.filter(s => s.enabled !== false);
+    if (enabled.length === 0) {
+      return `
+        <div class="card ov-today-schedule" style="margin-bottom:16px;">
+          <div class="card-header"><span class="card-title">Today&rsquo;s schedule</span></div>
+          <div class="card-body">
+            <p class="ov-today-empty">No departures or away windows scheduled for today.</p>
+          </div>
+        </div>`;
+    }
+    const summaryItems = enabled.map(s => {
+      const typeLabel = s.type === 'away' ? 'Away' : 'Departure';
+      const name = s.name ? `<span class="ov-today-item__name">${s.name}</span>` : '';
+      return `
+        <div class="ov-today-item">
+          <div class="ov-today-item__main">
+            <span class="ov-today-item__type">${typeLabel}</span>
+            ${name}
+            <span class="ov-today-item__detail">${overviewScheduleSummary(s)}</span>
+          </div>
+          <div class="ov-today-item__actions">
+            <a class="btn-secondary btn-sm" href="#schedule/edit/${s.id || ''}">Edit</a>
+          </div>
+        </div>`;
+    }).join('');
     return `
       <div class="card ov-today-schedule" style="margin-bottom:16px;">
-        <div class="card-header"><span class="card-title">Today&rsquo;s schedule</span></div>
+        <div class="card-header"><span class="card-title">Schedules</span></div>
         <div class="card-body">
-          <p class="ov-today-empty">No departures or away windows scheduled for today.</p>
+          <div class="ov-today-list">${summaryItems}</div>
         </div>
       </div>`;
   }
