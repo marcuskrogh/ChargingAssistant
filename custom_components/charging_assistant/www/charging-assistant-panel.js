@@ -16,7 +16,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '14';
+  return '16';
 })();
 
 const IMPORT_MAP_ID = 'charging-assistant-importmap';
@@ -26,16 +26,24 @@ const IMPORT_MAP_ID = 'charging-assistant-importmap';
  * loaded with `?v=PANEL_VERSION`, but their static `import '../foo.js'`
  * dependencies resolve to bare URLs and can stay cached across releases —
  * which surfaces as "does not provide an export named …" after an update.
+ *
+ * The map lives in document.head and survives HA sidebar navigation (the panel
+ * element is destroyed/recreated but the page is not reloaded).  Always refresh
+ * it when the version tag changes so a stale map cannot pin submodules to an
+ * older ?v= and leave the remounted panel blank until a manual refresh.
  */
 function _ensureImportMap(version) {
   const head = document?.head;
   if (!head?.prepend || typeof document.getElementById !== 'function') return;
-  if (document.getElementById(IMPORT_MAP_ID)) return;
   const v = version || PANEL_VERSION;
+  const existing = document.getElementById(IMPORT_MAP_ID);
+  if (existing?.dataset?.version === v) return;
+  existing?.remove();
   const tag = (path) => `${BASE_PATH}${path}?v=${v}`;
   const script = document.createElement('script');
   script.id = IMPORT_MAP_ID;
   script.type = 'importmap';
+  script.dataset.version = v;
   script.textContent = JSON.stringify({
     scopes: {
       [`${BASE_PATH}/js/pages/`]: {
@@ -49,7 +57,7 @@ function _ensureImportMap(version) {
       },
     },
   });
-  document.head.prepend(script);
+  head.prepend(script);
 }
 
 // Poll interval: refresh panel state from the backend every 60 s.
@@ -80,9 +88,18 @@ class HaChargingAssistantPanel extends HTMLElement {
     // Stable reference so the same listener can be added/removed across
     // disconnect/reconnect cycles without accumulating duplicates.
     this._onHashChange = () => this._updateActiveNav();
+    // Paint immediately so sidebar navigation never shows a blank white host
+    // while HA is wiring properties or dynamic imports are in flight.
+    this._renderBootPlaceholder();
   }
 
   // ── HA lifecycle ────────────────────────────────────────────────────────
+
+  _ensureBoot() {
+    if (this._hass && this.isConnected && !this._router && !this._booting) {
+      this._boot();
+    }
+  }
 
   set hass(hass) {
     this._hass = hass;
@@ -95,9 +112,8 @@ class HaChargingAssistantPanel extends HTMLElement {
     if (this._router) {
       // Refresh state on every hass update (entities may have changed).
       this._fetchState();
-    } else if (this.isConnected && hass && !this._booting) {
-      // Properties may arrive after appendChild in some HA versions.
-      this._boot();
+    } else {
+      this._ensureBoot();
     }
   }
 
@@ -118,6 +134,9 @@ class HaChargingAssistantPanel extends HTMLElement {
     if ('hass' in props) this.hass = props.hass;
     if ('narrow' in props) this.narrow = props.narrow;
     if ('panel' in props) this.panel = props.panel;
+    // HA normally calls setProperties before appendChild, but some frontend
+    // paths deliver a batched update after connect — cover both orderings.
+    this._ensureBoot();
   }
 
   _startBootWatchdog(generation) {
@@ -146,9 +165,7 @@ class HaChargingAssistantPanel extends HTMLElement {
   connectedCallback() {
     // HA sets panel properties before appendChild and may not call set hass
     // again when the hass object reference is unchanged — boot here instead.
-    if (this._hass && !this._router && !this._booting) {
-      this._boot();
-    }
+    this._ensureBoot();
   }
 
   disconnectedCallback() {
@@ -362,6 +379,23 @@ class HaChargingAssistantPanel extends HTMLElement {
 
   // ── Shell ────────────────────────────────────────────────────────────────
 
+  _renderBootPlaceholder() {
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          min-height: 100%;
+          background: #1a1d23;
+          color: #9aa0a8;
+          font-family: 'Roboto', 'Noto', sans-serif;
+        }
+      </style>
+      <div class="loading" style="padding:24px;font-size:13px;letter-spacing:0.06em;">
+        INITIALIZING...
+      </div>
+    `;
+  }
+
   _renderShell() {
     this.shadowRoot.innerHTML = `
       <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -545,4 +579,6 @@ class HaChargingAssistantPanel extends HTMLElement {
   }
 }
 
-customElements.define('ha-charging-assistant-panel', HaChargingAssistantPanel);
+if (!customElements.get('ha-charging-assistant-panel')) {
+  customElements.define('ha-charging-assistant-panel', HaChargingAssistantPanel);
+}
