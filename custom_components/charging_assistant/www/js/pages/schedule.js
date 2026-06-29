@@ -227,14 +227,34 @@ function defaultDatetimeLocal() {
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
 
+// Hour marks shown as labels on the shared time axis.
+const AXIS_HOURS = [0, 6, 12, 18, 24];
+
 function dayLabel(date) {
   const dow = DAY_NAMES[scheduleDayIndex(date)];
-  return `${dow} ${date.getDate()}`;
+  return `<span class="sch-timeline__day-dow">${dow}</span><span class="sch-timeline__day-num">${date.getDate()}</span>`;
+}
+
+function buildAxisHtml() {
+  const ticks = AXIS_HOURS.map((h) => {
+    const pct = (h / 24) * 100;
+    let transform = 'translateX(-50%)';
+    if (h === 0) transform = 'translateX(0)';
+    else if (h === 24) transform = 'translateX(-100%)';
+    const label = `${String(h % 24).padStart(2, '0')}:00`;
+    return `<span class="sch-timeline__axis-tick" style="left:${pct}%;transform:${transform}">${label}</span>`;
+  }).join('');
+  return `
+    <div class="sch-timeline__axis-row">
+      <div class="sch-timeline__axis-spacer"></div>
+      <div class="sch-timeline__axis">${ticks}</div>
+    </div>`;
 }
 
 function buildTimelineHtml(schedules, skips) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const todayStr = dateStrFromDate(today);
   const occurrences = expandSchedulesForRange(schedules, today, TIMELINE_DAYS, skips);
 
   const byDate = new Map();
@@ -250,35 +270,56 @@ function buildTimelineHtml(schedules, skips) {
     else if (occ.type === 'departure') bucket.departures.push(occ);
   }
 
-  const dayColumns = [...byDate.values()].map(({ date, away, departures }) => {
+  const now = new Date();
+  const nowPct = ((now.getHours() * 60 + now.getMinutes()) / 1440) * 100;
+
+  const dayRows = [...byDate.values()].map(({ date, away, departures }) => {
     const dateStr = dateStrFromDate(date);
+    const isToday = dateStr === todayStr;
+
     const awayBands = away.map((occ) => {
       const startMin = parseTimeToMinutes(occ.away_start);
       let endMin = parseTimeToMinutes(occ.away_end);
       if (endMin <= startMin) endMin += 1440;
       const left = minutesToPercent(startMin);
-      const width = minutesToPercent(endMin - startMin);
+      const width = Math.min(100 - left, minutesToPercent(endMin - startMin));
       const sid = occ.schedule_id || '';
+      const showLabel = width >= 16;
+      const inner = showLabel
+        ? `<span class="sch-timeline__away-label">${occ.away_start}–${occ.away_end}</span>`
+        : '';
       return `<button type="button" class="sch-timeline__away-band"
         style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"
         data-schedule-id="${sid}" title="Away ${occ.away_start}–${occ.away_end}"
-        aria-label="Edit away schedule"></button>`;
+        aria-label="Edit away schedule ${occ.away_start} to ${occ.away_end}">${inner}</button>`;
     }).join('');
 
     const depMarkers = departures.map((occ) => {
       const left = minutesToPercent(parseTimeToMinutes(occ.time));
       const soc = Math.round(occ.target_soc ?? 80);
       const sid = occ.schedule_id || '';
-      return `<button type="button" class="sch-timeline__dep-marker"
+      const flagSide = left > 78 ? ' sch-timeline__dep-marker--flip' : '';
+      return `<button type="button" class="sch-timeline__dep-marker${flagSide}"
         style="left:${left.toFixed(2)}%"
         data-schedule-id="${sid}" title="Departure ${occ.time} → ${soc}%"
-        aria-label="Edit departure at ${occ.time}"></button>`;
+        aria-label="Edit departure at ${occ.time} targeting ${soc} percent">
+        <span class="sch-timeline__dep-flag">
+          <span class="sch-timeline__dep-time">${occ.time}</span>
+          <span class="sch-timeline__dep-soc">${soc}%</span>
+        </span>
+      </button>`;
     }).join('');
 
+    const nowLine = isToday
+      ? `<div class="sch-timeline__now" style="left:${nowPct.toFixed(2)}%" aria-hidden="true"></div>`
+      : '';
+    const todayClass = isToday ? ' sch-timeline__day--today' : '';
+
     return `
-      <div class="sch-timeline__day" data-date="${dateStr}">
+      <div class="sch-timeline__day${todayClass}" data-date="${dateStr}">
         <div class="sch-timeline__day-label">${dayLabel(date)}</div>
         <div class="sch-timeline__day-track">
+          ${nowLine}
           ${awayBands}
           ${depMarkers}
         </div>
@@ -287,7 +328,15 @@ function buildTimelineHtml(schedules, skips) {
 
   return `
     <div class="sch-timeline" role="region" aria-label="7-day schedule timeline">
-      <div class="sch-timeline__days">${dayColumns}</div>
+      <div class="sch-timeline__head">
+        <span class="sch-timeline__heading">7-day overview</span>
+        <div class="sch-timeline__legend">
+          <span class="sch-timeline__legend-item"><span class="sch-timeline__legend-swatch sch-timeline__legend-swatch--away"></span>Away</span>
+          <span class="sch-timeline__legend-item"><span class="sch-timeline__legend-swatch sch-timeline__legend-swatch--dep"></span>Departure</span>
+        </div>
+      </div>
+      ${buildAxisHtml()}
+      <div class="sch-timeline__days">${dayRows}</div>
     </div>`;
 }
 
