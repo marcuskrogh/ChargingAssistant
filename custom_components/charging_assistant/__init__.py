@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.storage import Store
 from homeassistant.components import websocket_api
+from homeassistant.util import dt as ha_dt
 import voluptuous as vol
 
 from .const import (
@@ -402,6 +403,40 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "recalculate_failed", str(err))
 
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/skip_schedule_date",
+        vol.Optional("date"): str,
+    })
+    @websocket_api.async_response
+    async def ws_skip_schedule_date(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            date_str = msg.get("date")
+            if not date_str:
+                date_str = ha_dt.now().strftime("%Y-%m-%d")
+            c.skip_schedule_for_date(date_str)
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True, "date": date_str})
+        except Exception as err:
+            connection.send_error(msg["id"], "skip_schedule_date_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/resume_schedule_date",
+        vol.Optional("date"): str,
+    })
+    @websocket_api.async_response
+    async def ws_resume_schedule_date(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            date_str = msg.get("date")
+            if not date_str:
+                date_str = ha_dt.now().strftime("%Y-%m-%d")
+            c.resume_schedule_for_date(date_str)
+            await c.async_refresh()
+            connection.send_result(msg["id"], {"ok": True, "date": date_str})
+        except Exception as err:
+            connection.send_error(msg["id"], "resume_schedule_date_failed", str(err))
+
     websocket_api.async_register_command(hass, ws_get_state)
     websocket_api.async_register_command(hass, ws_set_departure)
     websocket_api.async_register_command(hass, ws_set_smart_charging)
@@ -409,6 +444,8 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_update_config)
     websocket_api.async_register_command(hass, ws_get_schedules)
     websocket_api.async_register_command(hass, ws_save_schedules)
+    websocket_api.async_register_command(hass, ws_skip_schedule_date)
+    websocket_api.async_register_command(hass, ws_resume_schedule_date)
     websocket_api.async_register_command(hass, ws_set_soc)
     websocket_api.async_register_command(hass, ws_force_charge)
     websocket_api.async_register_command(hass, ws_cancel_force_charge)

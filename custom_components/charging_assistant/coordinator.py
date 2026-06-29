@@ -39,6 +39,7 @@ from .const import (
     CONF_CAR_MAX_SOC,
     CONF_MIN_SOC,
     CONF_PERSISTED_SCHEDULES,
+    CONF_PERSISTED_SKIP_DATES,
     CONF_PLOT_FORECAST_HOURS,
     CONF_PLOT_HISTORY_HOURS,
     CONF_PRICE_ENTITY,
@@ -112,6 +113,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._car_max_soc_pct: float = float(_get(CONF_CAR_MAX_SOC, DEFAULT_CAR_MAX_SOC))
         self._smart_charging_enabled: bool = bool(_get(CONF_SMART_CHARGING_ENABLED, DEFAULT_SMART_CHARGING_ENABLED))
         self._schedules: List[Dict] = list(_get(CONF_PERSISTED_SCHEDULES, []) or [])
+        self._schedule_skip_dates: List[str] = list(_get(CONF_PERSISTED_SKIP_DATES, []) or [])
         self._plot_history_hours: float = float(_get(CONF_PLOT_HISTORY_HOURS, DEFAULT_PLOT_HISTORY_HOURS))
         self._plot_forecast_hours: float = float(_get(CONF_PLOT_FORECAST_HOURS, DEFAULT_PLOT_FORECAST_HOURS))
 
@@ -267,7 +269,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             optimal_power_kw = self._max_charge_power
         elif self._smart_charging_enabled:
             departure_step = self._compute_departure_step(now)
-            avail = [True] * self._horizon
+            avail = self._compute_availability(now)
 
             try:
                 solution = self._controller.solve(
@@ -417,6 +419,56 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         step = int(delta_s / dt_s)
         return min(step, self._horizon)
 
+    @staticmethod
+    def _parse_hhmm(time_str: str) -> Optional[tuple]:
+        """Parse 'HH:MM' into (hour, minute) or None."""
+        try:
+            parts = str(time_str).split(":")
+            return int(parts[0]), int(parts[1])
+        except (ValueError, AttributeError, IndexError):
+            return None
+
+    def _is_schedule_skipped_on_date(self, dt: datetime) -> bool:
+        return dt.strftime("%Y-%m-%d") in self._schedule_skip_dates
+
+    def _is_charging_allowed_at(self, dt: datetime) -> bool:
+        """False when dt falls inside an active away window on a scheduled day."""
+        if self._is_schedule_skipped_on_date(dt):
+            return True
+        weekday = dt.weekday()
+        t = dt.time().replace(second=0, microsecond=0)
+        for sched in self._schedules:
+            if not sched.get("enabled", True):
+                continue
+            days = sched.get("days", list(range(7)))
+            if weekday not in days:
+                continue
+            away_start = sched.get("away_start")
+            away_end = sched.get("away_end")
+            if not away_start or not away_end:
+                continue
+            start = self._parse_hhmm(away_start)
+            end = self._parse_hhmm(away_end)
+            if start is None or end is None:
+                continue
+            start_t = dt.replace(hour=start[0], minute=start[1], second=0, microsecond=0).time()
+            end_t = dt.replace(hour=end[0], minute=end[1], second=0, microsecond=0).time()
+            if start_t <= end_t:
+                if start_t <= t < end_t:
+                    return False
+            elif t >= start_t or t < end_t:
+                # Overnight window (e.g. 22:00–06:00)
+                return False
+        return True
+
+    def _compute_availability(self, now: datetime) -> List[bool]:
+        """Per-horizon-step mask: False when charging is blocked by an away window."""
+        dt_s = self._update_interval_s
+        return [
+            self._is_charging_allowed_at(now + timedelta(seconds=i * dt_s))
+            for i in range(self._horizon)
+        ]
+
     def _resolve_next_departure(self, now: datetime) -> Optional[datetime]:
         if self._departure_time is not None:
             if self._departure_time > now:
@@ -433,18 +485,23 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 continue
             days = sched.get("days", list(range(7)))
             time_str = sched.get("time", "07:00")
-            try:
-                h, m = (int(x) for x in time_str.split(":")[:2])
-            except (ValueError, AttributeError):
+            parsed = self._parse_hhmm(time_str)
+            if parsed is None:
                 continue
+            h, m = parsed
             for offset in range(8):
                 candidate = (now + timedelta(days=offset)).replace(
                     hour=h, minute=m, second=0, microsecond=0
                 )
-                if candidate > now and candidate.weekday() in days:
-                    if best is None or candidate < best:
-                        best = candidate
-                    break
+                if candidate <= now:
+                    continue
+                if candidate.weekday() not in days:
+                    continue
+                if self._is_schedule_skipped_on_date(candidate):
+                    continue
+                if best is None or candidate < best:
+                    best = candidate
+                break
         return best
 
     # ------------------------------------------------------------------
@@ -489,8 +546,35 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     def get_schedules(self) -> List[Dict]:
         return list(self._schedules)
 
+    def get_schedule_skip_dates(self) -> List[str]:
+        return list(self._schedule_skip_dates)
+
     def save_schedules(self, schedules: List[Dict]) -> None:
         self._schedules = list(schedules)
+        self._persist_runtime_state()
+
+    def skip_schedule_for_date(self, date_str: str) -> None:
+        """Skip recurring schedule constraints for a calendar day (YYYY-MM-DD)."""
+        if date_str not in self._schedule_skip_dates:
+            self._schedule_skip_dates.append(date_str)
+            self._schedule_skip_dates.sort()
+            self._persist_runtime_state()
+
+    def resume_schedule_for_date(self, date_str: str) -> None:
+        """Re-enable recurring schedule for a previously skipped day."""
+        if date_str in self._schedule_skip_dates:
+            self._schedule_skip_dates.remove(date_str)
+            self._persist_runtime_state()
+
+    def _persist_runtime_state(self) -> None:
+        """Write schedules and skip dates back to the config entry."""
+        entry = self._entry
+        new_data = {
+            **entry.data,
+            CONF_PERSISTED_SCHEDULES: list(self._schedules),
+            CONF_PERSISTED_SKIP_DATES: list(self._schedule_skip_dates),
+        }
+        self.hass.config_entries.async_update_entry(entry, data=new_data)
 
     def get_config(self) -> Dict[str, Any]:
         return {
@@ -665,4 +749,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "has_car_connected_sensor": bool(self._car_connected_sensor),
             "has_price_entity": bool(self._price_entity),
             "manual_soc_set": self._manual_soc_pct is not None,
+            "schedules": list(self._schedules),
+            "schedule_skip_dates": list(self._schedule_skip_dates),
         }

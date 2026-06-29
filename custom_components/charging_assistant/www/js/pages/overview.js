@@ -201,6 +201,87 @@ function buildPlanSummary(state, plan) {
   `;
 }
 
+// ── System status card (connection & data sources) ─────────────────────────
+
+function buildSystemStatusCard(state, kpis) {
+  const pluggedIn    = kpis.pluggedIn;
+  const carReachable = kpis.carReachable;
+  const smartOn      = kpis.systemEnabled;
+  const advisory     = Boolean(state.advisory_mode);
+  const hasPriceEnt  = Boolean(state.has_price_entity);
+  const hasForecast  = Array.isArray(state.price_forecast) && state.price_forecast.length > 0;
+  const priceOk      = hasPriceEnt && hasForecast && kpis.priceNow != null;
+  const currency     = currencySymbol(state);
+
+  function row(label, value, statusClass) {
+    return `
+      <div class="ov-status-row">
+        <span class="ov-status-row__label">${label}</span>
+        <span class="ov-status-row__value ov-status-row__value--${statusClass}">
+          <span class="ov-status-dot ov-status-dot--${statusClass}" aria-hidden="true"></span>
+          ${value}
+        </span>
+      </div>`;
+  }
+
+  const plugLabel = pluggedIn ? 'Plugged in' : 'Not plugged in';
+  const plugClass = pluggedIn ? 'ok' : 'warn';
+  const locLabel  = pluggedIn ? 'At charger' : 'Away from charger';
+  const locClass  = pluggedIn ? 'ok' : 'neutral';
+  const reachLabel = carReachable ? 'Car data OK' : 'Car offline';
+  const reachClass = carReachable ? 'ok' : 'neutral';
+  const priceLabel = !hasPriceEnt
+    ? 'No price entity'
+    : (priceOk ? `${formatPrice(kpis.priceNow, currency)} now` : 'No price data');
+  const priceClass = priceOk ? 'ok' : (hasPriceEnt ? 'warn' : 'neutral');
+  const smartLabel = smartOn ? 'On' : 'Off';
+  const smartClass = smartOn ? 'ok' : 'neutral';
+
+  return `
+    <div class="card ov-system-status" style="margin-bottom:16px;">
+      <div class="card-header"><span class="card-title">System status</span></div>
+      <div class="card-body">
+        ${row('Plug', plugLabel, plugClass)}
+        ${row('Location', locLabel, locClass)}
+        ${row('Car data', reachLabel, reachClass)}
+        ${row('Price data', priceLabel, priceClass)}
+        ${row('Smart charging', smartLabel, smartClass)}
+        ${ advisory ? row('Mode', 'Advisory — plan only', 'warn') : '' }
+      </div>
+    </div>`;
+}
+
+function todayDateStr() {
+  const d = new Date();
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+function buildScheduleSkipControl(state) {
+  const skipDates = Array.isArray(state.schedule_skip_dates) ? state.schedule_skip_dates : [];
+  const today = todayDateStr();
+  const skippedToday = skipDates.includes(today);
+  const hasSchedules = Array.isArray(state.schedules)
+    && state.schedules.some(s => s.enabled !== false);
+
+  if (!hasSchedules) return '';
+
+  return `
+    <div class="ov-schedule-skip" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+      <div class="form-hint" style="margin-bottom:8px;">
+        ${ skippedToday
+          ? 'Today\'s recurring schedule is paused — charging can use the full day.'
+          : 'Skip today\'s schedule if you\'re working from home or deviating from your usual routine.' }
+      </div>
+      <button class="btn-secondary btn-sm" id="btn-toggle-schedule-skip">
+        ${ skippedToday ? 'Resume schedule for today' : 'Skip schedule for today' }
+      </button>
+    </div>`;
+}
+
 // ── Departure inline card (WP2 — always-visible with inline edit) ──────────
 
 function buildDepartureInline(state, plan = null) {
@@ -286,6 +367,7 @@ function buildDepartureInline(state, plan = null) {
             <button class="btn-secondary btn-sm" id="btn-cancel-departure">Cancel</button>
           </div>
         </div>
+        ${buildScheduleSkipControl(state)}
       </div>
     </div>
   `;
@@ -621,6 +703,7 @@ export function renderOverview(container, state, conn) {
     ${buildPlanSummary(state, plan)}
 
     <div class="ov-secondary-grid">
+      ${buildSystemStatusCard(state, kpis)}
       ${buildDepartureInline(state, plan)}
       ${buildSessionCard(state, kpis, plan)}
     </div>
@@ -736,6 +819,31 @@ export function renderOverview(container, state, conn) {
     } catch (e) {
       showToast('Failed to save departure.', 'error');
       saveBtn.disabled = false; saveBtn.textContent = 'Save';
+    }
+  });
+
+  // Schedule skip toggle (work from home / resume)
+  container.querySelector('#btn-toggle-schedule-skip')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const skipDates = Array.isArray(state.schedule_skip_dates) ? state.schedule_skip_dates : [];
+    const today = todayDateStr();
+    const skippedToday = skipDates.includes(today);
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    try {
+      if (skippedToday) {
+        await conn.resumeScheduleDate(today);
+        showToast('Schedule resumed for today.');
+      } else {
+        await conn.skipScheduleDate(today);
+        showToast('Schedule skipped for today.');
+      }
+      const newState = await conn.getState();
+      renderOverview(container, newState, conn);
+    } catch {
+      showToast('Failed to update schedule.', 'error');
+      btn.disabled = false;
+      btn.textContent = skippedToday ? 'Resume schedule for today' : 'Skip schedule for today';
     }
   });
 
