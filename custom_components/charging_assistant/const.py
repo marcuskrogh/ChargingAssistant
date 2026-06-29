@@ -46,6 +46,9 @@ CONF_SCHEDULE_DAYS = "days"           # list of weekday integers (0=Mon ... 6=Su
 CONF_SCHEDULE_TIME = "time"           # "HH:MM" departure time
 CONF_SCHEDULE_TARGET_SOC = "target_soc"  # % target SoC for this departure
 CONF_SCHEDULE_ENABLED = "enabled"    # bool: whether this schedule entry is active
+CONF_SCHEDULE_AWAY_START = "away_start"  # optional "HH:MM" start of away/unavailable window
+CONF_SCHEDULE_AWAY_END = "away_end"      # optional "HH:MM" end of away/unavailable window
+CONF_PERSISTED_SKIP_DATES = "persisted_skip_dates"  # YYYY-MM-DD dates when recurring schedule is skipped
 
 # ---------------------------------------------------------------------------
 # Charger types
@@ -101,7 +104,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "14"   # bump on every frontend change
+PANEL_VERSION = "15"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

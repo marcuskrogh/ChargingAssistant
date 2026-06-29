@@ -468,3 +468,78 @@ async def test_price_retry_refreshes_when_entity_available(
         await coordinator.async_schedule_price_retry()
 
     assert coordinator.async_refresh.call_count >= 1
+
+
+@pytest.mark.asyncio
+async def test_availability_blocks_away_window(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """MPC availability must be False during configured away windows."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._schedules = [{
+        "enabled": True,
+        "days": list(range(7)),
+        "time": "07:00",
+        "away_start": "08:00",
+        "away_end": "16:00",
+        "target_soc": 80,
+    }]
+    coordinator._update_interval_s = 3600
+    coordinator._horizon = 24
+
+    now = datetime(2026, 6, 29, 6, 0, 0)  # Monday 06:00
+    avail = coordinator._compute_availability(now)
+
+    assert avail[1] is True    # 07:00 still before away window
+    assert avail[2] is False   # 08:00 blocked
+    assert avail[9] is False   # 15:00 blocked
+    assert avail[10] is True   # 16:00 allowed again
+
+
+@pytest.mark.asyncio
+async def test_skip_date_disables_away_window(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Skipping a calendar day removes away-window constraints for that day."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._schedules = [{
+        "enabled": True,
+        "days": [0],
+        "time": "07:00",
+        "away_start": "08:00",
+        "away_end": "16:00",
+        "target_soc": 80,
+    }]
+    coordinator._schedule_skip_dates = ["2026-06-29"]
+    coordinator._update_interval_s = 3600
+
+    now = datetime(2026, 6, 29, 10, 0, 0)  # Monday, skipped
+    assert coordinator._is_charging_allowed_at(now) is True
+
+
+def test_resolve_next_departure_skips_disabled_date():
+    """Recurring departure resolution must skip dates in schedule_skip_dates."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._schedules = [{
+        "enabled": True,
+        "days": [0, 1, 2, 3, 4],
+        "time": "07:00",
+        "target_soc": 80,
+    }]
+    coordinator._schedule_skip_dates = ["2026-06-29"]
+
+    now = datetime(2026, 6, 29, 6, 0, 0)  # Monday skipped → next Tue
+    dep = coordinator._resolve_next_departure(now)
+    assert dep is not None
+    assert dep.weekday() == 1
+    assert dep.day == 30

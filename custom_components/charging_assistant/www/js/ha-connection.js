@@ -108,6 +108,26 @@ export class HAConnection {
     }
   }
 
+  async skipScheduleDate(date = null) {
+    try {
+      const params = date ? { date } : {};
+      return await this.sendCommand('charging_assistant/skip_schedule_date', params);
+    } catch (e) {
+      console.warn('[HAConnection] skipScheduleDate failed:', e);
+      return null;
+    }
+  }
+
+  async resumeScheduleDate(date = null) {
+    try {
+      const params = date ? { date } : {};
+      return await this.sendCommand('charging_assistant/resume_schedule_date', params);
+    } catch (e) {
+      console.warn('[HAConnection] resumeScheduleDate failed:', e);
+      return null;
+    }
+  }
+
   async recalculate() {
     try {
       return await this.sendCommand('charging_assistant/recalculate');

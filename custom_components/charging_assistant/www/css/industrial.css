@@ -1857,6 +1857,7 @@ input[type="checkbox"].toggle:checked::after {
 /* Timeline card */
 .ov-timeline-card .card-body {
   padding-top: 4px;
+  overflow: hidden;
 }
 
 .ov-timeline-svg {
@@ -1864,7 +1865,7 @@ input[type="checkbox"].toggle:checked::after {
   height: auto;
   min-height: 200px;
   display: block;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .ov-sr-summary {
@@ -1904,10 +1905,57 @@ input[type="checkbox"].toggle:checked::after {
 /* Tier-4 secondary grid */
 .ov-secondary-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
+
+/* System status card */
+.ov-system-status .card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ov-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ov-status-row__label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.ov-status-row__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ov-status-row__value--ok { color: var(--accent); }
+.ov-status-row__value--warn { color: var(--warning); }
+.ov-status-row__value--neutral { color: var(--text-secondary); }
+
+.ov-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ov-status-dot--ok { background: var(--accent); }
+.ov-status-dot--warn { background: var(--warning); }
+.ov-status-dot--neutral { background: var(--text-dim); }
 
 /* Optional hero+timeline desktop grid */
 .ov-top-grid {
@@ -1936,6 +1984,13 @@ input[type="checkbox"].toggle:checked::after {
   border-top: 2px solid var(--chart-price-line);
 }
 
+.chart-legend__swatch--away {
+  width: 14px;
+  height: 10px;
+  background: var(--chart-away, #3a3f48);
+  opacity: 0.65;
+}
+
 /* Reusable hints */
 .form-hint {
   font-size: 11px;
@@ -1949,6 +2004,12 @@ input[type="checkbox"].toggle:checked::after {
 }
 
 /* ── Responsive additions ───────────────────────────────────────────────── */
+
+@media (max-width: 1080px) {
+  .ov-secondary-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 
 @media (max-width: 768px) {
   .hero-status__soc-value {

@@ -72,12 +72,20 @@ function buildScheduleSummary(schedules) {
     `;
   }
 
-  // Group by time + soc so identical slots merge their days
+  // Group by time + away window + soc so identical slots merge their days
   const groups = new Map();
   for (const sch of enabled) {
-    const key = `${sch.time || '07:00'}|${sch.target_soc ?? 80}`;
+    const awayKey = (sch.away_start && sch.away_end)
+      ? `${sch.away_start}-${sch.away_end}|` : '';
+    const key = `${awayKey}${sch.time || '07:00'}|${sch.target_soc ?? 80}`;
     if (!groups.has(key)) {
-      groups.set(key, { time: sch.time || '07:00', soc: sch.target_soc ?? 80, days: [] });
+      groups.set(key, {
+        time: sch.time || '07:00',
+        awayStart: sch.away_start || null,
+        awayEnd: sch.away_end || null,
+        soc: sch.target_soc ?? 80,
+        days: [],
+      });
     }
     for (const d of sch.days) {
       if (!groups.get(key).days.includes(d)) groups.get(key).days.push(d);
@@ -87,7 +95,10 @@ function buildScheduleSummary(schedules) {
   const items = [...groups.values()]
     .map(g => {
       const label = compressDays(g.days);
-      return `<div style="font-size:13px;color:#e8eaed;">${label} at ${g.time} → ${g.soc}%</div>`;
+      const awayPart = (g.awayStart && g.awayEnd)
+        ? ` away ${g.awayStart}–${g.awayEnd}, dep `
+        : ' dep ';
+      return `<div style="font-size:13px;color:#e8eaed;">${label}${awayPart}${g.time} → ${g.soc}%</div>`;
     })
     .join('');
 
@@ -107,6 +118,7 @@ function buildScheduleSummary(schedules) {
 
 function scheduleRowHtml(sch, idx) {
   const days    = Array.isArray(sch.days) ? sch.days : [];
+  const hasAway = Boolean(sch.away_start && sch.away_end);
   const dayBoxes = DAY_NAMES.map((name, d) =>
     `<label style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;">
        <input type="checkbox" data-day="${d}" class="day-cb"
@@ -130,11 +142,30 @@ function scheduleRowHtml(sch, idx) {
           ${dayBoxes}
         </div>
 
-        <!-- Time -->
+        <!-- Departure -->
         <div class="form-group" style="margin:0;min-width:110px;">
           <label class="form-label" style="font-size:11px;">Departure</label>
           <input type="time" class="form-input sch-time" value="${sch.time || '07:00'}"
                  style="padding:6px 8px;font-size:13px;">
+        </div>
+
+        <!-- Away window toggle + fields -->
+        <div class="form-group" style="margin:0;min-width:140px;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:#9aa0a8;">
+            <input type="checkbox" class="sch-away-toggle" ${ hasAway ? 'checked' : '' }
+                   style="width:16px;height:16px;accent-color:#00d4aa;">
+            Away window
+          </label>
+          <div class="sch-away-fields" style="display:${ hasAway ? 'flex' : 'none' };gap:6px;margin-top:6px;flex-wrap:wrap;">
+            <input type="time" class="form-input sch-away-start" value="${sch.away_start || '08:00'}"
+                   style="padding:6px 8px;font-size:13px;width:90px;" title="Away from">
+            <span style="color:#6b7280;font-size:12px;align-self:center;">–</span>
+            <input type="time" class="form-input sch-away-end" value="${sch.away_end || '16:00'}"
+                   style="padding:6px 8px;font-size:13px;width:90px;" title="Away until">
+          </div>
+          <div class="form-hint sch-away-hint" style="display:${ hasAway ? 'block' : 'none' };margin-top:4px;">
+            No charging planned while away.
+          </div>
         </div>
 
         <!-- Target SoC -->
@@ -160,13 +191,59 @@ function collectSchedules(container) {
     const enabled  = row.querySelector('.sch-enabled')?.checked ?? true;
     const time     = row.querySelector('.sch-time')?.value || '07:00';
     const targetSoc = parseFloat(row.querySelector('.sch-soc')?.value ?? 80);
+    const awayOn   = row.querySelector('.sch-away-toggle')?.checked ?? false;
+    const awayStart = row.querySelector('.sch-away-start')?.value || '';
+    const awayEnd   = row.querySelector('.sch-away-end')?.value || '';
     const days     = [];
     row.querySelectorAll('.day-cb').forEach((cb) => {
       if (cb.checked) days.push(parseInt(cb.dataset.day, 10));
     });
-    schedules.push({ enabled, days, time, target_soc: isNaN(targetSoc) ? 80 : targetSoc });
+    const entry = {
+      enabled,
+      days,
+      time,
+      target_soc: isNaN(targetSoc) ? 80 : targetSoc,
+    };
+    if (awayOn && awayStart && awayEnd) {
+      entry.away_start = awayStart;
+      entry.away_end = awayEnd;
+    }
+    schedules.push(entry);
   });
   return schedules;
+}
+
+function wireScheduleRowInteractions(container) {
+  container.querySelectorAll('.schedule-row').forEach((row) => {
+    const toggle = row.querySelector('.sch-away-toggle');
+    const fields = row.querySelector('.sch-away-fields');
+    const hint   = row.querySelector('.sch-away-hint');
+    if (!toggle || !fields) return;
+    toggle.addEventListener('change', () => {
+      const on = toggle.checked;
+      fields.style.display = on ? 'flex' : 'none';
+      if (hint) hint.style.display = on ? 'block' : 'none';
+    });
+  });
+}
+
+function buildSkipTodayCard(skipDates) {
+  const today = todayDateStr();
+  const skipped = skipDates.includes(today);
+  return `
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><span class="card-title">Today</span></div>
+      <div class="card-body">
+        <p class="form-hint" style="margin:0 0 10px;">
+          ${ skipped
+            ? 'Recurring schedule is paused for today.'
+            : 'Skip today if you\'re working from home or otherwise off your usual routine.' }
+        </p>
+        <button class="btn-secondary btn-sm" id="btn-toggle-skip-today">
+          ${ skipped ? 'Resume schedule for today' : 'Skip schedule for today' }
+        </button>
+      </div>
+    </div>`;
 }
 
 // ── Main render ────────────────────────────────────────────────────────────
@@ -175,8 +252,13 @@ export async function renderSchedule(container, state, conn) {
   container.innerHTML = `<div class="loading">Loading schedules...</div>`;
 
   let schedules = [];
+  let skipDates = Array.isArray(state?.schedule_skip_dates) ? state.schedule_skip_dates : [];
   try {
     schedules = (await conn.getSchedules()) || [];
+    const panelState = await conn.getState();
+    if (panelState && Array.isArray(panelState.schedule_skip_dates)) {
+      skipDates = panelState.schedule_skip_dates;
+    }
   } catch (e) {
     console.warn('[schedule] getSchedules failed:', e);
   }
@@ -195,16 +277,47 @@ export async function renderSchedule(container, state, conn) {
         </div>
       </div>
 
-      <!-- Summary -->
+      ${buildSkipTodayCard(skipDates)}
       ${buildScheduleSummary(schedules)}
 
       <!-- Schedule list -->
       <div id="schedule-list">${listHtml}</div>
     `;
 
+    wireScheduleRowInteractions(container);
+
+    container.querySelector('#btn-toggle-skip-today')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const today = todayDateStr();
+      const skipped = skipDates.includes(today);
+      btn.disabled = true;
+      try {
+        if (skipped) {
+          await conn.resumeScheduleDate(today);
+          skipDates = skipDates.filter(d => d !== today);
+          showToast('Schedule resumed for today.');
+        } else {
+          await conn.skipScheduleDate(today);
+          skipDates = [...skipDates, today].sort();
+          showToast('Schedule skipped for today.');
+        }
+        redraw();
+      } catch {
+        showToast('Failed to update today\'s schedule.', 'error');
+        btn.disabled = false;
+      }
+    });
+
     // Add schedule
     container.querySelector('#btn-add-schedule')?.addEventListener('click', () => {
-      schedules.push({ enabled: true, days: [0,1,2,3,4], time: '07:00', target_soc: 80 });
+      schedules.push({
+        enabled: true,
+        days: [0, 1, 2, 3, 4],
+        time: '07:00',
+        away_start: '08:00',
+        away_end: '16:00',
+        target_soc: 80,
+      });
       redraw();
     });
 
