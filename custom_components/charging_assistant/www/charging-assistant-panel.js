@@ -78,6 +78,8 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._router = null;     // Router instance
     this._state = {};        // latest coordinator state dict
     this._stateLoaded = false;
+    this._stateSnapshot = ''; // JSON of last state rendered into the active page
+    this._stateRetryTimer = null;
     this._booting = false;
     this._bootGeneration = 0;
     this._renderGeneration = 0;
@@ -174,6 +176,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._booting = false;
     this._clearBootWatchdog();
     this._stopPoll();
+    this._clearStateRetry();
     if (this._router) {
       this._router.stop();
       this._router = null;
@@ -337,6 +340,7 @@ class HaChargingAssistantPanel extends HTMLElement {
       const pageObj = result && typeof result.then === 'function' ? await result : result;
       if (renderId !== this._renderGeneration) return;
       this._currentPage = pageObj || null;
+      this._stateSnapshot = this._stateKey(this._state);
     } catch (err) {
       if (renderId !== this._renderGeneration) return;
       contentEl.innerHTML = `
@@ -362,22 +366,72 @@ class HaChargingAssistantPanel extends HTMLElement {
     }
   }
 
+  _clearStateRetry() {
+    if (this._stateRetryTimer) {
+      clearTimeout(this._stateRetryTimer);
+      this._stateRetryTimer = null;
+    }
+  }
+
+  _stateKey(state) {
+    try {
+      return JSON.stringify(state ?? {});
+    } catch {
+      return '';
+    }
+  }
+
+  _isMeaningfulState(state) {
+    return state != null && typeof state === 'object' && Object.keys(state).length > 0;
+  }
+
+  _scheduleStateRetry() {
+    if (this._stateRetryTimer || this._stateLoaded) return;
+    this._stateRetryTimer = setTimeout(() => {
+      this._stateRetryTimer = null;
+      if (!this._stateLoaded && this._conn) {
+        this._fetchState();
+      }
+    }, 500);
+  }
+
   async _fetchState() {
     if (!this._conn) return;
     try {
       const state = await this._conn.getState();
+      if (!this._isMeaningfulState(state)) {
+        if (!this._stateLoaded) {
+          this._scheduleStateRetry();
+        }
+        return;
+      }
       this._state = state;
       this._stateLoaded = true;
+      this._clearStateRetry();
       this._onStateUpdate();
     } catch (e) {
       console.warn('[charging-assistant] State fetch failed:', e);
+      if (!this._stateLoaded) {
+        this._scheduleStateRetry();
+      }
     }
   }
 
   _onStateUpdate() {
-    // Propagate new state to the currently-rendered page if it supports update.
-    if (this._currentPage && this._currentPage.update) {
+    const snapshot = this._stateKey(this._state);
+    const stateChanged = snapshot !== this._stateSnapshot;
+
+    // Propagate new state to the currently-rendered page.
+    if (this._currentPage && typeof this._currentPage.update === 'function') {
       this._currentPage.update(this._state);
+      this._stateSnapshot = snapshot;
+    } else if (this._router && stateChanged) {
+      // Page modules render once at navigation time; when coordinator state
+      // arrives after boot (or changes later) re-render the active page so KPIs
+      // and health indicators reflect live HA data instead of the empty {} used
+      // for the non-blocking first paint.
+      const pageKey = this._router.currentPage || 'overview';
+      this._renderPage(pageKey);
     }
     this._updateHeader();
   }

@@ -75,3 +75,22 @@ def test_panel_remount_after_sidebar_navigation() -> None:
         timeout=30,
     )
     assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_panel_state_refresh_after_boot() -> None:
+    """Coordinator state arriving after first paint must refresh the active page."""
+    source = PANEL_JS.read_text(encoding="utf-8")
+    assert "_stateSnapshot" in source
+    assert "_scheduleStateRetry" in source
+    assert "_isMeaningfulState" in source
+
+    harness = ROOT / "tests" / "panel_state_refresh.harness.mjs"
+    result = subprocess.run(
+        ["node", str(harness)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
