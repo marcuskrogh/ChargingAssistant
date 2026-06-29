@@ -9,7 +9,6 @@ from typing import Any, Dict, Optional
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers.storage import Store
 from homeassistant.components import websocket_api
 from homeassistant.util import dt as ha_dt
 import voluptuous as vol
@@ -122,6 +121,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .coordinator import ChargingAssistantCoordinator
 
     coordinator = ChargingAssistantCoordinator(hass, entry)
+    await coordinator.async_load_persisted_state()
     await coordinator.async_setup_listeners()
 
     try:
@@ -513,6 +513,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
     coordinator = entry_data.get("coordinator")
     if coordinator is not None:
+        await coordinator.async_save_persisted_state()
         coordinator.async_shutdown_listeners()
 
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

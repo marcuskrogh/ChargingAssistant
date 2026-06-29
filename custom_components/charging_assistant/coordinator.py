@@ -89,6 +89,7 @@ from .const import (
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
 from .electricity_price import build_price_forecast, extract_currency
+from .history_store import PlotHistoryStore
 from .schedule_model import (
     is_schedule_skipped,
     migrate_schedules,
@@ -167,6 +168,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._session_cost: float = 0.0
         self._session_start_soc: Optional[float] = None
         self._history: deque = deque(maxlen=HISTORY_BUFFER_SIZE)
+        self._history_store = PlotHistoryStore(hass, entry.entry_id)
         self._unsub_price_entity: Optional[Callable[[], None]] = None
 
         # Build battery model and MPC controller
@@ -198,6 +200,16 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     # ------------------------------------------------------------------
     # Entity listeners
     # ------------------------------------------------------------------
+
+    async def async_load_persisted_state(self) -> None:
+        """Restore plot history from HA storage before the first coordinator refresh."""
+        loaded = await self._history_store.async_load()
+        if loaded:
+            self._history = deque(loaded, maxlen=HISTORY_BUFFER_SIZE)
+
+    async def async_save_persisted_state(self) -> None:
+        """Flush plot history to HA storage (called on integration unload)."""
+        await self._history_store.async_save_now(list(self._history))
 
     async def async_setup_listeners(self) -> None:
         """Register entity listeners so late-loading integrations are picked up."""
@@ -353,6 +365,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "power": optimal_power_kw,
             "car_connected": self._car_connected,
         })
+        self._history_store.async_schedule_save(list(self._history))
 
         return self._build_data_dict(optimal_power_kw, now)
 
