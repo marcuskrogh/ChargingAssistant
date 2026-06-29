@@ -5,6 +5,8 @@
  * day-of-week checkboxes, time + SoC inputs, and a plain-text summary.
  */
 
+import { todayDateStr } from '../utils.js';
+
 // ── Constants ──────────────────────────────────────────────────────────────
 
 const DAY_NAMES  = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

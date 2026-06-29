@@ -6,7 +6,7 @@
  * (Tier 4). Single render-then-wire entry point: renderOverview().
  */
 
-import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol } from '../utils.js';
+import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr } from '../utils.js';
 import { computeKpis } from '../kpi-engine.js';
 import {
   computePlanKpis,
@@ -249,15 +249,6 @@ function buildSystemStatusCard(state, kpis) {
         ${ advisory ? row('Mode', 'Advisory — plan only', 'warn') : '' }
       </div>
     </div>`;
-}
-
-function todayDateStr() {
-  const d = new Date();
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
 }
 
 function buildScheduleSkipControl(state) {
