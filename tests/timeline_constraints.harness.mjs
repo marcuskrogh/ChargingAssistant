@@ -18,6 +18,7 @@ async function main() {
     computeTimelineConstraints,
     buildUnifiedTimeline,
     combineDateAndTime,
+    scheduleDayIndex,
   } = await import(pathToFileURL(join(WWW, 'js/chart-helpers.js')).href);
   const { computeKpis } = await import(pathToFileURL(join(WWW, 'js/kpi-engine.js')).href);
   const { computePlanKpis } = await import(pathToFileURL(join(WWW, 'js/chart-helpers.js')).href);
@@ -29,10 +30,44 @@ async function main() {
   const domainEnd = nowMs + 12 * 3600000;
 
   const day = new Date(nowMs);
-  const { away } = computeTimelineConstraints({
+  const weekday = scheduleDayIndex(day);
+
+  // Typed schedules: separate departure and away entries.
+  const typedSchedules = [
+    {
+      id: 'dep-timeline-1',
+      type: 'departure',
+      enabled: true,
+      recurring: true,
+      days: [weekday],
+      time: '07:00',
+      target_soc: 85,
+    },
+    {
+      id: 'away-timeline-1',
+      type: 'away',
+      enabled: true,
+      days: [weekday],
+      away_start: '08:00',
+      away_end: '16:00',
+    },
+  ];
+
+  const typed = computeTimelineConstraints({
+    schedules: typedSchedules,
+    schedule_skips: [],
+  }, domainStart, domainEnd);
+
+  assert(typed.away.length >= 1, 'typed away window should be detected on timeline');
+  assert(typed.away[0].scheduleId === 'away-timeline-1', 'typed away should carry scheduleId');
+  assert(typed.departures.length >= 1, 'typed departure marker should be detected');
+  assert(typed.departures[0].scheduleId === 'dep-timeline-1', 'typed departure should carry scheduleId');
+
+  // Legacy combined row still supported.
+  const legacy = computeTimelineConstraints({
     schedules: [{
       enabled: true,
-      days: [(day.getDay() + 6) % 7],
+      days: [weekday],
       time: '07:00',
       away_start: '08:00',
       away_end: '16:00',
@@ -40,7 +75,7 @@ async function main() {
     schedule_skip_dates: [],
   }, domainStart, domainEnd);
 
-  assert(away.length >= 1, 'away window should be detected on timeline');
+  assert(legacy.away.length >= 1, 'legacy away window should be detected on timeline');
 
   const startMs = combineDateAndTime(day, '08:00');
   assert(!isNaN(startMs), 'combineDateAndTime should parse HH:MM');
@@ -62,14 +97,8 @@ async function main() {
     power_forecast: [0, 3.6, 3.6, 0, 0, 3.6, 0, 0],
     soc_forecast: [55, 62, 70, 78, 80, 85, 88, 90],
     price_now: 0.12,
-    schedules: [{
-      enabled: true,
-      days: [(day.getDay() + 6) % 7],
-      time: '07:00',
-      away_start: '08:00',
-      away_end: '16:00',
-    }],
-    schedule_skip_dates: [],
+    schedules: typedSchedules,
+    schedule_skips: [],
   };
 
   const kpis = computeKpis(state);

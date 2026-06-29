@@ -662,3 +662,39 @@ def test_per_schedule_skip_on_away():
     coordinator._schedule_skips = [{"schedule_id": "away-1", "date": "2026-06-29"}]
     now = datetime(2026, 6, 29, 10, 0, 0)
     assert coordinator._is_charging_allowed_at(now, now) is True
+
+
+def test_save_typed_schedules_round_trip_through_validate():
+    """save_schedules normalizes typed departure/away rows via validate_schedule."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._persist_runtime_state = MagicMock()
+
+    raw_dep = {
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+        CONF_SCHEDULE_RECURRING: True,
+        CONF_SCHEDULE_DAYS: [0, 1, 2, 3, 4],
+        CONF_SCHEDULE_TIME: "07:30",
+        CONF_SCHEDULE_TARGET_SOC: 85,
+    }
+    raw_away = {
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_DAYS: [0, 1, 2, 3, 4],
+        CONF_SCHEDULE_AWAY_START: "09:00",
+        CONF_SCHEDULE_AWAY_END: "17:00",
+    }
+    coordinator.save_schedules([raw_dep, raw_away])
+
+    saved = coordinator.get_schedules()
+    assert len(saved) == 2
+    dep = next(s for s in saved if s[CONF_SCHEDULE_TYPE] == SCHEDULE_TYPE_DEPARTURE)
+    away = next(s for s in saved if s[CONF_SCHEDULE_TYPE] == SCHEDULE_TYPE_AWAY)
+    assert CONF_SCHEDULE_ID in dep
+    assert dep[CONF_SCHEDULE_TIME] == "07:30"
+    assert dep[CONF_SCHEDULE_TARGET_SOC] == 85.0
+    assert away[CONF_SCHEDULE_AWAY_START] == "09:00"
+    assert away[CONF_SCHEDULE_AWAY_END] == "17:00"
+    coordinator._persist_runtime_state.assert_called_once()
