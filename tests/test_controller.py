@@ -239,6 +239,32 @@ class TestOptimisationBehaviour:
         power_before_departure = sum(sol.optimal_power_kw[:3])
         assert power_before_departure > 0.0
 
+    def test_two_departures_meet_both_targets(self):
+        """Multiple soft SoC constraints must be satisfied (or slack minimal)."""
+        N = 12
+        ctrl = make_controller(horizon=N, departure_penalty=10000.0)
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        prices = [0.05] * 6 + [0.40] * 2 + [0.05] * 4
+        constraints = [(6, 0.55), (10, 0.80)]
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.8,
+            departure_constraints=constraints,
+        )
+        B = bat.input_gain
+        soc = 0.2
+        for k in range(N):
+            soc = min(1.0, soc + B * sol.optimal_power_kw[k])
+            if k + 1 == 6:
+                assert soc >= 0.55 - 1e-3 or sol.departure_slack < 0.02
+            if k + 1 == 10:
+                assert soc >= 0.80 - 1e-3
+        assert sol.departure_slack < 0.02
+        power_cheap_early = sum(sol.optimal_power_kw[:6])
+        power_expensive = sum(sol.optimal_power_kw[6:8])
+        assert power_cheap_early > power_expensive
+
     def test_status_is_string(self):
         """status field must be a non-empty string."""
         ctrl = make_controller()

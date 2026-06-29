@@ -1,16 +1,187 @@
 /**
  * schedule.js
- * Weekly Schedule editor page.
- * Loads schedules from the backend, renders an editable list with
- * day-of-week checkboxes, time + SoC inputs, and a plain-text summary.
+ * Schedules page: 7-day timeline, typed departure/away lists, and config card.
  */
 
-import { todayDateStr } from '../utils.js';
+import { scheduleDayIndex, combineDateAndTime } from '../chart-helpers.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-const DAY_NAMES  = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const DAY_FULL   = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAY_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const TIMELINE_DAYS = 7;
+const DAY_MS = 86400000;
+
+// ── Exported helpers ─────────────────────────────────────────────────────────
+
+export function generateScheduleId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function dateStrFromDate(d) {
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+function isScheduleSkipped(scheduleId, dateStr, skips) {
+  if (!scheduleId || !Array.isArray(skips)) return false;
+  return skips.some((s) => s.schedule_id === scheduleId && s.date === dateStr);
+}
+
+/**
+ * Expand schedules into concrete occurrences over a date range (client-side).
+ * Mirrors backend schedule_occurrences; filters per-schedule skips.
+ */
+export function expandSchedulesForRange(schedules, startDate, numDays, skips = []) {
+  const out = [];
+  const start = startDate instanceof Date ? new Date(startDate) : new Date(startDate);
+  start.setHours(0, 0, 0, 0);
+
+  for (const raw of schedules || []) {
+    if (raw.enabled === false) continue;
+    const scheduleId = raw.id || raw.schedule_id || null;
+    const schedType = raw.type;
+
+    for (let offset = 0; offset < numDays; offset++) {
+      const d = new Date(start.getTime() + offset * DAY_MS);
+      const dateStr = dateStrFromDate(d);
+      if (scheduleId && isScheduleSkipped(scheduleId, dateStr, skips)) continue;
+
+      const weekday = scheduleDayIndex(d);
+
+      if (!schedType) {
+        const days = Array.isArray(raw.days) ? raw.days : [];
+        if (!days.includes(weekday)) continue;
+        if (raw.away_start && raw.away_end) {
+          out.push({
+            schedule_id: scheduleId,
+            type: 'away',
+            date: dateStr,
+            away_start: raw.away_start,
+            away_end: raw.away_end,
+          });
+        }
+        if (raw.time) {
+          out.push({
+            schedule_id: scheduleId,
+            type: 'departure',
+            date: dateStr,
+            time: raw.time,
+            target_soc: raw.target_soc ?? 80,
+          });
+        }
+        continue;
+      }
+
+      if (schedType === 'away') {
+        const days = Array.isArray(raw.days) ? raw.days : [];
+        if (!days.includes(weekday)) continue;
+        out.push({
+          schedule_id: scheduleId,
+          type: 'away',
+          date: dateStr,
+          away_start: raw.away_start || '08:00',
+          away_end: raw.away_end || '16:00',
+        });
+        continue;
+      }
+
+      if (schedType === 'departure') {
+        const recurring = raw.recurring !== false;
+        if (recurring) {
+          const days = Array.isArray(raw.days) ? raw.days : [];
+          if (!days.includes(weekday)) continue;
+          out.push({
+            schedule_id: scheduleId,
+            type: 'departure',
+            date: dateStr,
+            time: raw.time || '07:00',
+            target_soc: raw.target_soc ?? 80,
+          });
+        } else {
+          const dtStr = raw.datetime || '';
+          const depDt = dtStr ? new Date(dtStr) : null;
+          if (!depDt || isNaN(depDt.getTime())) continue;
+          if (dateStrFromDate(depDt) !== dateStr) continue;
+          out.push({
+            schedule_id: scheduleId,
+            type: 'departure',
+            date: dateStr,
+            time: depDt.toLocaleTimeString(undefined, {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }),
+            target_soc: raw.target_soc ?? 80,
+            datetime: dtStr,
+          });
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
+function compressDays(days) {
+  if (!days || days.length === 0) return '';
+  const sorted = [...days].sort((a, b) => a - b);
+  if (sorted.length === 7) return 'Every day';
+  if (sorted.length > 1) {
+    let contiguous = true;
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] !== sorted[i - 1] + 1) {
+        contiguous = false;
+        break;
+      }
+    }
+    if (contiguous) {
+      return `${DAY_NAMES[sorted[0]]}–${DAY_NAMES[sorted[sorted.length - 1]]}`;
+    }
+  }
+  return sorted.map((d) => DAY_NAMES[d]).join(', ');
+}
+
+/**
+ * One-line summary for a schedule list item.
+ */
+export function formatScheduleSummary(sched) {
+  const prefix = sched.enabled === false ? 'Off · ' : '';
+  const schedType = sched.type || (sched.away_start && sched.away_end && !sched.time ? 'away' : 'departure');
+
+  if (schedType === 'away') {
+    const days = compressDays(sched.days || []);
+    return `${prefix}${days} · away ${sched.away_start || '08:00'}–${sched.away_end || '16:00'}`;
+  }
+
+  const soc = Math.round(sched.target_soc ?? 80);
+  if (sched.recurring === false && sched.datetime) {
+    const dt = new Date(sched.datetime);
+    if (!isNaN(dt.getTime())) {
+      const datePart = dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const timePart = dt.toLocaleTimeString(undefined, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      return `${prefix}${datePart} ${timePart} → ${soc}%`;
+    }
+  }
+
+  const days = compressDays(sched.days || []);
+  const time = sched.time || '07:00';
+  return `${prefix}${days} · ${time} → ${soc}%`;
+}
 
 // ── Toast ──────────────────────────────────────────────────────────────────
 
@@ -22,334 +193,493 @@ function showToast(message, type = 'success') {
   setTimeout(() => toast.remove(), 3000);
 }
 
-// ── Day compression helper ─────────────────────────────────────────────────
+// ── Time helpers ───────────────────────────────────────────────────────────
 
-/**
- * Converts a sorted array of day indices (0=Mon…6=Sun) into a compact
- * human-readable string.
- *
- * Examples:
- *   [0,1,2,3,4]     → "Mon–Fri"
- *   [5,6]           → "Sat–Sun"
- *   [0,1,2,3,4,5,6] → "Every day"
- *   [0,2,4]         → "Mon, Wed, Fri"
- *   [3]             → "Thu"
- */
-function compressDays(days) {
-  if (!days || days.length === 0) return '';
-  const sorted = [...days].sort((a, b) => a - b);
-
-  if (sorted.length === 7) return 'Every day';
-
-  // Check for a single contiguous run
-  if (sorted.length > 1) {
-    let contiguous = true;
-    for (let i = 1; i < sorted.length; i++) {
-      if (sorted[i] !== sorted[i - 1] + 1) { contiguous = false; break; }
-    }
-    if (contiguous) {
-      const first = DAY_NAMES[sorted[0]];
-      const last  = DAY_NAMES[sorted[sorted.length - 1]];
-      return `${first}–${last}`;
-    }
-  }
-
-  // Fallback: comma-separated day names
-  return sorted.map(d => DAY_NAMES[d]).join(', ');
+function parseTimeToMinutes(hhmm) {
+  if (!hhmm || typeof hhmm !== 'string') return 0;
+  const [h, m] = hhmm.split(':').map((v) => parseInt(v, 10));
+  if (isNaN(h) || isNaN(m)) return 0;
+  return h * 60 + m;
 }
 
-// ── Plain-text schedule summary ────────────────────────────────────────────
+function minutesToPercent(minutes) {
+  return Math.max(0, Math.min(100, (minutes / 1440) * 100));
+}
 
-function buildScheduleSummary(schedules) {
-  const enabled = (schedules || []).filter(s => s.enabled && Array.isArray(s.days) && s.days.length);
+function toDatetimeLocalValue(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
-  if (!enabled.length) {
+function fromDatetimeLocalValue(val) {
+  if (!val) return '';
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return '';
+  return d.toISOString();
+}
+
+function defaultDatetimeLocal() {
+  return toDatetimeLocalValue(new Date().toISOString());
+}
+
+// ── Timeline ─────────────────────────────────────────────────────────────────
+
+function dayLabel(date) {
+  const dow = DAY_NAMES[scheduleDayIndex(date)];
+  return `${dow} ${date.getDate()}`;
+}
+
+function buildTimelineHtml(schedules, skips) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const occurrences = expandSchedulesForRange(schedules, today, TIMELINE_DAYS, skips);
+
+  const byDate = new Map();
+  for (let i = 0; i < TIMELINE_DAYS; i++) {
+    const d = new Date(today.getTime() + i * DAY_MS);
+    byDate.set(dateStrFromDate(d), { date: d, away: [], departures: [] });
+  }
+
+  for (const occ of occurrences) {
+    const bucket = byDate.get(occ.date);
+    if (!bucket) continue;
+    if (occ.type === 'away') bucket.away.push(occ);
+    else if (occ.type === 'departure') bucket.departures.push(occ);
+  }
+
+  const dayColumns = [...byDate.values()].map(({ date, away, departures }) => {
+    const dateStr = dateStrFromDate(date);
+    const awayBands = away.map((occ) => {
+      const startMin = parseTimeToMinutes(occ.away_start);
+      let endMin = parseTimeToMinutes(occ.away_end);
+      if (endMin <= startMin) endMin += 1440;
+      const top = minutesToPercent(startMin);
+      const height = minutesToPercent(endMin - startMin);
+      const sid = occ.schedule_id || '';
+      return `<button type="button" class="sch-timeline__away-band"
+        style="top:${top.toFixed(2)}%;height:${height.toFixed(2)}%"
+        data-schedule-id="${sid}" title="Away ${occ.away_start}–${occ.away_end}"
+        aria-label="Edit away schedule"></button>`;
+    }).join('');
+
+    const depMarkers = departures.map((occ) => {
+      const top = minutesToPercent(parseTimeToMinutes(occ.time));
+      const soc = Math.round(occ.target_soc ?? 80);
+      const sid = occ.schedule_id || '';
+      return `<button type="button" class="sch-timeline__dep-marker"
+        style="top:${top.toFixed(2)}%"
+        data-schedule-id="${sid}" title="Departure ${occ.time} → ${soc}%"
+        aria-label="Edit departure at ${occ.time}">
+        <span class="sch-timeline__dep-time">${occ.time}</span>
+        <span class="sch-timeline__dep-soc">${soc}%</span>
+      </button>`;
+    }).join('');
+
     return `
-      <div class="card" style="margin-bottom:20px;">
-        <div class="card-header"><span class="card-title">Schedule Summary</span></div>
-        <div class="card-body">
-          <p style="font-size:13px;color:#6b7280;margin:0;">No schedules configured.</p>
+      <div class="sch-timeline__day" data-date="${dateStr}">
+        <div class="sch-timeline__day-label">${dayLabel(date)}</div>
+        <div class="sch-timeline__day-track">
+          ${awayBands}
+          ${depMarkers}
         </div>
-      </div>
-    `;
-  }
-
-  // Group by time + away window + soc so identical slots merge their days
-  const groups = new Map();
-  for (const sch of enabled) {
-    const awayKey = (sch.away_start && sch.away_end)
-      ? `${sch.away_start}-${sch.away_end}|` : '';
-    const key = `${awayKey}${sch.time || '07:00'}|${sch.target_soc ?? 80}`;
-    if (!groups.has(key)) {
-      groups.set(key, {
-        time: sch.time || '07:00',
-        awayStart: sch.away_start || null,
-        awayEnd: sch.away_end || null,
-        soc: sch.target_soc ?? 80,
-        days: [],
-      });
-    }
-    for (const d of sch.days) {
-      if (!groups.get(key).days.includes(d)) groups.get(key).days.push(d);
-    }
-  }
-
-  const items = [...groups.values()]
-    .map(g => {
-      const label = compressDays(g.days);
-      const awayPart = (g.awayStart && g.awayEnd)
-        ? ` away ${g.awayStart}–${g.awayEnd}, dep `
-        : ' dep ';
-      return `<div style="font-size:13px;color:#e8eaed;">${label}${awayPart}${g.time} → ${g.soc}%</div>`;
-    })
-    .join('');
+      </div>`;
+  }).join('');
 
   return `
-    <div class="card" style="margin-bottom:20px;">
-      <div class="card-header"><span class="card-title">Schedule Summary</span></div>
-      <div class="card-body">
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          ${items}
-        </div>
-      </div>
-    </div>
-  `;
+    <div class="sch-timeline" role="region" aria-label="7-day schedule timeline">
+      <div class="sch-timeline__days">${dayColumns}</div>
+    </div>`;
 }
 
-// ── Schedule row HTML ──────────────────────────────────────────────────────
+// ── List items ───────────────────────────────────────────────────────────────
 
-function scheduleRowHtml(sch, idx) {
-  const days    = Array.isArray(sch.days) ? sch.days : [];
-  const hasAway = Boolean(sch.away_start && sch.away_end);
-  const dayBoxes = DAY_NAMES.map((name, d) =>
-    `<label style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;">
-       <input type="checkbox" data-day="${d}" class="day-cb"
-              ${ days.includes(d) ? 'checked' : '' }
-              style="width:18px;height:18px;accent-color:#00d4aa;cursor:pointer;">
-       <span style="font-size:11px;color:#9aa0a8;">${name}</span>
-     </label>`
+function scheduleListItemHtml(sched) {
+  const sid = sched.id || '';
+  const disabled = sched.enabled === false ? ' sch-list-item--disabled' : '';
+  const typeLabel = sched.type === 'away' ? 'Away' : 'Departure';
+  return `
+    <button type="button" class="sch-list-item card card--clickable${disabled}"
+      data-schedule-id="${sid}">
+      <span class="sch-list-item__type">${typeLabel}</span>
+      <span class="sch-list-item__summary">${formatScheduleSummary(sched)}</span>
+    </button>`;
+}
+
+function schedulesByType(schedules, type) {
+  return (schedules || []).filter((s) => {
+    if (s.type === type) return true;
+    if (s.type) return false;
+    if (type === 'away') return Boolean(s.away_start && s.away_end);
+    return Boolean(s.time);
+  });
+}
+
+// ── Config card ──────────────────────────────────────────────────────────────
+
+function dayCheckboxesHtml(prefix, selectedDays) {
+  const days = Array.isArray(selectedDays) ? selectedDays : [];
+  return DAY_NAMES.map((name, d) =>
+    `<label class="sch-config__day">
+      <input type="checkbox" class="${prefix}-day" data-day="${d}" ${days.includes(d) ? 'checked' : ''}>
+      <span>${name}</span>
+    </label>`,
   ).join('');
+}
 
-  return `
-    <div class="schedule-row card" data-idx="${idx}" style="margin-bottom:12px;">
-      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:16px;">
-        <!-- Enabled toggle -->
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-          <input type="checkbox" class="toggle sch-enabled" ${ sch.enabled ? 'checked' : '' }>
-          <span style="font-size:12px;color:#9aa0a8;">ON</span>
-        </label>
+function buildConfigCardHtml(draft, isEdit) {
+  const isAway = draft.type === 'away';
+  const title = isEdit
+    ? (isAway ? 'Edit away schedule' : 'Edit departure')
+    : (isAway ? 'Add away schedule' : 'Add departure');
 
-        <!-- Days -->
-        <div style="display:flex;gap:10px;flex-wrap:wrap;background:var(--bg-primary,#1a1d23);padding:10px;border-radius:6px;">
-          ${dayBoxes}
-        </div>
+  const enabledRow = `
+    <label class="sch-config__toggle">
+      <input type="checkbox" class="sch-config-enabled" ${draft.enabled !== false ? 'checked' : ''}>
+      <span>Enabled</span>
+    </label>`;
 
-        <!-- Departure -->
-        <div class="form-group" style="margin:0;min-width:110px;">
-          <label class="form-label" style="font-size:11px;">Departure</label>
-          <input type="time" class="form-input sch-time" value="${sch.time || '07:00'}"
-                 style="padding:6px 8px;font-size:13px;">
-        </div>
-
-        <!-- Away window toggle + fields -->
-        <div class="form-group" style="margin:0;min-width:140px;">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:#9aa0a8;">
-            <input type="checkbox" class="sch-away-toggle" ${ hasAway ? 'checked' : '' }
-                   style="width:16px;height:16px;accent-color:#00d4aa;">
-            Away window
-          </label>
-          <div class="sch-away-fields" style="display:${ hasAway ? 'flex' : 'none' };gap:6px;margin-top:6px;flex-wrap:wrap;">
-            <input type="time" class="form-input sch-away-start" value="${sch.away_start || '08:00'}"
-                   style="padding:6px 8px;font-size:13px;width:90px;" title="Away from">
-            <span style="color:#6b7280;font-size:12px;align-self:center;">–</span>
-            <input type="time" class="form-input sch-away-end" value="${sch.away_end || '16:00'}"
-                   style="padding:6px 8px;font-size:13px;width:90px;" title="Away until">
-          </div>
-          <div class="form-hint sch-away-hint" style="display:${ hasAway ? 'block' : 'none' };margin-top:4px;">
-            No charging planned while away.
-          </div>
-        </div>
-
-        <!-- Target SoC -->
-        <div class="form-group" style="margin:0;min-width:90px;">
-          <label class="form-label" style="font-size:11px;">Target SoC %</label>
-          <input type="number" class="form-input sch-soc" min="0" max="100" step="1"
-                 value="${sch.target_soc ?? 80}" style="padding:6px 8px;font-size:13px;">
-        </div>
-
-        <!-- Remove -->
-        <button class="btn-danger btn-sm btn-remove-schedule" data-idx="${idx}"
-                style="margin-left:auto;align-self:flex-end;">Remove</button>
+  let body = '';
+  if (isAway) {
+    body = `
+      <div class="sch-config__days">${dayCheckboxesHtml('sch-config', draft.days || [])}</div>
+      <div class="form-group">
+        <label class="form-label">Away from</label>
+        <input type="time" class="form-input sch-config-away-start" value="${draft.away_start || '08:00'}">
       </div>
-    </div>
-  `;
-}
+      <div class="form-group">
+        <label class="form-label">Away until</label>
+        <input type="time" class="form-input sch-config-away-end" value="${draft.away_end || '16:00'}">
+      </div>`;
+  } else {
+    const recurring = draft.recurring !== false;
+    body = `
+      <label class="sch-config__toggle">
+        <input type="checkbox" class="sch-config-recurring" ${recurring ? 'checked' : ''}>
+        <span>Recurring</span>
+      </label>
+      <div class="sch-config__recurring-fields" style="display:${recurring ? 'block' : 'none'}">
+        <div class="sch-config__days">${dayCheckboxesHtml('sch-config', draft.days || [0, 1, 2, 3, 4])}</div>
+        <div class="form-group">
+          <label class="form-label">Departure time</label>
+          <input type="time" class="form-input sch-config-time" value="${draft.time || '07:00'}">
+        </div>
+      </div>
+      <div class="sch-config__oneoff-fields" style="display:${recurring ? 'none' : 'block'}">
+        <div class="form-group">
+          <label class="form-label">Departure date &amp; time</label>
+          <input type="datetime-local" class="form-input sch-config-datetime"
+            value="${toDatetimeLocalValue(draft.datetime) || defaultDatetimeLocal()}">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Target SoC %</label>
+        <input type="number" class="form-input sch-config-soc" min="0" max="100" step="1"
+          value="${draft.target_soc ?? 80}">
+      </div>`;
+  }
 
-// ── Collect schedules from DOM ─────────────────────────────────────────────
+  const deleteBtn = isEdit
+    ? `<button type="button" class="btn-danger btn-sm sch-config-delete">Delete</button>`
+    : '';
 
-function collectSchedules(container) {
-  const schedules = [];
-  container.querySelectorAll('.schedule-row').forEach((row) => {
-    const enabled  = row.querySelector('.sch-enabled')?.checked ?? true;
-    const time     = row.querySelector('.sch-time')?.value || '07:00';
-    const targetSoc = parseFloat(row.querySelector('.sch-soc')?.value ?? 80);
-    const awayOn   = row.querySelector('.sch-away-toggle')?.checked ?? false;
-    const awayStart = row.querySelector('.sch-away-start')?.value || '';
-    const awayEnd   = row.querySelector('.sch-away-end')?.value || '';
-    const days     = [];
-    row.querySelectorAll('.day-cb').forEach((cb) => {
-      if (cb.checked) days.push(parseInt(cb.dataset.day, 10));
-    });
-    const entry = {
-      enabled,
-      days,
-      time,
-      target_soc: isNaN(targetSoc) ? 80 : targetSoc,
-    };
-    if (awayOn && awayStart && awayEnd) {
-      entry.away_start = awayStart;
-      entry.away_end = awayEnd;
-    }
-    schedules.push(entry);
-  });
-  return schedules;
-}
-
-function wireScheduleRowInteractions(container) {
-  container.querySelectorAll('.schedule-row').forEach((row) => {
-    const toggle = row.querySelector('.sch-away-toggle');
-    const fields = row.querySelector('.sch-away-fields');
-    const hint   = row.querySelector('.sch-away-hint');
-    if (!toggle || !fields) return;
-    toggle.addEventListener('change', () => {
-      const on = toggle.checked;
-      fields.style.display = on ? 'flex' : 'none';
-      if (hint) hint.style.display = on ? 'block' : 'none';
-    });
-  });
-}
-
-function buildSkipTodayCard(skipDates) {
-  const today = todayDateStr();
-  const skipped = skipDates.includes(today);
   return `
-    <div class="card" style="margin-bottom:20px;">
-      <div class="card-header"><span class="card-title">Today</span></div>
-      <div class="card-body">
-        <p class="form-hint" style="margin:0 0 10px;">
-          ${ skipped
-            ? 'Recurring schedule is paused for today.'
-            : 'Skip today if you\'re working from home or otherwise off your usual routine.' }
-        </p>
-        <button class="btn-secondary btn-sm" id="btn-toggle-skip-today">
-          ${ skipped ? 'Resume schedule for today' : 'Skip schedule for today' }
-        </button>
+    <div class="sch-config-overlay" role="dialog" aria-modal="true" aria-label="${title}">
+      <div class="sch-config-card card">
+        <div class="card-header">
+          <span class="card-title">${title}</span>
+          <button type="button" class="btn-icon sch-config-close" aria-label="Close">×</button>
+        </div>
+        <div class="card-body sch-config__body">
+          ${enabledRow}
+          ${body}
+        </div>
+        <div class="sch-config__actions">
+          ${deleteBtn}
+          <div class="sch-config__actions-right">
+            <button type="button" class="btn-secondary sch-config-cancel">Cancel</button>
+            <button type="button" class="btn-primary sch-config-save">Save</button>
+          </div>
+        </div>
       </div>
     </div>`;
 }
 
+function collectDraftFromCard(cardEl, draft) {
+  const enabled = cardEl.querySelector('.sch-config-enabled')?.checked ?? true;
+  const out = { ...draft, enabled };
+
+  if (draft.type === 'away') {
+    const days = [];
+    cardEl.querySelectorAll('.sch-config-day:checked').forEach((cb) => {
+      days.push(parseInt(cb.dataset.day, 10));
+    });
+    out.days = days;
+    out.away_start = cardEl.querySelector('.sch-config-away-start')?.value || '08:00';
+    out.away_end = cardEl.querySelector('.sch-config-away-end')?.value || '16:00';
+    return out;
+  }
+
+  const recurring = cardEl.querySelector('.sch-config-recurring')?.checked ?? true;
+  out.recurring = recurring;
+  const soc = parseFloat(cardEl.querySelector('.sch-config-soc')?.value ?? 80);
+  out.target_soc = isNaN(soc) ? 80 : soc;
+
+  if (recurring) {
+    const days = [];
+    cardEl.querySelectorAll('.sch-config-day:checked').forEach((cb) => {
+      days.push(parseInt(cb.dataset.day, 10));
+    });
+    out.days = days;
+    out.time = cardEl.querySelector('.sch-config-time')?.value || '07:00';
+    delete out.datetime;
+  } else {
+    const dtLocal = cardEl.querySelector('.sch-config-datetime')?.value || '';
+    out.datetime = fromDatetimeLocalValue(dtLocal);
+    delete out.days;
+    delete out.time;
+  }
+
+  return out;
+}
+
+function validateDraft(draft) {
+  if (draft.type === 'away') {
+    if (!draft.days || draft.days.length === 0) return 'Select at least one weekday.';
+    if (!draft.away_start || !draft.away_end) return 'Away start and end times are required.';
+    return null;
+  }
+
+  const soc = draft.target_soc;
+  if (soc == null || soc < 0 || soc > 100) return 'Target SoC must be between 0 and 100.';
+
+  if (draft.recurring !== false) {
+    if (!draft.days || draft.days.length === 0) return 'Select at least one weekday.';
+    if (!draft.time) return 'Departure time is required.';
+  } else {
+    if (!draft.datetime) return 'Departure date and time are required.';
+    if (isNaN(new Date(draft.datetime).getTime())) return 'Invalid departure date and time.';
+  }
+
+  return null;
+}
+
+function newDepartureDraft() {
+  return {
+    id: generateScheduleId(),
+    type: 'departure',
+    enabled: true,
+    recurring: false,
+    datetime: new Date().toISOString(),
+    target_soc: 80,
+  };
+}
+
+function newAwayDraft() {
+  return {
+    id: generateScheduleId(),
+    type: 'away',
+    enabled: true,
+    days: [0, 1, 2, 3, 4],
+    away_start: '08:00',
+    away_end: '16:00',
+  };
+}
+
 // ── Main render ────────────────────────────────────────────────────────────
 
-export async function renderSchedule(container, state, conn) {
+export async function renderSchedule(container, state, conn, options = {}) {
+  const { editScheduleId = null } = options;
   container.innerHTML = `<div class="loading">Loading schedules...</div>`;
 
   let schedules = [];
-  let skipDates = Array.isArray(state?.schedule_skip_dates) ? state.schedule_skip_dates : [];
+  let scheduleSkips = [];
+
   try {
     schedules = (await conn.getSchedules()) || [];
     const panelState = await conn.getState();
-    if (panelState && Array.isArray(panelState.schedule_skip_dates)) {
-      skipDates = panelState.schedule_skip_dates;
+    if (panelState) {
+      if (Array.isArray(panelState.schedule_skips)) {
+        scheduleSkips = panelState.schedule_skips;
+      }
+    }
+    if (!scheduleSkips.length && typeof conn.getScheduleSkips === 'function') {
+      const skipsResult = await conn.getScheduleSkips();
+      if (Array.isArray(skipsResult)) scheduleSkips = skipsResult;
     }
   } catch (e) {
-    console.warn('[schedule] getSchedules failed:', e);
+    console.warn('[schedule] load failed:', e);
   }
 
-  function redraw() {
-    const listHtml = schedules.length
-      ? schedules.map((sch, i) => scheduleRowHtml(sch, i)).join('')
-      : `<p style="color:#6b7280;font-size:13px;margin:16px 0;">No schedules yet. Add one to let the system plan optimal charging times for your regular departures.</p>`;
+  let configOpen = false;
+  let configDraft = null;
+  let configIsEdit = false;
 
-    container.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
-        <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0;">Weekly Schedule</h2>
-        <div style="display:flex;gap:8px;">
-          <button class="btn-secondary" id="btn-add-schedule">+ Add Schedule</button>
-          <button class="btn-primary" id="btn-save-schedules">Save All</button>
-        </div>
-      </div>
+  function findSchedule(id) {
+    return schedules.find((s) => s.id === id || s.schedule_id === id);
+  }
 
-      ${buildSkipTodayCard(skipDates)}
-      ${buildScheduleSummary(schedules)}
+  function openConfig(draft, isEdit) {
+    configOpen = true;
+    configDraft = { ...draft };
+    configIsEdit = isEdit;
+    redraw();
+  }
 
-      <!-- Schedule list -->
-      <div id="schedule-list">${listHtml}</div>
-    `;
+  function closeConfig() {
+    configOpen = false;
+    configDraft = null;
+    configIsEdit = false;
+    redraw();
+  }
 
-    wireScheduleRowInteractions(container);
+  function openScheduleById(id) {
+    const sch = findSchedule(id);
+    if (sch) openConfig(sch, true);
+  }
 
-    container.querySelector('#btn-toggle-skip-today')?.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      const today = todayDateStr();
-      const skipped = skipDates.includes(today);
-      btn.disabled = true;
-      try {
-        if (skipped) {
-          await conn.resumeScheduleDate(today);
-          skipDates = skipDates.filter(d => d !== today);
-          showToast('Schedule resumed for today.');
-        } else {
-          await conn.skipScheduleDate(today);
-          skipDates = [...skipDates, today].sort();
-          showToast('Schedule skipped for today.');
-        }
-        redraw();
-      } catch {
-        showToast('Failed to update today\'s schedule.', 'error');
-        btn.disabled = false;
-      }
+  function wireConfigCard() {
+    const overlay = container.querySelector('.sch-config-overlay');
+    if (!overlay || !configDraft) return;
+
+    overlay.querySelector('.sch-config-close')?.addEventListener('click', closeConfig);
+    overlay.querySelector('.sch-config-cancel')?.addEventListener('click', closeConfig);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeConfig();
     });
 
-    // Add schedule
-    container.querySelector('#btn-add-schedule')?.addEventListener('click', () => {
-      schedules.push({
-        enabled: true,
-        days: [0, 1, 2, 3, 4],
-        time: '07:00',
-        away_start: '08:00',
-        away_end: '16:00',
-        target_soc: 80,
+    const recurringToggle = overlay.querySelector('.sch-config-recurring');
+    const recurringFields = overlay.querySelector('.sch-config__recurring-fields');
+    const oneoffFields = overlay.querySelector('.sch-config__oneoff-fields');
+    if (recurringToggle && recurringFields && oneoffFields) {
+      recurringToggle.addEventListener('change', () => {
+        const on = recurringToggle.checked;
+        recurringFields.style.display = on ? 'block' : 'none';
+        oneoffFields.style.display = on ? 'none' : 'block';
       });
+    }
+
+    overlay.querySelector('.sch-config-delete')?.addEventListener('click', async () => {
+      const id = configDraft.id;
+      schedules = schedules.filter((s) => s.id !== id && s.schedule_id !== id);
+      closeConfig();
+      try {
+        await conn.saveSchedules(schedules);
+        showToast('Schedule deleted.');
+      } catch {
+        showToast('Failed to delete schedule.', 'error');
+      }
       redraw();
     });
 
-    // Save
-    container.querySelector('#btn-save-schedules')?.addEventListener('click', async (e) => {
+    overlay.querySelector('.sch-config-save')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
-      schedules = collectSchedules(container);
+      const draft = collectDraftFromCard(overlay, configDraft);
+      const err = validateDraft(draft);
+      if (err) {
+        showToast(err, 'error');
+        return;
+      }
+
+      const idx = schedules.findIndex((s) => s.id === draft.id || s.schedule_id === draft.id);
+      if (idx >= 0) schedules[idx] = draft;
+      else schedules.push(draft);
+
       btn.disabled = true;
-      btn.textContent = 'Saving...';
       try {
         await conn.saveSchedules(schedules);
-        showToast('Schedules saved.');
-        redraw();
+        showToast('Schedule saved.');
+        closeConfig();
       } catch {
-        showToast('Failed to save schedules.', 'error');
+        showToast('Failed to save schedule.', 'error');
       } finally {
-        // btn may have been removed by redraw — no-op
+        btn.disabled = false;
       }
+      redraw();
     });
+  }
 
-    // Remove buttons
-    container.querySelectorAll('.btn-remove-schedule').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = parseInt(btn.dataset.idx, 10);
-        schedules = collectSchedules(container); // preserve edits before removal
-        schedules.splice(idx, 1);
-        redraw();
+  function wireTimelineClicks() {
+    container.querySelectorAll(
+      '.sch-timeline__away-band, .sch-timeline__dep-marker',
+    ).forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.scheduleId;
+        if (id) openScheduleById(id);
       });
     });
   }
 
+  function wireListClicks() {
+    container.querySelectorAll('.sch-list-item').forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.scheduleId;
+        if (id) openScheduleById(id);
+      });
+    });
+  }
+
+  function redraw() {
+    const departures = schedulesByType(schedules, 'departure');
+    const aways = schedulesByType(schedules, 'away');
+
+    const depList = departures.length
+      ? departures.map((s) => scheduleListItemHtml(s)).join('')
+      : '<p class="sch-section__empty">No departure schedules yet.</p>';
+
+    const awayList = aways.length
+      ? aways.map((s) => scheduleListItemHtml(s)).join('')
+      : '<p class="sch-section__empty">No away schedules yet.</p>';
+
+    const configHtml = configOpen && configDraft
+      ? buildConfigCardHtml(configDraft, configIsEdit)
+      : '';
+
+    container.innerHTML = `
+      <header class="sch-page-header">
+        <h2 class="sch-page-title">Schedules</h2>
+      </header>
+
+      ${buildTimelineHtml(schedules, scheduleSkips)}
+
+      <section class="sch-section">
+        <div class="sch-section__head">
+          <h3 class="sch-section__title">Departures</h3>
+          <button type="button" class="btn-secondary btn-sm" id="btn-add-departure">Add departure</button>
+        </div>
+        <div class="sch-list">${depList}</div>
+      </section>
+
+      <section class="sch-section">
+        <div class="sch-section__head">
+          <h3 class="sch-section__title">Away</h3>
+          <button type="button" class="btn-secondary btn-sm" id="btn-add-away">Add away</button>
+        </div>
+        <div class="sch-list">${awayList}</div>
+      </section>
+
+      ${configHtml}
+    `;
+
+    container.querySelector('#btn-add-departure')?.addEventListener('click', () => {
+      openConfig(newDepartureDraft(), false);
+    });
+
+    container.querySelector('#btn-add-away')?.addEventListener('click', () => {
+      openConfig(newAwayDraft(), false);
+    });
+
+    wireTimelineClicks();
+    wireListClicks();
+    wireConfigCard();
+  }
+
   redraw();
+
+  if (editScheduleId) {
+    const sch = findSchedule(editScheduleId);
+    if (sch) openConfig(sch, true);
+  }
 }

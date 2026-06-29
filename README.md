@@ -143,7 +143,7 @@ A custom lovelace panel is registered at `/ha-charging-assistant`. It is a shado
 | Page | Description |
 |---|---|
 | **Overview** | KPI cards (SoC, power, session cost), animated SoC gauge, combined 48h SoC + price + power forecast chart, departure setter, force-charge button |
-| **Schedule** | Recurring weekly departure editor — set departure time and target SoC for each day of the week; visual SVG timeline showing the active schedule |
+| **Schedule** | Typed departure and away schedules with a 7-day timeline — add recurring or one-off departures (time + target SoC) and away windows separately; per-occurrence skip from Overview |
 | **Price Forecast** | 48-hour spot price bar chart with the planned charge window overlaid; cheapest-window statistics and hourly breakdown table |
 | **Tuning** | MPC parameter controls: horizon, departure penalty, tariffs, SoC bounds; live MPC status display showing last solve time and solver status |
 | **Configuration** | Read-only EV information card, smart charging toggle, session reset button, integration version and system information |

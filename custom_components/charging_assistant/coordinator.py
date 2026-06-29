@@ -5,7 +5,7 @@ import asyncio
 import logging
 from collections import deque
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -40,6 +40,17 @@ from .const import (
     CONF_MIN_SOC,
     CONF_PERSISTED_SCHEDULES,
     CONF_PERSISTED_SKIP_DATES,
+    CONF_PERSISTED_SCHEDULE_SKIPS,
+    CONF_SCHEDULE_AWAY_END,
+    CONF_SCHEDULE_AWAY_START,
+    CONF_SCHEDULE_DATETIME,
+    CONF_SCHEDULE_DAYS,
+    CONF_SCHEDULE_ENABLED,
+    CONF_SCHEDULE_ID,
+    CONF_SCHEDULE_RECURRING,
+    CONF_SCHEDULE_TARGET_SOC,
+    CONF_SCHEDULE_TIME,
+    CONF_SCHEDULE_TYPE,
     CONF_PLOT_FORECAST_HOURS,
     CONF_PLOT_HISTORY_HOURS,
     CONF_PRICE_ENTITY,
@@ -72,10 +83,20 @@ from .const import (
     HISTORY_BUFFER_SIZE,
     UI_REFRESH_INTERVAL,
     UPDATE_INTERVAL,
+    SCHEDULE_TYPE_AWAY,
+    SCHEDULE_TYPE_DEPARTURE,
 )
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
 from .electricity_price import build_price_forecast, extract_currency
+from .schedule_model import (
+    is_schedule_skipped,
+    migrate_schedules,
+    migrate_skip_dates,
+    needs_migration,
+    schedule_occurrences,
+    validate_schedule,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -112,8 +133,24 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._min_soc_pct: float = float(_get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
         self._car_max_soc_pct: float = float(_get(CONF_CAR_MAX_SOC, DEFAULT_CAR_MAX_SOC))
         self._smart_charging_enabled: bool = bool(_get(CONF_SMART_CHARGING_ENABLED, DEFAULT_SMART_CHARGING_ENABLED))
-        self._schedules: List[Dict] = list(_get(CONF_PERSISTED_SCHEDULES, []) or [])
+        raw_schedules = list(_get(CONF_PERSISTED_SCHEDULES, []) or [])
+        migrated = False
+        if needs_migration(raw_schedules):
+            self._schedules: List[Dict] = migrate_schedules(raw_schedules)
+            migrated = True
+        else:
+            self._schedules = [validate_schedule(s) for s in raw_schedules]
+        raw_skips = _get(CONF_PERSISTED_SCHEDULE_SKIPS, None)
         self._schedule_skip_dates: List[str] = list(_get(CONF_PERSISTED_SKIP_DATES, []) or [])
+        if raw_skips is not None:
+            self._schedule_skips: List[Dict] = list(raw_skips)
+        elif self._schedule_skip_dates:
+            schedule_ids = [s[CONF_SCHEDULE_ID] for s in self._schedules if CONF_SCHEDULE_ID in s]
+            self._schedule_skips = migrate_skip_dates(self._schedule_skip_dates, schedule_ids)
+            migrated = True
+        else:
+            self._schedule_skips = []
+        self._needs_persist_migration = migrated
         self._plot_history_hours: float = float(_get(CONF_PLOT_HISTORY_HOURS, DEFAULT_PLOT_HISTORY_HOURS))
         self._plot_forecast_hours: float = float(_get(CONF_PLOT_FORECAST_HOURS, DEFAULT_PLOT_FORECAST_HOURS))
 
@@ -146,6 +183,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             name=f"charging_assistant_{entry.entry_id}",
             update_interval=timedelta(seconds=self._update_interval_s),
         )
+        if self._needs_persist_migration:
+            self._persist_runtime_state()
 
     # ------------------------------------------------------------------
     # Properties
@@ -268,7 +307,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if self._car_connected and force_charging:
             optimal_power_kw = self._max_charge_power
         elif self._smart_charging_enabled:
-            departure_step = self._compute_departure_step(now)
+            departure_constraints = self._compute_departure_constraints(now)
             avail = self._compute_availability(now)
 
             try:
@@ -277,10 +316,11 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     battery_model=self._battery,
                     prices=self._price_forecast,
                     availability=avail,
-                    departure_step=departure_step,
+                    departure_step=None,
                     target_soc=self._target_soc_pct / 100.0,
                     soc_min=self._min_soc_pct / 100.0,
                     soc_max=self._car_max_soc_pct / 100.0,
+                    departure_constraints=departure_constraints,
                 )
                 self._last_solution = solution
                 if self._car_connected:
@@ -323,6 +363,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             ocp_status = "no_price_data"
         else:
             ocp_status = sol.status if sol else "idle"
+        upcoming = self._resolve_upcoming_departures(now)
+        schedule_occs = self._schedule_occurrences_for_panel(now)
         return {
             ATTR_SOC: self._current_soc_pct,
             ATTR_CAR_CONNECTED: self._car_connected,
@@ -341,6 +383,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "power_forecast": sol.optimal_power_kw if sol else [],
             "price_forecast": self._price_forecast,
             "history": list(self._history),
+            "upcoming_departures": upcoming,
+            "today_schedule_occurrences": schedule_occs,
         }
 
     # ------------------------------------------------------------------
@@ -409,15 +453,219 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     # ------------------------------------------------------------------
 
     def _compute_departure_step(self, now: datetime) -> Optional[int]:
-        dep = self._resolve_next_departure(now)
-        if dep is None:
+        """Legacy single-departure step index (kept for compatibility)."""
+        constraints = self._compute_departure_constraints(now)
+        if not constraints:
             return None
+        return constraints[0][0]
+
+    def _horizon_end(self, now: datetime) -> datetime:
+        return now + timedelta(seconds=self._update_interval_s * self._horizon)
+
+    def _resolve_departures_in_horizon(
+        self, now: datetime,
+    ) -> List[Tuple[datetime, float, str]]:
+        """All departure occurrences within the MPC horizon, sorted by time."""
+        horizon_end = self._horizon_end(now)
+        results: List[Tuple[datetime, float, str]] = []
+
+        if self._departure_time is not None:
+            if self._departure_time > now:
+                if self._departure_time <= horizon_end:
+                    results.append((
+                        self._departure_time,
+                        self._target_soc_pct / 100.0,
+                        "manual",
+                    ))
+            else:
+                self._departure_time = None
+
+        if not self._schedules:
+            results.sort(key=lambda x: x[0])
+            return results
+
+        max_days = int(self._horizon * self._update_interval_s / 86400) + 2
+        for sched in self._schedules:
+            if not sched.get(CONF_SCHEDULE_ENABLED, True):
+                continue
+            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_DEPARTURE:
+                continue
+            schedule_id = sched.get(CONF_SCHEDULE_ID, "")
+            target = float(sched.get(CONF_SCHEDULE_TARGET_SOC, 80)) / 100.0
+
+            if not sched.get(CONF_SCHEDULE_RECURRING, True):
+                dt_str = sched.get(CONF_SCHEDULE_DATETIME)
+                if not dt_str:
+                    continue
+                try:
+                    candidate = datetime.fromisoformat(dt_str)
+                except (ValueError, TypeError):
+                    continue
+                if candidate.tzinfo is None and now.tzinfo is not None:
+                    candidate = candidate.replace(tzinfo=now.tzinfo)
+                if candidate <= now or candidate > horizon_end:
+                    continue
+                if self._is_schedule_skipped(schedule_id, candidate):
+                    continue
+                results.append((candidate, target, schedule_id))
+                continue
+
+            days = sched.get(CONF_SCHEDULE_DAYS, sched.get("days", list(range(7))))
+            time_str = sched.get(CONF_SCHEDULE_TIME, sched.get("time", "07:00"))
+            parsed = self._parse_hhmm(time_str)
+            if parsed is None:
+                continue
+            h, m = parsed
+            for offset in range(max_days):
+                candidate = (now + timedelta(days=offset)).replace(
+                    hour=h, minute=m, second=0, microsecond=0,
+                )
+                if candidate <= now:
+                    continue
+                if candidate > horizon_end:
+                    break
+                if candidate.weekday() not in days:
+                    continue
+                if self._is_schedule_skipped(schedule_id, candidate):
+                    continue
+                results.append((candidate, target, schedule_id))
+
+        results.sort(key=lambda x: x[0])
+        return results
+
+    def _compute_departure_constraints(self, now: datetime) -> List[Tuple[int, float]]:
+        """Map resolved departures to MPC step indices and target SoC fractions."""
+        departures = self._resolve_departures_in_horizon(now)
         dt_s = float(self._update_interval_s)
-        delta_s = (dep - now).total_seconds()
-        if delta_s <= 0:
+        constraints: List[Tuple[int, float]] = []
+        for dep_dt, target, _ in departures:
+            delta_s = (dep_dt - now).total_seconds()
+            if delta_s <= 0:
+                continue
+            step = min(int(delta_s / dt_s), self._horizon)
+            if step >= 1:
+                constraints.append((step, target))
+        if not constraints:
+            return [(self._horizon, self._target_soc_pct / 100.0)]
+        return constraints
+
+    def _resolve_upcoming_departures(self, now: datetime) -> List[Dict[str, Any]]:
+        """Departures within the next 7 days for panel display."""
+        window_end = now + timedelta(days=7)
+        upcoming: List[Dict[str, Any]] = []
+
+        if self._departure_time is not None and now < self._departure_time <= window_end:
+            upcoming.append({
+                "schedule_id": "manual",
+                "datetime": self._departure_time.isoformat(),
+                "target_soc": self._target_soc_pct,
+                "recurring": False,
+            })
+
+        max_days = 8
+        for sched in self._schedules:
+            if not sched.get(CONF_SCHEDULE_ENABLED, True):
+                continue
+            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_DEPARTURE:
+                continue
+            schedule_id = sched.get(CONF_SCHEDULE_ID, "")
+            target = float(sched.get(CONF_SCHEDULE_TARGET_SOC, 80))
+            recurring = bool(sched.get(CONF_SCHEDULE_RECURRING, True))
+
+            if not recurring:
+                dt_str = sched.get(CONF_SCHEDULE_DATETIME)
+                if not dt_str:
+                    continue
+                try:
+                    candidate = datetime.fromisoformat(dt_str)
+                except (ValueError, TypeError):
+                    continue
+                if candidate.tzinfo is None and now.tzinfo is not None:
+                    candidate = candidate.replace(tzinfo=now.tzinfo)
+                if candidate <= now or candidate > window_end:
+                    continue
+                if self._is_schedule_skipped(schedule_id, candidate):
+                    continue
+                upcoming.append({
+                    "schedule_id": schedule_id,
+                    "datetime": candidate.isoformat(),
+                    "target_soc": target,
+                    "recurring": False,
+                })
+                continue
+
+            days = sched.get(CONF_SCHEDULE_DAYS, list(range(7)))
+            time_str = sched.get(CONF_SCHEDULE_TIME, "07:00")
+            parsed = self._parse_hhmm(time_str)
+            if parsed is None:
+                continue
+            h, m = parsed
+            for offset in range(max_days):
+                candidate = (now + timedelta(days=offset)).replace(
+                    hour=h, minute=m, second=0, microsecond=0,
+                )
+                if candidate <= now:
+                    continue
+                if candidate > window_end:
+                    break
+                if candidate.weekday() not in days:
+                    continue
+                if self._is_schedule_skipped(schedule_id, candidate):
+                    continue
+                upcoming.append({
+                    "schedule_id": schedule_id,
+                    "datetime": candidate.isoformat(),
+                    "target_soc": target,
+                    "recurring": True,
+                })
+
+        upcoming.sort(key=lambda x: x["datetime"])
+        return upcoming
+
+    def _schedule_occurrences_for_panel(self, now: datetime) -> List[Dict[str, Any]]:
+        """Expanded schedule occurrences for today through 7 days ahead."""
+        result: List[Dict[str, Any]] = []
+        for sched in self._schedules:
+            result.extend(schedule_occurrences(sched, now, 7))
+        result.sort(key=lambda x: (x.get("date", ""), x.get("schedule_id", "")))
+        return result
+
+    def _away_window_bounds(
+        self, sched: Dict, dt: datetime,
+    ) -> Optional[Tuple[datetime, datetime]]:
+        """Return (start, end) datetimes for the away occurrence containing dt."""
+        away_start = sched.get(CONF_SCHEDULE_AWAY_START) or sched.get("away_start")
+        away_end = sched.get(CONF_SCHEDULE_AWAY_END) or sched.get("away_end")
+        if not away_start or not away_end:
             return None
-        step = int(delta_s / dt_s)
-        return min(step, self._horizon)
+        start_parsed = self._parse_hhmm(away_start)
+        end_parsed = self._parse_hhmm(away_end)
+        if start_parsed is None or end_parsed is None:
+            return None
+
+        sh, sm = start_parsed
+        eh, em = end_parsed
+        day = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+
+        if sh * 60 + sm <= eh * 60 + em:
+            win_start = day.replace(hour=sh, minute=sm)
+            win_end = day.replace(hour=eh, minute=em)
+            if win_start <= dt < win_end:
+                return win_start, win_end
+        else:
+            # Overnight window: e.g. 22:00 – 06:00
+            win_end_today = day.replace(hour=eh, minute=em)
+            win_start_today = day.replace(hour=sh, minute=sm)
+            if dt < win_end_today:
+                win_start = (day - timedelta(days=1)).replace(hour=sh, minute=sm)
+                return win_start, win_end_today
+            if dt >= win_start_today:
+                win_end = (day + timedelta(days=1)).replace(hour=eh, minute=em)
+                return win_start_today, win_end
+        return None
+
+    def _dt_in_away_window(self, sched: Dict, dt: datetime) -> bool:
+        return self._away_window_bounds(sched, dt) is not None
 
     @staticmethod
     def _parse_hhmm(time_str: str) -> Optional[tuple]:
@@ -429,43 +677,51 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             return None
 
     def _is_schedule_skipped_on_date(self, dt: datetime) -> bool:
+        """Legacy global skip check (backward compat when only old skip dates exist)."""
         return dt.strftime("%Y-%m-%d") in self._schedule_skip_dates
 
-    def _is_charging_allowed_at(self, dt: datetime) -> bool:
-        """False when dt falls inside an active away window on a scheduled day."""
-        if self._is_schedule_skipped_on_date(dt):
+    def _is_schedule_skipped(self, schedule_id: str, dt: datetime) -> bool:
+        date_str = dt.strftime("%Y-%m-%d")
+        if schedule_id and is_schedule_skipped(schedule_id, date_str, self._schedule_skips):
             return True
-        weekday = dt.weekday()
-        t = dt.time().replace(second=0, microsecond=0)
+        return self._is_schedule_skipped_on_date(dt)
+
+    def _is_charging_allowed_at(self, dt: datetime, now: datetime) -> bool:
+        """False when dt falls inside an active away window."""
         for sched in self._schedules:
-            if not sched.get("enabled", True):
+            if not sched.get(CONF_SCHEDULE_ENABLED, True):
                 continue
-            days = sched.get("days", list(range(7)))
+            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_AWAY:
+                continue
+            schedule_id = sched.get(CONF_SCHEDULE_ID, "")
+            weekday = dt.weekday()
+            days = sched.get(CONF_SCHEDULE_DAYS, sched.get("days", list(range(7))))
             if weekday not in days:
                 continue
-            away_start = sched.get("away_start")
-            away_end = sched.get("away_end")
-            if not away_start or not away_end:
+            if schedule_id and self._is_schedule_skipped(schedule_id, dt):
                 continue
-            start = self._parse_hhmm(away_start)
-            end = self._parse_hhmm(away_end)
-            if start is None or end is None:
+            elif not schedule_id and self._is_schedule_skipped_on_date(dt):
                 continue
-            start_t = dt.replace(hour=start[0], minute=start[1], second=0, microsecond=0).time()
-            end_t = dt.replace(hour=end[0], minute=end[1], second=0, microsecond=0).time()
-            if start_t <= end_t:
-                if start_t <= t < end_t:
-                    return False
-            elif t >= start_t or t < end_t:
-                # Overnight window (e.g. 22:00–06:00)
+
+            bounds = self._away_window_bounds(sched, dt)
+            if bounds is None:
+                continue
+            away_start, away_end = bounds
+
+            if now < away_start:
                 return False
+            if now >= away_end:
+                continue
+            if self._car_connected and now <= dt < away_end:
+                continue
+            return False
         return True
 
     def _compute_availability(self, now: datetime) -> List[bool]:
         """Per-horizon-step mask: False when charging is blocked by an away window."""
         dt_s = self._update_interval_s
         return [
-            self._is_charging_allowed_at(now + timedelta(seconds=i * dt_s))
+            self._is_charging_allowed_at(now + timedelta(seconds=i * dt_s), now)
             for i in range(self._horizon)
         ]
 
@@ -481,10 +737,32 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
         best: Optional[datetime] = None
         for sched in self._schedules:
-            if not sched.get("enabled", True):
+            if not sched.get(CONF_SCHEDULE_ENABLED, True):
                 continue
-            days = sched.get("days", list(range(7)))
-            time_str = sched.get("time", "07:00")
+            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_DEPARTURE:
+                continue
+            schedule_id = sched.get(CONF_SCHEDULE_ID, "")
+
+            if not sched.get(CONF_SCHEDULE_RECURRING, True):
+                dt_str = sched.get(CONF_SCHEDULE_DATETIME)
+                if not dt_str:
+                    continue
+                try:
+                    candidate = datetime.fromisoformat(dt_str)
+                except (ValueError, TypeError):
+                    continue
+                if candidate.tzinfo is None and now.tzinfo is not None:
+                    candidate = candidate.replace(tzinfo=now.tzinfo)
+                if candidate <= now:
+                    continue
+                if self._is_schedule_skipped(schedule_id, candidate):
+                    continue
+                if best is None or candidate < best:
+                    best = candidate
+                continue
+
+            days = sched.get(CONF_SCHEDULE_DAYS, sched.get("days", list(range(7))))
+            time_str = sched.get(CONF_SCHEDULE_TIME, sched.get("time", "07:00"))
             parsed = self._parse_hhmm(time_str)
             if parsed is None:
                 continue
@@ -497,7 +775,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     continue
                 if candidate.weekday() not in days:
                     continue
-                if self._is_schedule_skipped_on_date(candidate):
+                if self._is_schedule_skipped(schedule_id, candidate):
                     continue
                 if best is None or candidate < best:
                     best = candidate
@@ -544,26 +822,54 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._session_start_soc = None
 
     def get_schedules(self) -> List[Dict]:
-        return list(self._schedules)
+        return [validate_schedule(s) for s in self._schedules]
+
+    def get_schedule_skips(self) -> List[Dict]:
+        return list(self._schedule_skips)
 
     def get_schedule_skip_dates(self) -> List[str]:
         return list(self._schedule_skip_dates)
 
     def save_schedules(self, schedules: List[Dict]) -> None:
-        self._schedules = list(schedules)
+        self._schedules = [validate_schedule(s) for s in schedules]
         self._persist_runtime_state()
 
     def skip_schedule_for_date(self, date_str: str) -> None:
-        """Skip recurring schedule constraints for a calendar day (YYYY-MM-DD)."""
+        """Skip all schedules for a calendar day (legacy global API)."""
+        for sched in self._schedules:
+            sid = sched.get(CONF_SCHEDULE_ID)
+            if sid and not is_schedule_skipped(sid, date_str, self._schedule_skips):
+                self._schedule_skips.append({"schedule_id": sid, "date": date_str})
         if date_str not in self._schedule_skip_dates:
             self._schedule_skip_dates.append(date_str)
             self._schedule_skip_dates.sort()
-            self._persist_runtime_state()
+        self._schedule_skips.sort(key=lambda x: (x["date"], x["schedule_id"]))
+        self._persist_runtime_state()
 
     def resume_schedule_for_date(self, date_str: str) -> None:
-        """Re-enable recurring schedule for a previously skipped day."""
+        """Re-enable all schedules for a previously skipped day (legacy global API)."""
+        self._schedule_skips = [
+            s for s in self._schedule_skips if s.get("date") != date_str
+        ]
         if date_str in self._schedule_skip_dates:
             self._schedule_skip_dates.remove(date_str)
+        self._persist_runtime_state()
+
+    def skip_schedule_occurrence(self, schedule_id: str, date_str: str) -> None:
+        """Skip a single schedule occurrence on a calendar day."""
+        if not is_schedule_skipped(schedule_id, date_str, self._schedule_skips):
+            self._schedule_skips.append({"schedule_id": schedule_id, "date": date_str})
+            self._schedule_skips.sort(key=lambda x: (x["date"], x["schedule_id"]))
+            self._persist_runtime_state()
+
+    def resume_schedule_occurrence(self, schedule_id: str, date_str: str) -> None:
+        """Re-enable a single schedule occurrence on a calendar day."""
+        before = len(self._schedule_skips)
+        self._schedule_skips = [
+            s for s in self._schedule_skips
+            if not (s.get("schedule_id") == schedule_id and s.get("date") == date_str)
+        ]
+        if len(self._schedule_skips) != before:
             self._persist_runtime_state()
 
     def _persist_runtime_state(self) -> None:
@@ -572,6 +878,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         new_data = {
             **entry.data,
             CONF_PERSISTED_SCHEDULES: list(self._schedules),
+            CONF_PERSISTED_SCHEDULE_SKIPS: list(self._schedule_skips),
             CONF_PERSISTED_SKIP_DATES: list(self._schedule_skip_dates),
         }
         self.hass.config_entries.async_update_entry(entry, data=new_data)
@@ -749,6 +1056,12 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "has_car_connected_sensor": bool(self._car_connected_sensor),
             "has_price_entity": bool(self._price_entity),
             "manual_soc_set": self._manual_soc_pct is not None,
-            "schedules": list(self._schedules),
+            "schedules": self.get_schedules(),
+            "schedule_skips": list(self._schedule_skips),
             "schedule_skip_dates": list(self._schedule_skip_dates),
+            "upcoming_departures": data.get("upcoming_departures", self._resolve_upcoming_departures(ha_dt.now())),
+            "today_schedule_occurrences": data.get(
+                "today_schedule_occurrences",
+                self._schedule_occurrences_for_panel(ha_dt.now()),
+            ),
         }

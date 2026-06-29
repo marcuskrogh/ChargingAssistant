@@ -131,10 +131,21 @@ ATTR_SESSION_ENERGY = const.ATTR_SESSION_ENERGY
 CONF_CAR_CONNECTED_SENSOR = const.CONF_CAR_CONNECTED_SENSOR
 CONF_HORIZON = const.CONF_HORIZON
 CONF_PRICE_ENTITY = const.CONF_PRICE_ENTITY
+CONF_SCHEDULE_AWAY_END = const.CONF_SCHEDULE_AWAY_END
+CONF_SCHEDULE_AWAY_START = const.CONF_SCHEDULE_AWAY_START
+CONF_SCHEDULE_DAYS = const.CONF_SCHEDULE_DAYS
+CONF_SCHEDULE_ENABLED = const.CONF_SCHEDULE_ENABLED
+CONF_SCHEDULE_ID = const.CONF_SCHEDULE_ID
+CONF_SCHEDULE_RECURRING = const.CONF_SCHEDULE_RECURRING
+CONF_SCHEDULE_TARGET_SOC = const.CONF_SCHEDULE_TARGET_SOC
+CONF_SCHEDULE_TIME = const.CONF_SCHEDULE_TIME
+CONF_SCHEDULE_TYPE = const.CONF_SCHEDULE_TYPE
 CONF_SMART_CHARGING_ENABLED = const.CONF_SMART_CHARGING_ENABLED
 CONF_SOC_SENSOR = const.CONF_SOC_SENSOR
 CONF_UPDATE_INTERVAL = const.CONF_UPDATE_INTERVAL
 DEFAULT_UPDATE_INTERVAL = const.DEFAULT_UPDATE_INTERVAL
+SCHEDULE_TYPE_AWAY = const.SCHEDULE_TYPE_AWAY
+SCHEDULE_TYPE_DEPARTURE = const.SCHEDULE_TYPE_DEPARTURE
 
 from custom_components.charging_assistant.controller import MPCSolution
 
@@ -480,12 +491,12 @@ async def test_availability_blocks_away_window(
     entry = _make_entry()
     coordinator = _make_coordinator(hass, entry, mock_controller_solve)
     coordinator._schedules = [{
-        "enabled": True,
-        "days": list(range(7)),
-        "time": "07:00",
-        "away_start": "08:00",
-        "away_end": "16:00",
-        "target_soc": 80,
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: list(range(7)),
+        CONF_SCHEDULE_AWAY_START: "08:00",
+        CONF_SCHEDULE_AWAY_END: "16:00",
     }]
     coordinator._update_interval_s = 3600
     coordinator._horizon = 24
@@ -509,18 +520,18 @@ async def test_skip_date_disables_away_window(
     entry = _make_entry()
     coordinator = _make_coordinator(hass, entry, mock_controller_solve)
     coordinator._schedules = [{
-        "enabled": True,
-        "days": [0],
-        "time": "07:00",
-        "away_start": "08:00",
-        "away_end": "16:00",
-        "target_soc": 80,
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: [0],
+        CONF_SCHEDULE_AWAY_START: "08:00",
+        CONF_SCHEDULE_AWAY_END: "16:00",
     }]
     coordinator._schedule_skip_dates = ["2026-06-29"]
     coordinator._update_interval_s = 3600
 
     now = datetime(2026, 6, 29, 10, 0, 0)  # Monday, skipped
-    assert coordinator._is_charging_allowed_at(now) is True
+    assert coordinator._is_charging_allowed_at(now, now) is True
 
 
 def test_resolve_next_departure_skips_disabled_date():
@@ -531,10 +542,13 @@ def test_resolve_next_departure_skips_disabled_date():
     entry.options = {}
     coordinator = ChargingAssistantCoordinator(hass, entry)
     coordinator._schedules = [{
-        "enabled": True,
-        "days": [0, 1, 2, 3, 4],
-        "time": "07:00",
-        "target_soc": 80,
+        CONF_SCHEDULE_ID: "dep-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+        CONF_SCHEDULE_RECURRING: True,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: [0, 1, 2, 3, 4],
+        CONF_SCHEDULE_TIME: "07:00",
+        CONF_SCHEDULE_TARGET_SOC: 80,
     }]
     coordinator._schedule_skip_dates = ["2026-06-29"]
 
@@ -543,3 +557,144 @@ def test_resolve_next_departure_skips_disabled_date():
     assert dep is not None
     assert dep.weekday() == 1
     assert dep.day == 30
+
+
+def test_resolve_departures_in_horizon_multi():
+    """Multiple departure schedules within horizon are all resolved."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {CONF_HORIZON: 48, CONF_UPDATE_INTERVAL: 3600}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._update_interval_s = 3600
+    coordinator._horizon = 48
+    coordinator._schedules = [
+        {
+            CONF_SCHEDULE_ID: "dep-a",
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_RECURRING: True,
+            CONF_SCHEDULE_ENABLED: True,
+            CONF_SCHEDULE_DAYS: list(range(7)),
+            CONF_SCHEDULE_TIME: "07:00",
+            CONF_SCHEDULE_TARGET_SOC: 80,
+        },
+        {
+            CONF_SCHEDULE_ID: "dep-b",
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_RECURRING: True,
+            CONF_SCHEDULE_ENABLED: True,
+            CONF_SCHEDULE_DAYS: list(range(7)),
+            CONF_SCHEDULE_TIME: "18:00",
+            CONF_SCHEDULE_TARGET_SOC: 90,
+        },
+    ]
+    now = datetime(2026, 6, 29, 6, 0, 0)
+    departures = coordinator._resolve_departures_in_horizon(now)
+    assert len(departures) >= 2
+    assert departures[0][0].hour == 7
+    assert departures[0][1] == pytest.approx(0.80)
+    assert departures[1][0].hour == 18
+    assert departures[1][1] == pytest.approx(0.90)
+
+    constraints = coordinator._compute_departure_constraints(now)
+    assert len(constraints) >= 2
+    assert constraints[0] == (1, pytest.approx(0.80))
+    assert constraints[1] == (12, pytest.approx(0.90))
+
+
+def test_early_return_allows_charging_during_away_when_connected():
+    """Connected car during away window may charge until the window ends."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._car_connected = True
+    coordinator._schedules = [{
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: list(range(7)),
+        CONF_SCHEDULE_AWAY_START: "08:00",
+        CONF_SCHEDULE_AWAY_END: "16:00",
+    }]
+    now = datetime(2026, 6, 29, 10, 0, 0)
+    dt_later = datetime(2026, 6, 29, 12, 0, 0)
+    assert coordinator._is_charging_allowed_at(dt_later, now) is True
+
+
+def test_away_blocks_when_not_connected_during_window():
+    """Unplugged car during away window keeps all steps blocked."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._car_connected = False
+    coordinator._schedules = [{
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: list(range(7)),
+        CONF_SCHEDULE_AWAY_START: "08:00",
+        CONF_SCHEDULE_AWAY_END: "16:00",
+    }]
+    now = datetime(2026, 6, 29, 10, 0, 0)
+    dt_later = datetime(2026, 6, 29, 12, 0, 0)
+    assert coordinator._is_charging_allowed_at(dt_later, now) is False
+
+
+def test_per_schedule_skip_on_away():
+    """Per-schedule skip removes away blocking for that schedule only."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._schedules = [{
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: [0],
+        CONF_SCHEDULE_AWAY_START: "08:00",
+        CONF_SCHEDULE_AWAY_END: "16:00",
+    }]
+    coordinator._schedule_skips = [{"schedule_id": "away-1", "date": "2026-06-29"}]
+    now = datetime(2026, 6, 29, 10, 0, 0)
+    assert coordinator._is_charging_allowed_at(now, now) is True
+
+
+def test_save_typed_schedules_round_trip_through_validate():
+    """save_schedules normalizes typed departure/away rows via validate_schedule."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._persist_runtime_state = MagicMock()
+
+    raw_dep = {
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+        CONF_SCHEDULE_RECURRING: True,
+        CONF_SCHEDULE_DAYS: [0, 1, 2, 3, 4],
+        CONF_SCHEDULE_TIME: "07:30",
+        CONF_SCHEDULE_TARGET_SOC: 85,
+    }
+    raw_away = {
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_DAYS: [0, 1, 2, 3, 4],
+        CONF_SCHEDULE_AWAY_START: "09:00",
+        CONF_SCHEDULE_AWAY_END: "17:00",
+    }
+    coordinator.save_schedules([raw_dep, raw_away])
+
+    saved = coordinator.get_schedules()
+    assert len(saved) == 2
+    dep = next(s for s in saved if s[CONF_SCHEDULE_TYPE] == SCHEDULE_TYPE_DEPARTURE)
+    away = next(s for s in saved if s[CONF_SCHEDULE_TYPE] == SCHEDULE_TYPE_AWAY)
+    assert CONF_SCHEDULE_ID in dep
+    assert dep[CONF_SCHEDULE_TIME] == "07:30"
+    assert dep[CONF_SCHEDULE_TARGET_SOC] == 85.0
+    assert away[CONF_SCHEDULE_AWAY_START] == "09:00"
+    assert away[CONF_SCHEDULE_AWAY_END] == "17:00"
+    coordinator._persist_runtime_state.assert_called_once()

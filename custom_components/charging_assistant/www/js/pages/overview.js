@@ -251,25 +251,92 @@ function buildSystemStatusCard(state, kpis) {
     </div>`;
 }
 
-function buildScheduleSkipControl(state) {
-  const skipDates = Array.isArray(state.schedule_skip_dates) ? state.schedule_skip_dates : [];
-  const today = todayDateStr();
-  const skippedToday = skipDates.includes(today);
-  const hasSchedules = Array.isArray(state.schedules)
-    && state.schedules.some(s => s.enabled !== false);
+function isOccurrenceSkipped(scheduleId, dateStr, state) {
+  const skips = Array.isArray(state.schedule_skips) ? state.schedule_skips : [];
+  return skips.some(s => s.schedule_id === scheduleId && s.date === dateStr);
+}
 
-  if (!hasSchedules) return '';
+function scheduleLabel(state, scheduleId) {
+  const sched = (state.schedules || []).find(
+    s => (s.id || s.schedule_id) === scheduleId,
+  );
+  return sched?.name || '';
+}
+
+function todayOccurrences(state) {
+  const today = todayDateStr();
+  const all = Array.isArray(state.today_schedule_occurrences)
+    ? state.today_schedule_occurrences
+    : [];
+  return all.filter(o => (o.date || today) === today);
+}
+
+function formatOccurrenceDetail(occ) {
+  if (occ.type === 'away') {
+    const start = occ.away_start || '—';
+    const end = occ.away_end || '—';
+    return `${start} – ${end}`;
+  }
+  const time = occ.time || '—';
+  const target = Math.round(occ.target_soc ?? 80);
+  return `${time} → ${target}%`;
+}
+
+function buildTodayScheduleCard(state) {
+  const today = todayDateStr();
+  const occurrences = todayOccurrences(state);
+
+  if (occurrences.length === 0) {
+    return `
+      <div class="card ov-today-schedule" style="margin-bottom:16px;">
+        <div class="card-header"><span class="card-title">Today&rsquo;s schedule</span></div>
+        <div class="card-body">
+          <p class="ov-today-empty">No departures or away windows scheduled for today.</p>
+        </div>
+      </div>`;
+  }
+
+  const items = occurrences.map(occ => {
+    const scheduleId = occ.schedule_id || '';
+    const skipped = isOccurrenceSkipped(scheduleId, today, state);
+    const typeLabel = occ.type === 'away' ? 'Away' : 'Departure';
+    const name = scheduleLabel(state, scheduleId);
+    const nameHtml = name
+      ? `<span class="ov-today-item__name">${name}</span>`
+      : '';
+    const skippedBadge = skipped
+      ? '<span class="ov-today-item__badge">Skipped</span>'
+      : '';
+    const itemClass = skipped ? ' ov-today-item--skipped' : '';
+
+    return `
+      <div class="ov-today-item${itemClass}" data-schedule-id="${scheduleId}">
+        <div class="ov-today-item__main">
+          <span class="ov-today-item__type">${typeLabel}</span>
+          ${nameHtml}
+          <span class="ov-today-item__detail">${formatOccurrenceDetail(occ)}</span>
+          ${skippedBadge}
+        </div>
+        <div class="ov-today-item__actions">
+          <button type="button"
+                  class="btn-secondary btn-sm ov-today-skip-btn"
+                  data-schedule-id="${scheduleId}"
+                  data-date="${today}"
+                  data-skipped="${skipped ? 'true' : 'false'}">
+            ${skipped ? 'Resume today' : 'Skip today'}
+          </button>
+          <a class="btn-secondary btn-sm"
+             href="#schedule/edit/${scheduleId}">Edit</a>
+        </div>
+      </div>`;
+  }).join('');
 
   return `
-    <div class="ov-schedule-skip" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
-      <div class="form-hint" style="margin-bottom:8px;">
-        ${ skippedToday
-          ? 'Today\'s recurring schedule is paused — charging can use the full day.'
-          : 'Skip today\'s schedule if you\'re working from home or deviating from your usual routine.' }
+    <div class="card ov-today-schedule" style="margin-bottom:16px;">
+      <div class="card-header"><span class="card-title">Today&rsquo;s schedule</span></div>
+      <div class="card-body">
+        <div class="ov-today-list">${items}</div>
       </div>
-      <button class="btn-secondary btn-sm" id="btn-toggle-schedule-skip">
-        ${ skippedToday ? 'Resume schedule for today' : 'Skip schedule for today' }
-      </button>
     </div>`;
 }
 
@@ -358,7 +425,6 @@ function buildDepartureInline(state, plan = null) {
             <button class="btn-secondary btn-sm" id="btn-cancel-departure">Cancel</button>
           </div>
         </div>
-        ${buildScheduleSkipControl(state)}
       </div>
     </div>
   `;
@@ -695,6 +761,7 @@ export function renderOverview(container, state, conn) {
 
     <div class="ov-secondary-grid">
       ${buildSystemStatusCard(state, kpis)}
+      ${buildTodayScheduleCard(state)}
       ${buildDepartureInline(state, plan)}
       ${buildSessionCard(state, kpis, plan)}
     </div>
@@ -813,29 +880,35 @@ export function renderOverview(container, state, conn) {
     }
   });
 
-  // Schedule skip toggle (work from home / resume)
-  container.querySelector('#btn-toggle-schedule-skip')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    const skipDates = Array.isArray(state.schedule_skip_dates) ? state.schedule_skip_dates : [];
-    const today = todayDateStr();
-    const skippedToday = skipDates.includes(today);
-    btn.disabled = true;
-    btn.textContent = 'Saving...';
-    try {
-      if (skippedToday) {
-        await conn.resumeScheduleDate(today);
-        showToast('Schedule resumed for today.');
-      } else {
-        await conn.skipScheduleDate(today);
-        showToast('Schedule skipped for today.');
+  // Per-occurrence skip / resume (today's schedule card)
+  container.querySelectorAll('.ov-today-skip-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const scheduleId = btn.dataset.scheduleId;
+      const date = btn.dataset.date || todayDateStr();
+      const skipped = btn.dataset.skipped === 'true';
+      if (!scheduleId) return;
+
+      const prevLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      try {
+        if (skipped) {
+          const result = await conn.resumeScheduleOccurrence(scheduleId, date);
+          if (result == null) throw new Error('resume failed');
+          showToast('Schedule resumed for today.');
+        } else {
+          const result = await conn.skipScheduleOccurrence(scheduleId, date);
+          if (result == null) throw new Error('skip failed');
+          showToast('Occurrence skipped for today.');
+        }
+        const newState = await conn.getState();
+        renderOverview(container, newState, conn);
+      } catch {
+        showToast('Failed to update schedule.', 'error');
+        btn.disabled = false;
+        btn.textContent = prevLabel;
       }
-      const newState = await conn.getState();
-      renderOverview(container, newState, conn);
-    } catch {
-      showToast('Failed to update schedule.', 'error');
-      btn.disabled = false;
-      btn.textContent = skippedToday ? 'Resume schedule for today' : 'Skip schedule for today';
-    }
+    });
   });
 
   // "View full price forecast" uses a plain hash anchor (#price-forecast) —

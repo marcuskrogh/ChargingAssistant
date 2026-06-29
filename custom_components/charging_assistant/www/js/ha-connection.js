@@ -128,6 +128,39 @@ export class HAConnection {
     }
   }
 
+  async skipScheduleOccurrence(scheduleId, date = null) {
+    try {
+      const params = { schedule_id: scheduleId };
+      if (date) params.date = date;
+      return await this.sendCommand('charging_assistant/skip_schedule_occurrence', params);
+    } catch (e) {
+      console.warn('[HAConnection] skipScheduleOccurrence failed:', e);
+      return null;
+    }
+  }
+
+  async resumeScheduleOccurrence(scheduleId, date = null) {
+    try {
+      const params = { schedule_id: scheduleId };
+      if (date) params.date = date;
+      return await this.sendCommand('charging_assistant/resume_schedule_occurrence', params);
+    } catch (e) {
+      console.warn('[HAConnection] resumeScheduleOccurrence failed:', e);
+      return null;
+    }
+  }
+
+  async getScheduleSkips() {
+    try {
+      const result = await this.sendCommand('charging_assistant/get_schedule_skips');
+      if (result && Array.isArray(result.skips)) return result.skips;
+      return [];
+    } catch (e) {
+      console.warn('[HAConnection] getScheduleSkips failed:', e);
+      return null;
+    }
+  }
+
   async recalculate() {
     try {
       return await this.sendCommand('charging_assistant/recalculate');

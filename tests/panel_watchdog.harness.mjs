@@ -3,7 +3,7 @@
  *
  * Unlike panel_lifecycle.harness.mjs (which mocks _boot to assert the lifecycle
  * contract), this harness drives the REAL _boot() — real router.js, real boot
- * generation/watchdog logic — through two failure modes that previously left the
+ * generation/watchdog logic — through failure modes that previously left the
  * panel stuck on "INITIALIZING…" and forced a manual page reload:
  *
  *   1. A dynamic import() that stalls on the first attempt (slow/hung asset).
@@ -11,12 +11,14 @@
  *   2. A coordinator getState() WebSocket call that never resolves. Because the
  *      panel renders first and fetches state in the background, the page must
  *      still paint.
+ *   3. Navigate to the real schedule page and confirm it renders without
+ *      PAGE ERROR (typed schedules + weekly timeline).
  *
  * Run: node tests/panel_watchdog.harness.mjs
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WWW = join(ROOT, 'custom_components/charging_assistant/www');
@@ -70,7 +72,15 @@ globalThis.__imp = async (spec) => {
   }
   if (spec.includes('/ha-connection.js')) return { HAConnection: class { constructor() { return importPlan.conn; } } };
   if (spec.includes('/pages/overview.js')) return { renderOverview: stub('overview') };
-  if (spec.includes('/pages/schedule.js')) return { renderSchedule: stub('schedule') };
+  if (spec.includes('/pages/schedule.js')) {
+    if (importPlan.useRealSchedule) {
+      return import(pathToFileURL(join(WWW, 'js/pages/schedule.js')).href);
+    }
+    return { renderSchedule: stub('schedule') };
+  }
+  if (spec.includes('/chart-helpers.js')) {
+    return import(pathToFileURL(join(WWW, 'js/chart-helpers.js')).href);
+  }
   if (spec.includes('/pages/price-forecast.js')) return { renderPriceForecast: stub('price') };
   if (spec.includes('/pages/tuning.js')) return { renderTuning: stub('tuning') };
   if (spec.includes('/pages/configuration.js')) return { renderConfiguration: stub('config') };
@@ -89,6 +99,32 @@ const content = (el) => el.shadowRoot.getElementById('content').innerHTML;
 const okConn = { updateHass() {}, async getState() { return { system_enabled: true }; } };
 const hangConn = { updateHass() {}, async getState() { return new Promise(() => {}); } };
 const hass = { states: {}, connection: {}, callWS: async () => ({}), callService: async () => {} };
+
+const typedSchedules = [
+  {
+    id: 'dep-watchdog-1',
+    type: 'departure',
+    enabled: true,
+    recurring: true,
+    days: [0, 1, 2, 3, 4],
+    time: '07:30',
+    target_soc: 85,
+  },
+  {
+    id: 'away-watchdog-1',
+    type: 'away',
+    enabled: true,
+    days: [0, 1, 2, 3, 4],
+    away_start: '09:00',
+    away_end: '17:00',
+  },
+];
+const scheduleConn = {
+  updateHass() {},
+  async getState() { return { system_enabled: true, schedule_skips: [] }; },
+  async getSchedules() { return typedSchedules; },
+  async saveSchedules() { return {}; },
+};
 
 function mount() { const el = new Panel(); el.setProperties({ panel: {}, hass, narrow: false }); el._connectedFlag = true; el.connectedCallback(); return el; }
 function assert(cond, msg) { if (!cond) { console.error('FAIL:', msg); process.exit(1); } }
@@ -109,6 +145,22 @@ async function main() {
   await flush(); await flush();
   assert(content(el2).startsWith('PAGE:'), 'page must render even when getState() never resolves');
   assert(!!el2._router, 'router must exist despite hung WebSocket');
+
+  // Scenario 3: real schedule page with typed schedules must not PAGE ERROR.
+  importPlan = { useRealSchedule: true, conn: scheduleConn };
+  const el3 = mount();
+  await flush(); await flush();
+  await wait(50);
+  assert(!!el3._router, 'router must exist before schedule navigation');
+  el3._router.navigate('schedule');
+  await flush(); await flush();
+  await wait(100);
+  const scheduleHtml = content(el3);
+  assert(!scheduleHtml.includes('PAGE ERROR'), 'schedule page must render without PAGE ERROR');
+  assert(
+    scheduleHtml.includes('sch-timeline') || scheduleHtml.includes('Schedules'),
+    'schedule page should paint timeline or header',
+  );
 
   console.log('charging watchdog harness: ok');
   process.exit(0);

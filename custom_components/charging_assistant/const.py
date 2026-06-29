@@ -42,13 +42,21 @@ CONF_SMART_CHARGING_ENABLED = "smart_charging_enabled"  # bool: MPC enabled
 # Departure schedule keys
 # ---------------------------------------------------------------------------
 CONF_SCHEDULE_NAME = "name"
+CONF_SCHEDULE_ID = "id"               # stable uuid string
+CONF_SCHEDULE_TYPE = "type"             # "departure" | "away"
+CONF_SCHEDULE_RECURRING = "recurring"   # bool: recurring vs one-off (departure only)
+CONF_SCHEDULE_DATETIME = "datetime"     # ISO local datetime for one-off departure
 CONF_SCHEDULE_DAYS = "days"           # list of weekday integers (0=Mon ... 6=Sun)
 CONF_SCHEDULE_TIME = "time"           # "HH:MM" departure time
 CONF_SCHEDULE_TARGET_SOC = "target_soc"  # % target SoC for this departure
 CONF_SCHEDULE_ENABLED = "enabled"    # bool: whether this schedule entry is active
 CONF_SCHEDULE_AWAY_START = "away_start"  # optional "HH:MM" start of away/unavailable window
 CONF_SCHEDULE_AWAY_END = "away_end"      # optional "HH:MM" end of away/unavailable window
-CONF_PERSISTED_SKIP_DATES = "persisted_skip_dates"  # YYYY-MM-DD dates when recurring schedule is skipped
+CONF_PERSISTED_SKIP_DATES = "persisted_skip_dates"  # legacy: YYYY-MM-DD whole-day skips
+CONF_PERSISTED_SCHEDULE_SKIPS = "persisted_schedule_skips"  # per-schedule skip exceptions
+
+SCHEDULE_TYPE_DEPARTURE = "departure"
+SCHEDULE_TYPE_AWAY = "away"
 
 # ---------------------------------------------------------------------------
 # Charger types

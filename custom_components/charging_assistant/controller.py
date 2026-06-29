@@ -109,6 +109,7 @@ class EVChargingController:
         target_soc: float,
         soc_min: Optional[float] = None,
         soc_max: Optional[float] = None,
+        departure_constraints: Optional[List[Tuple[int, float]]] = None,
     ) -> MPCSolution:
         """Solve the LP for the optimal charging schedule.
 
@@ -128,8 +129,13 @@ class EVChargingController:
         departure_step : int or None
             Horizon step index at which departure occurs.  At this step the
             SoC soft constraint activates.  None = no departure constraint.
+            Ignored when ``departure_constraints`` is provided.
         target_soc : float
-            Required SoC at departure [fraction, 0–1].
+            Required SoC at departure [fraction, 0–1].  Used for legacy
+            single-constraint mode when ``departure_constraints`` is None.
+        departure_constraints : list of (int, float) or None
+            Multiple soft SoC targets: ``(step_index, target_soc_fraction)``
+            pairs.  When set, replaces ``departure_step`` + ``target_soc``.
         soc_min : float, optional
             Minimum allowed SoC throughout the horizon [fraction].
             Defaults to ``battery_model.soc_min``.
@@ -172,6 +178,13 @@ class EVChargingController:
             while len(avail) < N:
                 avail.append(avail[-1])
 
+        if departure_constraints is not None:
+            effective_constraints = list(departure_constraints)
+        elif departure_step is not None:
+            effective_constraints = [(departure_step, float(target_soc))]
+        else:
+            effective_constraints = [(N, float(target_soc))]
+
         try:
             sol = self._solve_highs(
                 N=N,
@@ -183,8 +196,7 @@ class EVChargingController:
                 s_max=float(s_max),
                 lambda_vec=lambda_vec,
                 avail=avail,
-                departure_step=departure_step,
-                target_soc=float(target_soc),
+                departure_constraints=effective_constraints,
                 rho=float(rho),
             )
         except Exception as exc:
@@ -223,13 +235,12 @@ class EVChargingController:
         s_max: float,
         lambda_vec: List[float],
         avail: List[bool],
-        departure_step: Optional[int],
-        target_soc: float,
+        departure_constraints: List[Tuple[int, float]],
         rho: float,
     ) -> MPCSolution:
         """Build and solve the LP via HiGHS (highspy).
 
-        Decision variables: [P_c(0), …, P_c(N-1), slack]  (N+1 total)
+        Decision variables: [P_c(0), …, P_c(N-1), slack_0, …, slack_M-1]
         """
         try:
             import highspy
@@ -237,72 +248,41 @@ class EVChargingController:
             raise RuntimeError("highspy not installed") from e
 
         h = highspy.Highs()
+        h.slack_idx = N
         h.silent()
 
-        n_vars = N + 1  # N power variables + 1 slack
+        n_constraints = len(departure_constraints)
+        constraint_at_step: dict[int, list[tuple[float, int]]] = {}
+        for i, (step, target) in enumerate(departure_constraints):
+            constraint_at_step.setdefault(step, []).append((target, N + i))
 
-        # ----------------------------------------------------------
-        # Objective: minimise cost = sum lambda(k)*P_c(k)*dt/3600 + rho*slack
-        # (dt is baked into B; here we just weight by lambda/E_bat equivalent)
-        # We use lambda(k)*P_c(k) as-is in kW units; the dt/3600 factor is a
-        # positive scalar and doesn't change the optimum, so we include it for
-        # accurate cost reporting only.
-        # ----------------------------------------------------------
-        # Cost coefficients for P_c(k): lambda(k) (kW doesn't matter for LP min)
-        # We actually want to minimise total kWh cost = sum lambda(k) * P_c(k) * dt/3600
-        # dt comes from battery_model.dt but we don't have it here; use lambda as-is.
-        # The solution is identical; cost is reported in arbitrary units.
-        costs = list(lambda_vec) + [rho]
+        # Objective: minimise cost + rho * sum(slack_i)
+        costs = list(lambda_vec) + [rho] * n_constraints
 
-        # Add variables with bounds
         for k in range(N):
             ub = P_max if avail[k] else 0.0
             lb = P_min if avail[k] else 0.0
             h.addVar(lb, ub)
 
-        # Slack variable (non-negative)
-        h.slack_idx = N
-        h.addVar(0.0, highspy.kHighsInf)
+        for _ in range(n_constraints):
+            h.addVar(0.0, highspy.kHighsInf)
 
-        # Set objective (API differs across highspy versions)
         self._set_objective_costs(h, costs)
         h.changeObjectiveSense(highspy.ObjSense.kMinimize)
 
-        # ----------------------------------------------------------
-        # Constraints: SoC dynamics -> SoC bounds
-        # SoC(k) = soc0 + B * sum_{j=0}^{k-1} P_c(j)
-        # Bound: s_min <= SoC(k) <= s_max  for k = 1 ... N
-        # Expressed as: s_min - soc0 <= B * [cumulative P] <= s_max - soc0
-        # ----------------------------------------------------------
-        # Each row k (1-indexed) constrains: B * sum_{j<k} P_c(j)
         for k in range(1, N + 1):
-            # Coefficients: B for variables 0...k-1, 0 for k...N-1, 0 for slack
             indices = list(range(k))
             values = [B] * k
             lb_row = s_min - soc0
             ub_row = s_max - soc0
+            h.addRow(lb_row, ub_row, len(indices), indices, values)
 
-            # If this is the departure step, also add the soft constraint
-            if departure_step is not None and k == departure_step:
-                # Hard SoC bound constraint
-                h.addRow(lb_row, ub_row, len(indices), indices, values)
-                # Soft departure constraint: sum_{j<k} B*P_c(j) + slack >= target - soc0
-                # Rearranged: B*sum + slack >= target - soc0
-                dept_lb = max(target_soc - soc0, 0.0)
-                dep_indices = list(range(k)) + [N]  # include slack
+            for target, slack_idx in constraint_at_step.get(k, []):
+                dept_lb = max(target - soc0, 0.0)
+                dep_indices = list(range(k)) + [slack_idx]
                 dep_values = [B] * k + [1.0]
                 h.addRow(dept_lb, highspy.kHighsInf, len(dep_indices), dep_indices, dep_values)
-            elif k == N and (departure_step is None or departure_step >= N):
-                # Departure at end of horizon (default)
-                h.addRow(lb_row, ub_row, len(indices), indices, values)
-                dept_lb = max(target_soc - soc0, 0.0)
-                dep_indices = list(range(N)) + [N]
-                dep_values = [B] * N + [1.0]
-                h.addRow(dept_lb, highspy.kHighsInf, len(dep_indices), dep_indices, dep_values)
-            else:
-                h.addRow(lb_row, ub_row, len(indices), indices, values)
 
-        # Solve
         h.run()
 
         info = h.getInfoValue("primal_solution_status")
@@ -318,7 +298,11 @@ class EVChargingController:
 
         if len(col_values) >= N:
             power_schedule = [max(0.0, float(col_values[k])) for k in range(N)]
-            slack = float(col_values[N]) if len(col_values) > N else 0.0
+            slack_vals = [
+                float(col_values[N + i]) for i in range(n_constraints)
+                if len(col_values) > N + i
+            ]
+            slack = max(slack_vals) if slack_vals else 0.0
         else:
             power_schedule = [0.0] * N
             slack = 0.0

@@ -437,6 +437,59 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "resume_schedule_date_failed", str(err))
 
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/skip_schedule_occurrence",
+        vol.Required("schedule_id"): str,
+        vol.Optional("date"): str,
+    })
+    @websocket_api.async_response
+    async def ws_skip_schedule_occurrence(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            date_str = msg.get("date")
+            if not date_str:
+                date_str = ha_dt.now().strftime("%Y-%m-%d")
+            c.skip_schedule_occurrence(msg["schedule_id"], date_str)
+            await c.async_refresh()
+            connection.send_result(msg["id"], {
+                "ok": True,
+                "schedule_id": msg["schedule_id"],
+                "date": date_str,
+            })
+        except Exception as err:
+            connection.send_error(msg["id"], "skip_schedule_occurrence_failed", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/resume_schedule_occurrence",
+        vol.Required("schedule_id"): str,
+        vol.Optional("date"): str,
+    })
+    @websocket_api.async_response
+    async def ws_resume_schedule_occurrence(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            date_str = msg.get("date")
+            if not date_str:
+                date_str = ha_dt.now().strftime("%Y-%m-%d")
+            c.resume_schedule_occurrence(msg["schedule_id"], date_str)
+            await c.async_refresh()
+            connection.send_result(msg["id"], {
+                "ok": True,
+                "schedule_id": msg["schedule_id"],
+                "date": date_str,
+            })
+        except Exception as err:
+            connection.send_error(msg["id"], "resume_schedule_occurrence_failed", str(err))
+
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_schedule_skips"})
+    @websocket_api.async_response
+    async def ws_get_schedule_skips(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            connection.send_result(msg["id"], {"skips": c.get_schedule_skips()})
+        except Exception as err:
+            connection.send_error(msg["id"], "get_schedule_skips_failed", str(err))
+
     websocket_api.async_register_command(hass, ws_get_state)
     websocket_api.async_register_command(hass, ws_set_departure)
     websocket_api.async_register_command(hass, ws_set_smart_charging)
@@ -446,6 +499,9 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save_schedules)
     websocket_api.async_register_command(hass, ws_skip_schedule_date)
     websocket_api.async_register_command(hass, ws_resume_schedule_date)
+    websocket_api.async_register_command(hass, ws_skip_schedule_occurrence)
+    websocket_api.async_register_command(hass, ws_resume_schedule_occurrence)
+    websocket_api.async_register_command(hass, ws_get_schedule_skips)
     websocket_api.async_register_command(hass, ws_set_soc)
     websocket_api.async_register_command(hass, ws_force_charge)
     websocket_api.async_register_command(hass, ws_cancel_force_charge)
