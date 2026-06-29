@@ -16,8 +16,41 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '13';
+  return '14';
 })();
+
+const IMPORT_MAP_ID = 'charging-assistant-importmap';
+
+/**
+ * Version-tag every relative submodule import.  Top-level page modules are
+ * loaded with `?v=PANEL_VERSION`, but their static `import '../foo.js'`
+ * dependencies resolve to bare URLs and can stay cached across releases —
+ * which surfaces as "does not provide an export named …" after an update.
+ */
+function _ensureImportMap(version) {
+  const head = document?.head;
+  if (!head?.prepend || typeof document.getElementById !== 'function') return;
+  if (document.getElementById(IMPORT_MAP_ID)) return;
+  const v = version || PANEL_VERSION;
+  const tag = (path) => `${BASE_PATH}${path}?v=${v}`;
+  const script = document.createElement('script');
+  script.id = IMPORT_MAP_ID;
+  script.type = 'importmap';
+  script.textContent = JSON.stringify({
+    scopes: {
+      [`${BASE_PATH}/js/pages/`]: {
+        '../chart-helpers.js': tag('/js/chart-helpers.js'),
+        '../utils.js': tag('/js/utils.js'),
+        '../kpi-engine.js': tag('/js/kpi-engine.js'),
+        './overview.js': tag('/js/pages/overview.js'),
+      },
+      [`${BASE_PATH}/js/`]: {
+        './utils.js': tag('/js/utils.js'),
+      },
+    },
+  });
+  document.head.prepend(script);
+}
 
 // Poll interval: refresh panel state from the backend every 60 s.
 const POLL_INTERVAL_MS = 60_000;
@@ -149,6 +182,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._booting = true;
     this._startBootWatchdog(generation);
     this._renderShell();
+    _ensureImportMap(PANEL_VERSION);
 
     try {
       const [

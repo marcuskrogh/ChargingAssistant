@@ -26,6 +26,7 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     assert "_startBootWatchdog" in source
     assert "_clearBootWatchdog" in source
     assert "BOOT_WATCHDOG_MS" in source
+    assert "_ensureImportMap" in source
 
     # First paint must not block on the WebSocket round-trip: the page is
     # rendered immediately and coordinator state is fetched in the background
