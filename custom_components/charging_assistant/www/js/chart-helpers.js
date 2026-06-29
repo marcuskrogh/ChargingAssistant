@@ -536,18 +536,68 @@ export function combineDateAndTime(date, hhmm) {
   return d.getTime();
 }
 
+function _dateStrFromDay(day) {
+  return [
+    day.getFullYear(),
+    String(day.getMonth() + 1).padStart(2, '0'),
+    String(day.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+function _scheduleId(sch) {
+  return sch.id || sch.schedule_id || null;
+}
+
+function _isOccurrenceSkipped(scheduleId, dateStr, globalSkipDates, scheduleSkips) {
+  if (globalSkipDates.has(dateStr)) return true;
+  if (scheduleId && scheduleSkips.some(
+    (s) => s.schedule_id === scheduleId && s.date === dateStr,
+  )) {
+    return true;
+  }
+  return false;
+}
+
+function _pushAwayWindow(away, day, sch, awayStart, awayEnd, domainStartMs, domainEndMs, DAY_MS) {
+  const scheduleId = _scheduleId(sch);
+  const startMs = combineDateAndTime(day, awayStart);
+  let endMs = combineDateAndTime(day, awayEnd);
+  if (isNaN(startMs) || isNaN(endMs)) return;
+  if (endMs <= startMs) endMs += DAY_MS;
+  const clipStart = Math.max(startMs, domainStartMs);
+  const clipEnd = Math.min(endMs, domainEndMs);
+  if (clipEnd > clipStart) {
+    away.push({ startMs: clipStart, endMs: clipEnd, scheduleId });
+  }
+}
+
+function _pushDepartureMarker(departures, depMs, targetSoc, scheduleId, domainStartMs, domainEndMs) {
+  if (isNaN(depMs) || depMs < domainStartMs || depMs > domainEndMs) return;
+  const socPart = targetSoc != null ? ` ${Math.round(targetSoc)}%` : '';
+  departures.push({
+    ms: depMs,
+    label: `Dep ${_timeLabel(depMs)}${socPart}`,
+    scheduleId,
+  });
+}
+
 /**
  * Collect away windows and departure markers overlapping a timeline domain.
+ * Supports typed schedules (departure/away), per-schedule skips, and legacy rows.
  *
- * @returns {{ away: Array<{startMs:number,endMs:number}>, departures: Array<{ms:number,label:string}> }}
+ * @returns {{
+ *   away: Array<{startMs:number,endMs:number,scheduleId?:string}>,
+ *   departures: Array<{ms:number,label:string,scheduleId?:string}>
+ * }}
  */
 export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
   const away = [];
   const departures = [];
   const schedules = Array.isArray(state.schedules) ? state.schedules : [];
-  const skipDates = new Set(
+  const globalSkipDates = new Set(
     Array.isArray(state.schedule_skip_dates) ? state.schedule_skip_dates : [],
   );
+  const scheduleSkips = Array.isArray(state.schedule_skips) ? state.schedule_skips : [];
 
   const dayStart = new Date(domainStartMs);
   dayStart.setHours(0, 0, 0, 0);
@@ -555,37 +605,67 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
 
   for (let dayMs = dayStart.getTime(); dayMs <= domainEndMs; dayMs += DAY_MS) {
     const day = new Date(dayMs);
-    const dateStr = [
-      day.getFullYear(),
-      String(day.getMonth() + 1).padStart(2, '0'),
-      String(day.getDate()).padStart(2, '0'),
-    ].join('-');
-    if (skipDates.has(dateStr)) continue;
-
+    const dateStr = _dateStrFromDay(day);
     const weekday = scheduleDayIndex(day);
+
     for (const sch of schedules) {
       if (sch.enabled === false) continue;
-      const days = Array.isArray(sch.days) ? sch.days : [];
-      if (!days.includes(weekday)) continue;
+      const scheduleId = _scheduleId(sch);
+      if (_isOccurrenceSkipped(scheduleId, dateStr, globalSkipDates, scheduleSkips)) continue;
 
-      if (sch.away_start && sch.away_end) {
-        const startMs = combineDateAndTime(day, sch.away_start);
-        let endMs = combineDateAndTime(day, sch.away_end);
-        if (!isNaN(startMs) && !isNaN(endMs)) {
-          if (endMs <= startMs) endMs += DAY_MS;
-          const clipStart = Math.max(startMs, domainStartMs);
-          const clipEnd = Math.min(endMs, domainEndMs);
-          if (clipEnd > clipStart) away.push({ startMs: clipStart, endMs: clipEnd });
+      const schedType = sch.type;
+      const isLegacy = !schedType;
+
+      if (isLegacy) {
+        const days = Array.isArray(sch.days) ? sch.days : [];
+        if (!days.includes(weekday)) continue;
+
+        if (sch.away_start && sch.away_end) {
+          _pushAwayWindow(
+            away, day, sch, sch.away_start, sch.away_end,
+            domainStartMs, domainEndMs, DAY_MS,
+          );
         }
+        if (sch.time) {
+          const depMs = combineDateAndTime(day, sch.time);
+          _pushDepartureMarker(
+            departures, depMs, sch.target_soc, scheduleId,
+            domainStartMs, domainEndMs,
+          );
+        }
+        continue;
       }
 
-      if (sch.time) {
-        const depMs = combineDateAndTime(day, sch.time);
-        if (!isNaN(depMs) && depMs >= domainStartMs && depMs <= domainEndMs) {
-          departures.push({
-            ms: depMs,
-            label: `Dep ${_timeLabel(depMs)}`,
-          });
+      if (schedType === 'away') {
+        const days = Array.isArray(sch.days) ? sch.days : [];
+        if (!days.includes(weekday)) continue;
+        _pushAwayWindow(
+          away, day, sch, sch.away_start, sch.away_end,
+          domainStartMs, domainEndMs, DAY_MS,
+        );
+        continue;
+      }
+
+      if (schedType === 'departure') {
+        const recurring = sch.recurring !== false;
+        if (recurring) {
+          const days = Array.isArray(sch.days) ? sch.days : [];
+          if (!days.includes(weekday)) continue;
+          const depMs = combineDateAndTime(day, sch.time || '07:00');
+          _pushDepartureMarker(
+            departures, depMs, sch.target_soc, scheduleId,
+            domainStartMs, domainEndMs,
+          );
+        } else {
+          const depMs = sch.datetime ? Date.parse(sch.datetime) : NaN;
+          if (!isNaN(depMs)) {
+            const depDay = new Date(depMs);
+            if (_dateStrFromDay(depDay) !== dateStr) continue;
+            _pushDepartureMarker(
+              departures, depMs, sch.target_soc, scheduleId,
+              domainStartMs, domainEndMs,
+            );
+          }
         }
       }
     }
@@ -594,7 +674,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
   const oneOff = state.departure_time ? Date.parse(state.departure_time) : NaN;
   if (!isNaN(oneOff) && oneOff >= domainStartMs && oneOff <= domainEndMs) {
     const label = `Dep ${_timeLabel(oneOff)}`;
-    if (!departures.some(d => Math.abs(d.ms - oneOff) < 60000)) {
+    if (!departures.some((d) => Math.abs(d.ms - oneOff) < 60000)) {
       departures.push({ ms: oneOff, label });
     }
   }
