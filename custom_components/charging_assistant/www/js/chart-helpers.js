@@ -1020,7 +1020,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const pricePlotSvg = hasPrice
     ? `<svg class="chart-svg chart-svg--price ov-timeline-price" viewBox="0 0 ${W} ${PH}"
            xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
-           style="width:100%;height:${PH}px;display:block;overflow:visible;">
+           style="width:100%;height:auto;max-height:${PH}px;display:block;overflow:visible;">
         ${priceClipDef}${priceLayers}
       </svg>`
     : '';
@@ -1134,7 +1134,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
 
   const socPlotSvg = `<svg class="chart-svg chart-svg--soc ov-timeline-soc" viewBox="0 0 ${W} ${SH}"
            xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
-           style="width:100%;height:${SH}px;display:block;overflow:visible;">
+           style="width:100%;height:auto;max-height:${SH}px;display:block;overflow:visible;">
         ${socClipDef}${socLayers}
       </svg>`;
 
