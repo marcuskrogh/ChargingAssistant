@@ -1958,6 +1958,79 @@ input[type="checkbox"].toggle:checked::after {
 .ov-status-dot--warn { background: var(--warning); }
 .ov-status-dot--neutral { background: var(--text-dim); }
 
+/* Today's schedule card (Tier 4) */
+.ov-today-empty {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin: 0;
+}
+
+.ov-today-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ov-today-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.ov-today-item--skipped {
+  opacity: 0.65;
+}
+
+.ov-today-item__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ov-today-item__type {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.ov-today-item__name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ov-today-item__detail {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ov-today-item__badge {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warning);
+}
+
+.ov-today-item__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  align-items: center;
+}
+
 /* Optional hero+timeline desktop grid */
 .ov-top-grid {
   display: grid;

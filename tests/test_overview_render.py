@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OVERVIEW_JS = ROOT / "custom_components" / "charging_assistant" / "www" / "js" / "pages" / "overview.js"
 HARNESS = ROOT / "tests" / "overview_render.harness.mjs"
 STATES_HARNESS = ROOT / "tests" / "overview_states.harness.mjs"
+SCHEDULE_HARNESS = ROOT / "tests" / "overview_schedule.harness.mjs"
 
 
 def test_overview_plan_summary_defines_currency() -> None:
@@ -37,6 +38,19 @@ def test_overview_states_harness_passes() -> None:
     """Overview must render across the full state matrix without throwing."""
     result = subprocess.run(
         ["node", str(STATES_HARNESS)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_overview_schedule_harness_passes() -> None:
+    """Overview today-schedule card must render occurrences and skip data attributes."""
+    result = subprocess.run(
+        ["node", str(SCHEDULE_HARNESS)],
         cwd=ROOT,
         capture_output=True,
         text=True,
