@@ -28,7 +28,9 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     assert "BOOT_WATCHDOG_MS" in source
     assert "_ensureImportMap" in source
     assert "dataset.version" in source or "dataset?.version" in source
-    assert "_ensureBoot" in source
+    assert "_ensureBooted" in source
+    assert "_resetStaleBoot" in source
+    assert "panel-hash.js" in source
     assert "_renderBootPlaceholder" in source
     assert "customElements.get" in source
 
@@ -40,6 +42,24 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
 
     result = subprocess.run(
         ["node", str(HARNESS)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_panel_hash_does_not_leak_onto_ha_routes() -> None:
+    """Panel hashes must not persist on HA routes such as /config/integrations."""
+    source = PANEL_JS.read_text(encoding="utf-8")
+    assert "stripLeakedPanelHash" in source or "_stripLeakedPanelHash" in source
+    assert "installPanelHashGuard" in source
+
+    harness = ROOT / "tests" / "panel_hash.harness.mjs"
+    result = subprocess.run(
+        ["node", str(harness)],
         cwd=ROOT,
         capture_output=True,
         text=True,

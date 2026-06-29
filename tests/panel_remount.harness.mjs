@@ -266,7 +266,7 @@ function mountLikeHaPanelCustom(hass) {
 }
 
 async function bootWithMocks(panel) {
-  panel._ensureBoot();
+  panel._ensureBooted();
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
@@ -325,10 +325,10 @@ function testImportMapRefreshesOnVersionChange() {
   assert(first?.dataset?.version === '11', 'import map must record version 11');
   assert(first.textContent.includes('?v=11'), 'import map must tag v11 assets');
 
-  runEnsure('16');
+  runEnsure('17');
   const second = globalThis.document.getElementById('charging-assistant-importmap');
-  assert(second?.dataset?.version === '16', 'import map must upgrade to version 16');
-  assert(second.textContent.includes('?v=16'), 'import map must tag v16 assets');
+  assert(second?.dataset?.version === '17', 'import map must upgrade to version 17');
+  assert(second.textContent.includes('?v=17'), 'import map must tag v17 assets');
   assert(!second.textContent.includes('?v=11'), 'stale v11 import map must be replaced');
 }
 

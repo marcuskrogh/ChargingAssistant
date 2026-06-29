@@ -13,6 +13,7 @@
 
 import { formatPrice, formatEnergy, currencySymbol } from '../utils.js';
 import { buildPlanForecastCharts, computePlanKpis } from '../chart-helpers.js';
+import { setPanelHash } from '../panel-hash.js';
 
 // ── Toast ──────────────────────────────────────────────────────────────────
 
@@ -301,7 +302,7 @@ export async function renderTuning(container, state, conn) {
     const link = container.querySelector('#link-to-configuration');
     link?.addEventListener('click', (e) => {
       e.preventDefault();
-      window.location.hash = '#configuration';
+      setPanelHash('#configuration');
     });
   }
 

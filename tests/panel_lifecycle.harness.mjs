@@ -291,7 +291,42 @@ function testEnsureBootCalledFromSetPropertiesWhenConnected() {
     bootCalls += 1;
   };
   panel.setProperties({ hass: { states: {} }, narrow: false, panel: {} });
-  assert(bootCalls >= 1, 'setProperties after connect must trigger _ensureBoot');
+  assert(bootCalls >= 1, 'setProperties after connect must trigger _ensureBooted');
+}
+
+function testStaleBootingFlagUnblocksReconnect() {
+  hashListeners.clear();
+  setConnected(new MockElement(), true);
+
+  const panel = new PanelClass();
+  setConnected(panel, true);
+  panel._hass = { states: {}, connection: {} };
+  panel._booting = true;
+  panel._router = null;
+
+  let bootCalls = 0;
+  panel._boot = async () => {
+    bootCalls += 1;
+    panel._router = new MockRouter();
+  };
+
+  panel._ensureBooted();
+  assert(panel._booting === false || panel._router, 'stale booting must be cleared or boot completes');
+  assert(bootCalls === 1, '_ensureBooted must retry boot when _booting was stale');
+}
+
+function testDisconnectStripsLeakedPanelHash() {
+  hashListeners.clear();
+  setConnected(new MockElement(), true);
+
+  const panel = new PanelClass();
+  setConnected(panel, true);
+  let stripCalls = 0;
+  panel._stripLeakedPanelHash = () => {
+    stripCalls += 1;
+  };
+  panel.disconnectedCallback();
+  assert(stripCalls === 1, 'disconnect must strip leaked panel hash');
 }
 
 async function testAsyncPageRenderDoesNotOverwriteNewerNavigation() {
@@ -336,6 +371,8 @@ async function main() {
   await testFreshElementBootsAfterSidebarNavigation();
   testSetPropertiesRoutesToSetters();
   testEnsureBootCalledFromSetPropertiesWhenConnected();
+  testStaleBootingFlagUnblocksReconnect();
+  testDisconnectStripsLeakedPanelHash();
   await testAsyncPageRenderDoesNotOverwriteNewerNavigation();
   console.log('panel lifecycle harness: ok');
   process.exit(0);
