@@ -3,7 +3,7 @@
  * Shared price-chart utilities for overview and price-forecast pages.
  */
 
-import { currencySymbol, buildTimeLabels } from './utils.js';
+import { currencySymbol, buildTimeLabels } from './utils.js?v=14';
 
 /**
  * Chart label font sizes (viewBox units — these scale with the rendered SVG).

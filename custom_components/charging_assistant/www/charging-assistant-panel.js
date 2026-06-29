@@ -16,7 +16,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '13';
+  return '14';
 })();
 
 // Poll interval: refresh panel state from the backend every 60 s.

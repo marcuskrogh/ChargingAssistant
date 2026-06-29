@@ -5,7 +5,7 @@
  * conn.updateConfig(). Also hosts the smart-charging toggle and session reset.
  */
 
-import { buildSmartChargingControl } from './overview.js';
+import { buildSmartChargingControl } from './overview.js?v=14';
 
 const CHARGER_TYPES = [
   { value: 'ac_1ph', label: 'AC single-phase (~7.4 kW)' },

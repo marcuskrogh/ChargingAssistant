@@ -11,8 +11,8 @@
  * command is used (recalculate-then-render keeps the backend untouched).
  */
 
-import { formatPrice, formatEnergy, currencySymbol } from '../utils.js';
-import { buildPlanForecastCharts, computePlanKpis } from '../chart-helpers.js';
+import { formatPrice, formatEnergy, currencySymbol } from '../utils.js?v=14';
+import { buildPlanForecastCharts, computePlanKpis } from '../chart-helpers.js?v=14';
 
 // ── Toast ──────────────────────────────────────────────────────────────────
 

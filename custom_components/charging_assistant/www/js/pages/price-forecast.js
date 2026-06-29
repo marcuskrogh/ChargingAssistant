@@ -3,7 +3,7 @@
  * Electricity Price Forecast page — 48h bar chart, stats, charging windows.
  */
 
-import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol, priceCurrencyLabel } from '../utils.js';
+import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol, priceCurrencyLabel } from '../utils.js?v=14';
 import {
   CHART_FONT,
   CHART_TICK_COLOR,
@@ -16,7 +16,7 @@ import {
   buildNowMarker,
   computeNowX,
   chargingIndices,
-} from '../chart-helpers.js';
+} from '../chart-helpers.js?v=14';
 
 // ── Stats helper ───────────────────────────────────────────────────────────
 

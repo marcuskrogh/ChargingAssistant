@@ -6,14 +6,14 @@
  * (Tier 4). Single render-then-wire entry point: renderOverview().
  */
 
-import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol } from '../utils.js';
-import { computeKpis } from '../kpi-engine.js';
+import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol } from '../utils.js?v=14';
+import { computeKpis } from '../kpi-engine.js?v=14';
 import {
   computePlanKpis,
   buildUnifiedTimeline,
   buildTimelineLegend,
   cheapestWindowStartMs,
-} from '../chart-helpers.js';
+} from '../chart-helpers.js?v=14';
 
 // ── Toast ──────────────────────────────────────────────────────────────────
 

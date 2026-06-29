@@ -7,7 +7,7 @@
  * that page modules can render without needing to know the backend schema.
  */
 
-import { mean } from './utils.js';
+import { mean } from './utils.js?v=14';
 
 /**
  * Compute all derived KPIs from the coordinator state dict.
