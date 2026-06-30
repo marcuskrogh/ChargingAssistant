@@ -18,6 +18,7 @@ async function main() {
   const {
     anchorSocForecastAtLive,
     bridgeHistoryToLiveSoc,
+    buildHistoryPriceStepLine,
     buildUnifiedTimeline,
     computePlanKpis,
   } = await import(pathToFileURL(join(WWW, 'js/chart-helpers.js')).href);
@@ -41,6 +42,26 @@ async function main() {
   assert(bridged.length === 2, 'history should gain a NOW bridge point');
   assert(bridged[1].soc === 72, 'bridge point should use live SoC');
 
+  // Historical price step-line: one segment per recorded point, extending to
+  // the end timestamp; points without a price break the line.
+  const priceStep = buildHistoryPriceStepLine(
+    [
+      { ms: nowMs - 3600000, price: 0.20 },
+      { ms: nowMs - 1800000, price: 0.30 },
+      { ms: nowMs - 900000, price: NaN },
+    ],
+    nowMs,
+    (ms) => (ms - (nowMs - 3600000)) / 3600000 * 100,
+    (p) => 100 - p * 100,
+  );
+  assert(priceStep.includes('<path'), 'history price line should emit a path');
+  assert(priceStep.includes('V '), 'history price line should step between prices');
+  assert(buildHistoryPriceStepLine([], nowMs, (m) => m, (p) => p) === '',
+    'empty history yields no price line');
+  assert(buildHistoryPriceStepLine(
+    [{ ms: nowMs, price: NaN }], nowMs, (m) => m, (p) => p) === '',
+    'history without valid prices yields no price line');
+
   const state = {
     currency: 'kr',
     plugged_in: true,
@@ -59,12 +80,22 @@ async function main() {
     power_forecast: [0, 3.6, 3.6, 0],
     soc_forecast: [50, 52, 58, 70],
     price_now: 0.12,
-    history: [{
-      t: new Date(nowMs - 3600000).toISOString(),
-      soc: 50,
-      power: 0,
-      car_connected: true,
-    }],
+    history: [
+      {
+        t: new Date(nowMs - 3600000).toISOString(),
+        soc: 50,
+        power: 0,
+        car_connected: true,
+        price: 0.20,
+      },
+      {
+        t: new Date(nowMs - 1800000).toISOString(),
+        soc: 60,
+        power: 3.6,
+        car_connected: true,
+        price: 0.30,
+      },
+    ],
   };
 
   const kpis = computeKpis(state);
@@ -77,6 +108,25 @@ async function main() {
     html.includes('Battery 72% now'),
     'accessibility summary should reflect live SoC',
   );
+  assert(
+    html.includes('stroke-opacity="0.85"'),
+    'timeline should draw the recorded historical price line',
+  );
+
+  // Without recorded prices the historical price line is simply absent (no
+  // crash, forecast still renders).
+  const noPriceState = {
+    ...state,
+    history: [{
+      t: new Date(nowMs - 3600000).toISOString(),
+      soc: 50, power: 0, car_connected: true,
+    }],
+  };
+  const htmlNoPrice = buildUnifiedTimeline(
+    noPriceState, computeKpis(noPriceState), computePlanKpis(noPriceState),
+  );
+  assert(htmlNoPrice.includes('ov-timeline-stack'),
+    'timeline renders even without recorded prices');
 
   console.log('chart live soc harness: ok');
 }

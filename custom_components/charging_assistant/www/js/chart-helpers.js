@@ -183,6 +183,41 @@ export function buildPriceStepLine(prices, xLeft, xRight, yAt, n) {
 }
 
 /**
+ * Build a piecewise-constant (step) price line from recorded history points on a
+ * time-based x-axis. Each point's price holds until the next point's timestamp
+ * (the final point extends to `endMs`, typically NOW). Points without a valid
+ * price are skipped, breaking the line so gaps in recorded data are not bridged.
+ *
+ * @param {Array<{ms:number,price:number}>} hist  - history points (ascending ms).
+ * @param {number} endMs                          - right edge for the last segment.
+ * @param {(ms:number)=>number} xOf               - time→pixel mapping.
+ * @param {(p:number)=>number} yAt                - price→pixel mapping.
+ * @returns {string} SVG path markup, or '' when no valid prices exist.
+ */
+export function buildHistoryPriceStepLine(hist, endMs, xOf, yAt) {
+  const pts = (Array.isArray(hist) ? hist : []).filter(h => !isNaN(h.price));
+  if (pts.length === 0) return '';
+  let d = '';
+  let drawing = false;
+  for (let i = 0; i < pts.length; i++) {
+    const segEnd = i + 1 < pts.length ? pts[i + 1].ms : endMs;
+    const xl = xOf(pts[i].ms);
+    const xr = xOf(segEnd);
+    if (xr <= xl) { drawing = false; continue; }
+    const y = yAt(pts[i].price);
+    if (!drawing) {
+      d += `${d ? ' ' : ''}M ${xl.toFixed(1)} ${y.toFixed(1)} H ${xr.toFixed(1)}`;
+      drawing = true;
+    } else {
+      d += ` V ${y.toFixed(1)} H ${xr.toFixed(1)}`;
+    }
+  }
+  if (!d) return '';
+  return `<path d="${d}" fill="none" stroke="var(--chart-price-line,#8fb8ad)"
+    stroke-width="2" stroke-opacity="0.85"/>`;
+}
+
+/**
  * Shade charging intervals with a subtle teal band behind the price line.
  */
 export function buildChargingBands(indices, xLeft, xRight, yTop, yBottom) {
@@ -872,6 +907,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
           ms: Date.parse(h.t),
           soc: Number(h.soc),
           power: Number(h.power),
+          price: h.price == null ? NaN : Number(h.price),
           conn: !!h.car_connected,
         }))
         .filter(h => !isNaN(h.ms) && h.ms <= nowMs)
@@ -908,11 +944,16 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const constraints = computeTimelineConstraints(state, domainStartMs, domainEndMs);
   const xTickCount = (typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 600) ? 4 : 5;
 
-  // ── Price scaling (include current price in domain) ────────────────────
+  // ── Price scaling (include current + recorded historical prices) ───────
+  // The y-axis, zone bands and average must span every drawn price so the
+  // historical line (left of NOW) stays inside the plot, not clipped above it.
   const prices      = priceForecast.slice(0, nFc).map(Number);
   const validPrices = prices.filter(v => !isNaN(v));
   const priceNowVal = Number(state.price_now ?? kpis.priceNow);
   if (!isNaN(priceNowVal)) validPrices.push(priceNowVal);
+  for (const h of hist) {
+    if (!isNaN(h.price)) validPrices.push(h.price);
+  }
   const hasPrice = validPrices.length > 0 && Boolean(state.has_price_entity ?? true);
   const zones    = hasPrice ? priceZoneThresholds(validPrices) : null;
   const pMax     = zones?.chartMax ?? 0.5;
@@ -960,6 +1001,9 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const priceAway = _timelineAwayBands(constraints, xOf, pPadT, pPlotB);
   const priceLine = hasPrice
     ? buildPriceStepLine(prices, xLeft, xRight, priceY, nFc)
+    : '';
+  const histPriceLine = hasPrice
+    ? buildHistoryPriceStepLine(hist, nowMs, xOf, priceY)
     : '';
 
   let priceYTicks = '';
@@ -1015,7 +1059,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     <g clip-path="url(#${priceClipId})">
       ${priceAway}${zoneBg}${cheapestRect}${priceCharging}
     </g>
-    ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${priceLine}${priceNowDot}${cheapestLabel}${priceXAxis}`;
+    ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${histPriceLine}${priceLine}${priceNowDot}${cheapestLabel}${priceXAxis}`;
 
   const pricePlotSvg = hasPrice
     ? `<svg class="chart-svg chart-svg--price ov-timeline-price" viewBox="0 0 ${W} ${PH}"
