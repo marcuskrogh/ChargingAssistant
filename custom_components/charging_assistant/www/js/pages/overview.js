@@ -202,33 +202,98 @@ function buildPlanSummary(state, plan) {
   `;
 }
 
-// ── System status bar (connection & data sources) ───────────────────────────
+// ── System status bar (animated connection & activity indicators) ───────────
 
 function buildSystemStatusCard(state, kpis) {
-  const pluggedIn    = kpis.pluggedIn;
-  const carReachable = kpis.carReachable;
-  const advisory     = Boolean(state.advisory_mode);
+  const pluggedIn     = kpis.pluggedIn;
+  const carReachable  = kpis.carReachable;
+  const advisory      = Boolean(state.advisory_mode);
+  const isCharging    = kpis.isCharging;
+  const forceCharging = kpis.forceCharging;
+  const systemEnabled = kpis.systemEnabled;
 
-  function chip(label, statusClass) {
+  let barTone = 'neutral';
+  if (isCharging || forceCharging) barTone = 'charging';
+  else if (advisory || !pluggedIn) barTone = 'warn';
+  else if (pluggedIn && systemEnabled && carReachable) barTone = 'live';
+
+  function indicator(key, label, detail, tone, index) {
     return `
-      <span class="ov-status-chip ov-status-chip--${statusClass}">
-        <span class="ov-status-dot ov-status-dot--${statusClass}" aria-hidden="true"></span>
-        <span class="ov-status-chip__label">${label}</span>
-      </span>`;
+      <div class="ov-status-indicator ov-status-indicator--${tone} ov-status-indicator--${key}"
+           style="--chip-i: ${index}">
+        <span class="ov-status-indicator__beacon" aria-hidden="true">
+          <span class="ov-status-indicator__dot"></span>
+          <span class="ov-status-indicator__ring"></span>
+          <span class="ov-status-indicator__ring ov-status-indicator__ring--2"></span>
+        </span>
+        <span class="ov-status-indicator__body">
+          <span class="ov-status-indicator__label">${label}</span>
+          <span class="ov-status-indicator__detail">${detail}</span>
+        </span>
+      </div>`;
   }
 
   const items = [
-    chip(pluggedIn ? 'Plugged in' : 'Not plugged in', pluggedIn ? 'ok' : 'warn'),
-    chip(pluggedIn ? 'At charger' : 'Away', pluggedIn ? 'ok' : 'neutral'),
-    chip(carReachable ? 'Car online' : 'Car offline', carReachable ? 'ok' : 'neutral'),
+    indicator(
+      'plug',
+      pluggedIn ? 'Plugged in' : 'Unplugged',
+      pluggedIn ? 'Cable connected' : 'Connect to charge',
+      pluggedIn ? 'ok' : 'warn',
+      0,
+    ),
+    indicator(
+      'location',
+      pluggedIn ? 'At charger' : 'Away',
+      pluggedIn ? 'Home charger' : 'Not at charger',
+      pluggedIn ? 'ok' : 'neutral',
+      1,
+    ),
+    indicator(
+      'car',
+      carReachable ? 'Car online' : 'Car offline',
+      carReachable ? 'Telemetry active' : 'No car signal',
+      carReachable ? 'ok' : 'neutral',
+      2,
+    ),
   ];
-  if (advisory) {
-    items.push(chip('Advisory mode', 'warn'));
+
+  let actLabel;
+  let actDetail;
+  let actTone;
+  if (forceCharging) {
+    actLabel = 'Force charging';
+    actDetail = 'Override active';
+    actTone = 'charging';
+  } else if (isCharging) {
+    const pwr = kpis.chargingPower != null ? `${kpis.chargingPower.toFixed(1)} kW` : 'Active';
+    actLabel = 'Charging';
+    actDetail = pwr;
+    actTone = 'charging';
+  } else if (advisory) {
+    actLabel = 'Advisory';
+    actDetail = 'Plan only';
+    actTone = 'warn';
+  } else if (!pluggedIn) {
+    actLabel = 'Standby';
+    actDetail = 'Awaiting plug-in';
+    actTone = 'neutral';
+  } else if (!systemEnabled) {
+    actLabel = 'Manual';
+    actDetail = 'Not optimizing';
+    actTone = 'neutral';
+  } else {
+    actLabel = 'Smart idle';
+    actDetail = 'Waiting for window';
+    actTone = 'live';
   }
+  items.push(indicator('activity', actLabel, actDetail, actTone, 3));
 
   return `
-    <div class="ov-status-bar" role="status" aria-label="System status">
-      ${items.join('')}
+    <div class="ov-status-bar ov-status-bar--${barTone}" role="status" aria-label="System status">
+      <div class="ov-status-bar__indicators">
+        ${items.join('')}
+      </div>
+      <div class="ov-status-bar__sweep" aria-hidden="true"></div>
     </div>`;
 }
 
