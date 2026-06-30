@@ -1968,45 +1968,47 @@ input[type="checkbox"].toggle:checked::after {
   margin-bottom: 16px;
 }
 
-/* System status card */
-.ov-system-status .card-body {
+/* System status bar (compact, top of overview) */
+.ov-status-bar {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 1px;
+  margin-bottom: 12px;
+  padding: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
 }
 
-.ov-status-row {
+.ov-status-chip {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.ov-status-row__label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
-.ov-status-row__value {
-  display: inline-flex;
-  align-items: center;
+  justify-content: center;
   gap: 6px;
-  font-family: var(--font-mono);
+  min-width: 0;
+  padding: 7px 12px;
+  background: var(--bg-card);
   font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
-.ov-status-row__value--ok { color: var(--accent); }
-.ov-status-row__value--warn { color: var(--warning); }
-.ov-status-row__value--neutral { color: var(--text-secondary); }
+.ov-status-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-status-chip--ok { color: var(--accent); }
+.ov-status-chip--warn { color: var(--warning); }
+.ov-status-chip--neutral { color: var(--text-secondary); }
 
 .ov-status-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -2628,6 +2630,12 @@ input[type="checkbox"].toggle:checked::after {
 
   .ov-secondary-grid {
     grid-template-columns: 1fr;
+  }
+
+  .ov-status-chip {
+    flex: 1 1 calc(50% - 1px);
+    padding: 8px 10px;
+    font-size: 10px;
   }
 
   .ov-answer-row {
