@@ -1,9 +1,10 @@
 /**
  * overview.js — EV smart-charging Overview page.
  *
- * Redesign: hero answer block (Tier 1), a unified history→NOW→forecast timeline
- * (Tier 2), a concise plan summary (Tier 3), and a departure/session grid
- * (Tier 4). Single render-then-wire entry point: renderOverview().
+ * Layout: compact system-status bar (Tier 0), hero answer block (Tier 1),
+ * unified history→NOW→forecast timeline (Tier 2), plan summary (Tier 3), and
+ * departure/session grid (Tier 4). Single render-then-wire entry point:
+ * renderOverview().
  */
 
 import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr } from '../utils.js';
@@ -201,53 +202,33 @@ function buildPlanSummary(state, plan) {
   `;
 }
 
-// ── System status card (connection & data sources) ─────────────────────────
+// ── System status bar (connection & data sources) ───────────────────────────
 
 function buildSystemStatusCard(state, kpis) {
   const pluggedIn    = kpis.pluggedIn;
   const carReachable = kpis.carReachable;
-  const smartOn      = kpis.systemEnabled;
   const advisory     = Boolean(state.advisory_mode);
-  const hasPriceEnt  = Boolean(state.has_price_entity);
-  const hasForecast  = Array.isArray(state.price_forecast) && state.price_forecast.length > 0;
-  const priceOk      = hasPriceEnt && hasForecast && kpis.priceNow != null;
-  const currency     = currencySymbol(state);
 
-  function row(label, value, statusClass) {
+  function chip(label, statusClass) {
     return `
-      <div class="ov-status-row">
-        <span class="ov-status-row__label">${label}</span>
-        <span class="ov-status-row__value ov-status-row__value--${statusClass}">
-          <span class="ov-status-dot ov-status-dot--${statusClass}" aria-hidden="true"></span>
-          ${value}
-        </span>
-      </div>`;
+      <span class="ov-status-chip ov-status-chip--${statusClass}">
+        <span class="ov-status-dot ov-status-dot--${statusClass}" aria-hidden="true"></span>
+        <span class="ov-status-chip__label">${label}</span>
+      </span>`;
   }
 
-  const plugLabel = pluggedIn ? 'Plugged in' : 'Not plugged in';
-  const plugClass = pluggedIn ? 'ok' : 'warn';
-  const locLabel  = pluggedIn ? 'At charger' : 'Away from charger';
-  const locClass  = pluggedIn ? 'ok' : 'neutral';
-  const reachLabel = carReachable ? 'Car data OK' : 'Car offline';
-  const reachClass = carReachable ? 'ok' : 'neutral';
-  const priceLabel = !hasPriceEnt
-    ? 'No price entity'
-    : (priceOk ? `${formatPrice(kpis.priceNow, currency)} now` : 'No price data');
-  const priceClass = priceOk ? 'ok' : (hasPriceEnt ? 'warn' : 'neutral');
-  const smartLabel = smartOn ? 'On' : 'Off';
-  const smartClass = smartOn ? 'ok' : 'neutral';
+  const items = [
+    chip(pluggedIn ? 'Plugged in' : 'Not plugged in', pluggedIn ? 'ok' : 'warn'),
+    chip(pluggedIn ? 'At charger' : 'Away', pluggedIn ? 'ok' : 'neutral'),
+    chip(carReachable ? 'Car online' : 'Car offline', carReachable ? 'ok' : 'neutral'),
+  ];
+  if (advisory) {
+    items.push(chip('Advisory mode', 'warn'));
+  }
 
   return `
-    <div class="card ov-system-status" style="margin-bottom:16px;">
-      <div class="card-header"><span class="card-title">System status</span></div>
-      <div class="card-body">
-        ${row('Plug', plugLabel, plugClass)}
-        ${row('Location', locLabel, locClass)}
-        ${row('Car data', reachLabel, reachClass)}
-        ${row('Price data', priceLabel, priceClass)}
-        ${row('Smart charging', smartLabel, smartClass)}
-        ${ advisory ? row('Mode', 'Advisory — plan only', 'warn') : '' }
-      </div>
+    <div class="ov-status-bar" role="status" aria-label="System status">
+      ${items.join('')}
     </div>`;
 }
 
@@ -792,6 +773,7 @@ export function renderOverview(container, state, conn) {
 
   container.innerHTML = `
     ${buildBanners(state)}
+    ${buildSystemStatusCard(state, kpis)}
     ${buildHeroStatus(state, kpis, conn, plan)}
     ${buildManualSocCard(state)}
 
@@ -806,7 +788,6 @@ export function renderOverview(container, state, conn) {
     ${buildPlanSummary(state, plan)}
 
     <div class="ov-secondary-grid">
-      ${buildSystemStatusCard(state, kpis)}
       ${buildTodayScheduleCard(state)}
       ${buildDepartureInline(state, plan)}
       ${buildSessionCard(state, kpis, plan)}
