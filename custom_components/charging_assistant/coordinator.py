@@ -377,6 +377,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "soc": self._current_soc_pct,
             "power": optimal_power_kw,
             "car_connected": self._car_connected,
+            "price": self._current_price,
         })
         self._history_store.async_schedule_save(list(self._history))
 
@@ -1071,6 +1072,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "soc": live_soc,
             "power": float(data.get(ATTR_OPTIMAL_POWER, 0.0)),
             "car_connected": self._read_car_connected(),
+            "price": self._read_current_price(),
         })
         return result
 

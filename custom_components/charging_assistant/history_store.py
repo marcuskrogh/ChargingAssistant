@@ -27,14 +27,23 @@ def normalize_history(raw: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if not timestamp:
             continue
         try:
-            result.append({
+            entry = {
                 "t": str(timestamp),
                 "soc": float(point.get("soc", 0)),
                 "power": float(point.get("power", 0)),
                 "car_connected": bool(point.get("car_connected", False)),
-            })
+            }
         except (TypeError, ValueError):
             continue
+        # Price is optional: older persisted points predate price storage, and
+        # the value may legitimately be missing (no price entity configured).
+        raw_price = point.get("price")
+        if raw_price is not None:
+            try:
+                entry["price"] = float(raw_price)
+            except (TypeError, ValueError):
+                pass
+        result.append(entry)
     if len(result) > HISTORY_BUFFER_SIZE:
         result = result[-HISTORY_BUFFER_SIZE:]
     return result

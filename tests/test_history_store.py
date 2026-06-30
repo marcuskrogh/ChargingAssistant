@@ -53,6 +53,29 @@ def test_normalize_history_filters_invalid_points():
     assert result[1]["power"] == 7.4
 
 
+def test_normalize_history_preserves_price_when_present():
+    raw = [
+        {"t": "2024-06-15T08:00:00+00:00", "soc": 55.0, "power": 3.6,
+         "car_connected": True, "price": 0.42},
+        {"t": "2024-06-15T08:30:00+00:00", "soc": 60.0, "power": 0.0,
+         "car_connected": False, "price": "0.18"},
+        {"t": "2024-06-15T09:00:00+00:00", "soc": 62.0, "power": 0.0,
+         "car_connected": False},
+        {"t": "2024-06-15T09:30:00+00:00", "soc": 63.0, "power": 0.0,
+         "car_connected": False, "price": None},
+        {"t": "2024-06-15T10:00:00+00:00", "soc": 64.0, "power": 0.0,
+         "car_connected": False, "price": "bad"},
+    ]
+    result = normalize_history(raw)
+    assert len(result) == 5
+    assert result[0]["price"] == 0.42
+    assert result[1]["price"] == 0.18
+    # Missing / None / unparseable prices are dropped, not stored.
+    assert "price" not in result[2]
+    assert "price" not in result[3]
+    assert "price" not in result[4]
+
+
 def test_normalize_history_trims_to_buffer_size():
     raw = [
         {
@@ -126,6 +149,9 @@ async def test_coordinator_schedules_history_save_after_update():
     saved = coord._history_store.async_schedule_save.call_args.args[0]
     assert saved[0]["soc"] == 55.0
     assert saved[0]["power"] == 7.4
+    # The current electricity price is recorded so the price plot can render
+    # historical values, not just the forward forecast.
+    assert saved[0]["price"] == coord._current_price
 
 
 @pytest.mark.asyncio
