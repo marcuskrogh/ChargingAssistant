@@ -31,7 +31,16 @@ async function main() {
   assert(typeof savings === 'number', 'expected numeric savings');
   assert(savings >= 0, 'savings must not be negative');
 
-  // Charging everything at avg (0.15) vs actual blended cost — should be >= 0.
+  const idleKpis = { sessionEnergy: 0, sessionCost: 0, avgForecastPrice: 0.15 };
+  const idleState = {
+    has_price_entity: true,
+    update_interval_s: 1800,
+    price_forecast: [0.10, 0.10, 0.20, 0.20],
+    power_forecast: [0, 0, 0, 0],
+  };
+  const idleSavings = computeDailySavings(idleState, idleKpis);
+  assert(idleSavings === 0, 'no energy today should yield zero savings');
+
   const noPrice = computeDailySavings({ ...state, has_price_entity: false }, kpis);
   assert(noPrice === null, 'missing price entity should return null');
 
