@@ -102,7 +102,7 @@ function buildPlanSummary(state, plan) {
   const anchorMs = forecastAnchorMs(state);
   const now = new Date();
 
-  // Block detection — first contiguous charging window (ported once).
+  // Block detection — all contiguous charging windows.
   const blocks = [];
   let inBlock = false, blockStart = 0;
   for (let i = 0; i <= powerForecast.length; i++) {
@@ -163,7 +163,6 @@ function buildPlanSummary(state, plan) {
       </div>`;
   }
 
-  const b = blocks[0];
   const plannedKwh = plan && plan.plannedEnergyKwh != null ? plan.plannedEnergyKwh : null;
   const estCost    = plan && plan.estimatedCost != null ? plan.estimatedCost : null;
   const totals = `
@@ -172,13 +171,7 @@ function buildPlanSummary(state, plan) {
       <span>&asymp; ${estCost != null ? estCost.toFixed(2) : '—'} ${curLabel}</span>
     </div>`;
 
-  return `
-    <div class="card ov-plan-summary" style="margin-bottom:16px;">
-      <div class="card-header">
-        <span class="card-title">Charging plan</span>
-        ${countLabel}
-      </div>
-      <div class="card-body">
+  const windowRows = blocks.map((b) => `
         <div class="charge-window">
           <div style="flex:1">
             <div class="charge-window__day">${fmtDay(b.startTime)}</div>
@@ -186,7 +179,16 @@ function buildPlanSummary(state, plan) {
           </div>
           <div class="charge-window__energy">~${b.energyKwh.toFixed(1)} kWh</div>
           <div class="charge-window__price">${b.avgPrice != null ? formatPrice(b.avgPrice, currency) : '&mdash;'}</div>
-        </div>
+        </div>`).join('');
+
+  return `
+    <div class="card ov-plan-summary" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">Charging plan</span>
+        ${countLabel}
+      </div>
+      <div class="card-body">
+        ${windowRows}
         ${totals}
         ${navLink}
       </div>

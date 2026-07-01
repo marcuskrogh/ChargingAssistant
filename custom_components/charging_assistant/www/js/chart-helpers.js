@@ -81,6 +81,32 @@ export function bridgeHistoryToLiveSoc(hist, nowMs, liveSocPct, livePower = 0, l
 }
 
 /**
+ * Drop leading history samples that look like stale placeholders (e.g. the
+ * default 50 % reading logged before the SoC sensor was ready).
+ *
+ * @param {Array<{ms:number,soc:number}>} hist
+ * @param {number|null|undefined} liveSocPct
+ * @param {number} maxDelta  - max |ΔSoC| from the next point / live reading.
+ * @returns {typeof hist}
+ */
+export function trimLeadingSocOutliers(hist, liveSocPct, maxDelta = 15) {
+  if (!Array.isArray(hist) || hist.length < 2) return hist;
+  let start = 0;
+  while (start < hist.length - 1) {
+    const soc = Number(hist[start].soc);
+    const nextSoc = Number(hist[start + 1].soc);
+    if (isNaN(soc)) { start++; continue; }
+    const ref = !isNaN(liveSocPct) ? liveSocPct : nextSoc;
+    if (Math.abs(soc - nextSoc) > maxDelta && Math.abs(soc - ref) > maxDelta) {
+      start++;
+    } else {
+      break;
+    }
+  }
+  return start > 0 ? hist.slice(start) : hist;
+}
+
+/**
  * Reusable "NOW" marker — a dashed vertical line plus a small centered "NOW"
  * label above the plot, matching Heating's nowLinePlugin (setLineDash([4,4]),
  * stroke rgba(108,122,137,0.6), 9px label rgba(108,122,137,0.8)).
@@ -977,6 +1003,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
         .filter(h => !isNaN(h.ms) && h.ms <= nowMs)
         .sort((a, b) => a.ms - b.ms)
     : [];
+  hist = trimLeadingSocOutliers(hist, liveSoc);
   const histStartMs = hist.length ? Math.max(hist[0].ms, nowMs - HIST_CAP_MS) : nowMs;
   hist = hist.filter(h => h.ms >= histStartMs);
   hist = bridgeHistoryToLiveSoc(
@@ -1184,7 +1211,8 @@ export function buildUnifiedTimeline(state, kpis, plan) {
       stroke="var(--chart-soc)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
   const fcPts = [];
-  for (let i = 0; i < nFc; i++) {
+  const fcStartIdx = hasHist ? Math.max(0, Math.ceil((nowMs - planStartMs) / dtMs)) : 0;
+  for (let i = fcStartIdx; i < nFc; i++) {
     const s = Number(socForecast[i]);
     if (!isNaN(s)) fcPts.push(`${xOf(planStartMs + i * dtMs).toFixed(1)},${socY(s).toFixed(1)}`);
   }
