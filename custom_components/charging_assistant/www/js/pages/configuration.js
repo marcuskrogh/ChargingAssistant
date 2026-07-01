@@ -5,6 +5,7 @@
  * conn.updateConfig(). Also hosts the smart-charging toggle and session reset.
  */
 
+import { showToast } from '../utils.js';
 import { buildSmartChargingControl } from './overview.js';
 
 const CHARGER_TYPES = [
@@ -12,14 +13,6 @@ const CHARGER_TYPES = [
   { value: 'ac_3ph', label: 'AC three-phase (~22 kW)' },
   { value: 'dc',     label: 'DC fast charging' },
 ];
-
-function showToast(message, type = 'success') {
-  const toast = document.createElement('div');
-  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
-  toast.textContent = message;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 3000);
-}
 
 // ── Editable field definitions ───────────────────────────────────────────────
 // Pure-configuration fields: system/sensors/economic params + SoC targets and

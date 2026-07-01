@@ -249,9 +249,13 @@ class HaChargingAssistantPanel extends HTMLElement {
     _ensureImportMap(PANEL_VERSION);
 
     try {
-      const { setPanelHash, installPanelHashGuard, stripLeakedPanelHash } = await import(
-        `${BASE_PATH}/js/panel-hash.js?v=${PANEL_VERSION}`,
-      );
+      const [
+        { setPanelHash, installPanelHashGuard, stripLeakedPanelHash },
+        { initToast },
+      ] = await Promise.all([
+        import(`${BASE_PATH}/js/panel-hash.js?v=${PANEL_VERSION}`),
+        import(`${BASE_PATH}/js/utils.js?v=${PANEL_VERSION}`),
+      ]);
 
       if (generation !== this._bootGeneration || !this.isConnected) {
         return;
@@ -261,6 +265,7 @@ class HaChargingAssistantPanel extends HTMLElement {
       this._stripLeakedPanelHash = stripLeakedPanelHash;
       installPanelHashGuard();
       this._renderShell();
+      initToast(this.shadowRoot);
 
       const [
         { HAConnection },

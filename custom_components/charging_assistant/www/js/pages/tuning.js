@@ -11,19 +11,9 @@
  * command is used (recalculate-then-render keeps the backend untouched).
  */
 
-import { formatPrice, formatEnergy, currencySymbol } from '../utils.js';
+import { formatPrice, formatEnergy, currencySymbol, showToast } from '../utils.js';
 import { buildPlanForecastCharts, computePlanKpis } from '../chart-helpers.js';
 import { setPanelHash } from '../panel-hash.js';
-
-// ── Toast ──────────────────────────────────────────────────────────────────
-
-function showToast(message, type = 'success') {
-  const toast = document.createElement('div');
-  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
-  toast.textContent = message;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 3000);
-}
 
 // ── Field definitions ──────────────────────────────────────────────────────
 

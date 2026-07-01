@@ -7,7 +7,7 @@
  * renderOverview().
  */
 
-import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr, forecastAnchorMs } from '../utils.js';
+import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr, forecastAnchorMs, showToast } from '../utils.js';
 import { computeKpis } from '../kpi-engine.js';
 import {
   computePlanKpis,
@@ -16,16 +16,6 @@ import {
   buildTimelineLegend,
   cheapestWindowStartMs,
 } from '../chart-helpers.js';
-
-// ── Toast ──────────────────────────────────────────────────────────────────
-
-function showToast(message, type = 'success') {
-  const toast = document.createElement('div');
-  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
-  toast.textContent = message;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 3000);
-}
 
 // ── Banners (Tier 0 — one strip only) ──────────────────────────────────────
 
@@ -37,7 +27,7 @@ function buildBanners(state) {
         <span class="banner-advisory__icon">&#9888;</span>
         <div class="banner-advisory__body">
           <strong class="banner-advisory__title">No electricity price entity</strong>
-          Configure a price entity in Tuning to enable smart, price-aware charging.
+          Configure a price entity on the Configuration page to enable smart, price-aware charging.
         </div>
       </div>`;
   }
@@ -568,7 +558,7 @@ export function buildSmartChargingControl(state, _conn) {
   const toggleClass  = enabled ? 'smart-charging-bar__toggle--on' : 'smart-charging-bar__toggle--off';
   const statusText   = enabled ? 'Smart charging on' : 'Smart charging off';
   const tooltip      = cannotEnable
-    ? 'Configure an electricity price entity in Tuning to enable smart charging'
+    ? 'Configure an electricity price entity on the Configuration page to enable smart charging'
     : (enabled ? 'Tap to turn off smart charging' : 'Tap to turn on smart charging');
 
   // The overview re-renders this button on every state refresh, which would
@@ -603,7 +593,7 @@ function wireSmartChargingControl(container, state, conn, onUpdated) {
     const next       = !nowEnabled;
 
     if (next && !state.has_price_entity) {
-      showToast('Configure an electricity price entity in Tuning to enable smart charging.', 'error');
+      showToast('Configure an electricity price entity on the Configuration page to enable smart charging.', 'error');
       return;
     }
 

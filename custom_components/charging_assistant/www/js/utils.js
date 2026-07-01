@@ -226,3 +226,29 @@ export function entityAttr(haStates, entityId, attr) {
   if (!entity || !entity.attributes) return null;
   return entity.attributes[attr] ?? null;
 }
+
+// ── Toasts ─────────────────────────────────────────────────────────────────
+
+let _toastHost = null;
+
+/**
+ * Bind toast rendering to a DOM host (the panel shadow root).
+ * @param {ParentNode} host
+ */
+export function initToast(host) {
+  _toastHost = host;
+}
+
+/**
+ * Show a transient toast notification inside the panel.
+ * @param {string} message
+ * @param {'success'|'error'} [type]
+ */
+export function showToast(message, type = 'success') {
+  const parent = _toastHost ?? document.body;
+  const toast = document.createElement('div');
+  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
+  toast.textContent = message;
+  parent.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
