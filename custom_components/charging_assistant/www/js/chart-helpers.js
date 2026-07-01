@@ -551,6 +551,67 @@ export function computePlanKpis(state) {
   return { plannedEnergyKwh, estimatedCost, finalSocPct, targetReachedMs };
 }
 
+/**
+ * Daily savings vs charging the same energy at today's average forecast price.
+ * Includes session energy/cost so far plus planned charging until local midnight.
+ * Never returns a negative value; returns null when price data is unavailable.
+ *
+ * @param {object} state - panel state.
+ * @param {object} kpis  - computeKpis() output.
+ * @returns {number|null}
+ */
+export function computeDailySavings(state, kpis) {
+  if (!state?.has_price_entity) return null;
+
+  const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
+  const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
+  if (!powerForecast.length || !priceForecast.length) return null;
+
+  const dtSeconds = state.update_interval_s || 1800;
+  const dtHours   = dtSeconds / 3600;
+  const dtMs      = dtSeconds * 1000;
+  const nowMs     = Date.now();
+  const now       = new Date(nowMs);
+  const endMs     = new Date(
+    now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0,
+  ).getTime();
+
+  let plannedEnergy = 0;
+  let plannedCost   = 0;
+  const todayPrices = [];
+
+  for (let i = 0; i < powerForecast.length; i++) {
+    const slotStart = nowMs + i * dtMs;
+    if (slotStart >= endMs) break;
+
+    const price = Number(priceForecast[i]);
+    if (!isNaN(price)) todayPrices.push(price);
+
+    const p = Number(powerForecast[i]);
+    if (isNaN(p) || p <= 0) continue;
+    const e = p * dtHours;
+    plannedEnergy += e;
+    if (!isNaN(price)) plannedCost += e * price;
+  }
+
+  const sessionEnergy = kpis?.sessionEnergy != null ? Math.max(0, kpis.sessionEnergy) : 0;
+  const sessionCost   = kpis?.sessionCost   != null ? Math.max(0, kpis.sessionCost)   : 0;
+  const totalEnergy   = sessionEnergy + plannedEnergy;
+  const totalCost     = sessionCost + plannedCost;
+
+  if (totalEnergy <= 0.001) return null;
+
+  let avgPrice = null;
+  if (todayPrices.length) {
+    avgPrice = todayPrices.reduce((a, b) => a + b, 0) / todayPrices.length;
+  } else if (kpis?.avgForecastPrice != null) {
+    avgPrice = kpis.avgForecastPrice;
+  }
+  if (avgPrice == null) return null;
+
+  return Math.max(0, totalEnergy * avgPrice - totalCost);
+}
+
 // ── Unified Overview timeline (history → NOW → forecast) ───────────────────
 
 /**

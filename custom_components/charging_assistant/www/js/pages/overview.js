@@ -11,6 +11,7 @@ import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateS
 import { computeKpis } from '../kpi-engine.js';
 import {
   computePlanKpis,
+  computeDailySavings,
   buildUnifiedTimeline,
   buildTimelineLegend,
   cheapestWindowStartMs,
@@ -613,14 +614,29 @@ function wireSmartChargingControl(container, state, conn, onUpdated) {
 
 // ── Mode ladder (single status line) ───────────────────────────────────────
 
-function computeMode(state, kpis) {
+function computeMode(state, kpis, plan) {
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
+  const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtSeconds = state.update_interval_s || 1800;
-  const now = Date.now();
+  const dtMs = dtSeconds * 1000;
+  const nowMs = Date.now();
+
   const nextWindowStr = () => {
     const idx = powerForecast.findIndex(p => Number(p) > 0.01);
     if (idx < 0) return null;
-    return formatTime(new Date(now + idx * dtSeconds * 1000).toISOString());
+    return formatTime(new Date(nowMs + idx * dtMs).toISOString());
+  };
+
+  const readyByStr = () => {
+    const ms = plan?.targetReachedMs ?? kpis.estimatedFullTime;
+    return ms ? formatTime(ms) : null;
+  };
+
+  const cheapestStr = () => {
+    const prices = priceForecast.map(Number).filter(v => !isNaN(v));
+    if (prices.length < 3) return null;
+    const ms = cheapestWindowStartMs(priceForecast, dtMs, nowMs, 3);
+    return ms != null ? formatTime(ms) : null;
   };
 
   let modeClass = 'mode-strip--idle';
@@ -629,34 +645,38 @@ function computeMode(state, kpis) {
 
   if (!kpis.pluggedIn) {
     modeClass = 'mode-strip--unplugged';
-    modeLabel = 'NOT PLUGGED IN';
-    const t = nextWindowStr();
-    modeDetail = t ? `Next charge window: ${t}` : 'Plug in to start';
+    modeLabel = 'AWAY FROM CHARGER';
+    const cheapest = cheapestStr();
+    modeDetail = cheapest ? `Cheapest window from ${cheapest}` : 'Plug in to start smart charging';
   } else if (kpis.forceCharging) {
     modeClass = 'mode-strip--charging';
     modeLabel = 'FORCE CHARGING';
-    modeDetail = 'Override in effect';
+    const ready = readyByStr();
+    modeDetail = ready ? `Max power · target by ${ready}` : 'Override active · charging at full rate';
   } else if (state.advisory_mode) {
     modeClass = 'mode-strip--advisory';
     modeLabel = 'ADVISORY MODE';
-    modeDetail = 'Follow the plan below';
+    const ready = readyByStr();
+    modeDetail = ready ? `Suggested plan · ready by ${ready}` : 'Follow the plan below when you charge';
   } else if (!kpis.systemEnabled) {
     modeClass = 'mode-strip--manual';
     modeLabel = 'MANUAL CONTROL';
-    modeDetail = 'Smart charging disabled';
+    modeDetail = 'Smart charging off · charger under your control';
   } else if (kpis.isCharging) {
     modeClass = 'mode-strip--charging';
-    modeLabel = 'CHARGING';
-    const pwr = kpis.chargingPower != null ? `${kpis.chargingPower.toFixed(1)} kW` : '';
-    const eta = kpis.estimatedFullTime ? ` &middot; full by ${formatTime(kpis.estimatedFullTime)}` : '';
-    modeDetail = `${pwr}${eta}`.trim() || 'Charging';
+    modeLabel = 'CHARGING NOW';
+    const ready = readyByStr();
+    modeDetail = ready ? `On schedule · target by ${ready}` : 'Delivering power per the optimizer plan';
   } else {
     const t = nextWindowStr();
-    modeDetail = t ? `Next charge window: ${t}` : 'Waiting for cheap window';
+    const ready = readyByStr();
+    if (t && ready) modeDetail = `Next charge at ${t} · ready by ${ready}`;
+    else if (t) modeDetail = `Next charge at ${t}`;
+    else if (ready) modeDetail = `On track · ready by ${ready}`;
+    else modeDetail = 'Waiting for the cheapest charging window';
   }
 
-  // car_reachable folds in here (the only non-redundant SYSTEM STATUS datum).
-  if (kpis.pluggedIn && !kpis.carReachable) modeDetail += ' &middot; car offline';
+  if (kpis.pluggedIn && !kpis.carReachable) modeDetail += ' · car offline';
 
   return { modeClass, modeLabel, modeDetail };
 }
@@ -686,16 +706,8 @@ function buildAnswerRow(state, kpis, plan) {
     ? Math.max(0, (targetSoc - soc) / 100 * kpis.batteryCapacity)
     : null;
 
-  // Saving vs now (C.4)
-  let savings = null;
-  if (hasPlan && plan.estimatedCost != null) {
-    const basePrice = kpis.priceNow != null ? kpis.priceNow : kpis.avgForecastPrice;
-    if (basePrice != null) {
-      const baseline = plan.plannedEnergyKwh * basePrice;
-      const s = baseline - plan.estimatedCost;
-      if (s > 0.005) savings = s;
-    }
-  }
+  // Daily saving vs average price (actual session + planned until midnight).
+  const dailySavings = computeDailySavings(state, kpis);
 
   // Cell builders — each returns markup or null.
   const cellReadyBy = () => {
@@ -705,8 +717,9 @@ function buildAnswerRow(state, kpis, plan) {
   const cellEstCost = () => hasPlan
     ? cell('EST. COST', plan.estimatedCost != null ? `${plan.estimatedCost.toFixed(2)} ${curLabel}` : '—')
     : null;
-  const cellSaving = () => savings != null
-    ? cell('SAVING', `${savings.toFixed(2)} ${curLabel}`, true)
+  const cellSaving = () => dailySavings != null
+    ? cell('SAVED TODAY', `${dailySavings.toFixed(2)} ${curLabel}`, dailySavings > 0,
+        'Compared to charging the same energy at today\u2019s average price')
     : null;
   const cellCheapest = () => {
     if (!hasPrice || validPrices.length < 3) return null;
@@ -720,8 +733,9 @@ function buildAnswerRow(state, kpis, plan) {
     ? cell('TO TARGET', `+${energyToTarget.toFixed(1)} kWh`)
     : null;
 
-  function cell(label, value, accent = false) {
-    return `<div class="ov-answer">
+  function cell(label, value, accent = false, title = '') {
+    const titleAttr = title ? ` title="${title}"` : '';
+    return `<div class="ov-answer"${titleAttr}>
         <span class="ov-answer__value${accent ? ' ov-answer__value--accent' : ''}">${value}</span>
         <span class="ov-answer__label">${label}</span>
       </div>`;
@@ -748,67 +762,99 @@ function buildAnswerRow(state, kpis, plan) {
 
 // ── Hero answer block (Tier 1) ─────────────────────────────────────────────
 
+function buildCardNameHtml(title) {
+  return `
+    <div class="card-name">
+      <span class="card-name__text">${title}</span>
+      <div class="card-name__rule" aria-hidden="true"></div>
+    </div>`;
+}
+
+function buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) {
+  const socPct    = Math.max(0, Math.min(100, soc));
+  const minPct    = Math.min(100, Math.max(0, minSoc));
+  const targetPct = Math.min(100, Math.max(0, targetSoc));
+  const belowWidth = `${minPct}%`;
+  const rangeLeft  = `${minPct}%`;
+  const rangeWidth = `${Math.max(0, targetPct - minPct)}%`;
+  const fillWidth  = `${socPct.toFixed(1)}%`;
+
+  let fillMod = '';
+  if (socPct < minPct) fillMod = ' ov-soc-bar__fill--below';
+  else if (socPct >= targetPct) fillMod = ' ov-soc-bar__fill--above';
+  const staleMod = unplugged ? ' ov-soc-bar__fill--stale' : '';
+
+  const showExtension = chargingActive && socPct < targetPct;
+  const extLeft  = fillWidth;
+  const extWidth = `${Math.max(0, targetPct - socPct).toFixed(1)}%`;
+
+  const barMods = [
+    chargingActive ? 'ov-soc-bar--charging' : '',
+    socPct >= targetPct ? 'ov-soc-bar--above-target' : '',
+  ].filter(Boolean).join(' ');
+
+  return `
+    <div class="ov-soc-bar ${barMods}">
+      <div class="ov-soc-bar__track">
+        <div class="ov-soc-bar__zone ov-soc-bar__zone--below" style="width:${belowWidth};"></div>
+        <div class="ov-soc-bar__zone ov-soc-bar__zone--range" style="left:${rangeLeft};width:${rangeWidth};"></div>
+        <div class="ov-soc-bar__fill${fillMod}${staleMod}" style="width:${fillWidth};"></div>
+        ${ showExtension ? `
+        <div class="ov-soc-bar__charge-ext" style="left:${extLeft};width:${extWidth};">
+          <span class="ov-soc-bar__charge-flow" aria-hidden="true"></span>
+        </div>` : '' }
+      </div>
+    </div>`;
+}
+
 function buildHeroStatus(state, kpis, conn, plan) {
-  const soc       = kpis.socPct;   // may be null when sensor is unavailable
+  const soc       = kpis.socPct;
   const minSoc    = kpis.minSocPct    ?? 20;
   const targetSoc = kpis.targetSocPct ?? 80;
   const unplugged = !kpis.pluggedIn;
+  const vehicleName = (state.ev_name || 'EV').trim();
 
-  // SoC bar fill colour class
-  const socFillClass = soc == null      ? ''
-                     : soc < minSoc    ? 'soc-bar__fill--low'
-                     : soc < targetSoc ? 'soc-bar__fill--medium'
-                     : '';
-  const staleFill = unplugged ? ' soc-bar__fill--stale' : '';
+  const chargingActive = (kpis.isCharging || kpis.forceCharging)
+    && kpis.chargingPower != null;
+  const showPower = chargingActive;
 
-  const minMarkerLeft    = `${Math.min(100, Math.max(0, minSoc))}%`;
-  const targetMarkerLeft = `${Math.min(100, Math.max(0, targetSoc))}%`;
-  const bandLeft         = minMarkerLeft;
-  const bandWidth        = `${Math.max(0, Math.min(100, targetSoc) - Math.max(0, minSoc))}%`;
-  const vehicleName      = (state.ev_name || 'EV').trim();
+  const { modeClass, modeLabel, modeDetail } = computeMode(state, kpis, plan);
 
-  const { modeClass, modeLabel, modeDetail } = computeMode(state, kpis);
-
-  const staleClass = (unplugged && soc != null) ? ' ov-soc--stale' : '';
+  const staleClass = (unplugged && soc != null) ? ' hero-soc-row__soc--stale' : '';
   const socNote = !state.has_soc_sensor
     ? '<span class="text-amber ov-soc-note">manual</span>'
     : (unplugged && soc != null ? '<span class="text-dim ov-soc-note">last reading</span>' : '');
 
+  const socValueHtml = soc != null
+    ? `<span class="hero-soc-row__soc${staleClass}">${Math.round(soc)}<span class="hero-soc-row__unit">%</span></span>${socNote}`
+    : '<span class="hero-soc-row__soc hero-soc-row__soc--empty">&mdash;</span>';
+
+  const powerHtml = showPower
+    ? `<span class="hero-soc-row__power">${kpis.chargingPower.toFixed(1)}<span class="hero-soc-row__unit"> kW</span></span>`
+    : '';
+
   return `
     <div class="ov-hero" style="margin-bottom:16px;">
-      <div class="hero-status__header">
-        <span class="hero-status__vehicle">${vehicleName}</span>
-      </div>
-      <!-- Large SoC number -->
-      <div class="hero-status__soc-display">
-        <span class="hero-status__soc-value${staleClass}">${soc != null ? Math.round(soc) : '&mdash;'}</span>
-        <span class="hero-status__soc-unit">%${socNote}</span>
-      </div>
+      ${buildCardNameHtml(vehicleName)}
 
-      ${ soc != null ? `
-      <!-- Allowed charge range band (min → target) -->
-      <div class="soc-bar" style="margin-bottom:4px;">
-        <div class="soc-bar__band" style="left:${bandLeft};width:${bandWidth};" title="Allowed charge range: ${Math.round(minSoc)}% – ${Math.round(targetSoc)}%"></div>
-        <div class="soc-bar__fill ${socFillClass}${staleFill}" style="width:${Math.max(0,Math.min(100,soc)).toFixed(1)}%;"></div>
-        <div class="soc-bar__marker soc-bar__marker--min" style="left:${minMarkerLeft};" title="Min SoC: ${Math.round(minSoc)}%"></div>
-        <div class="soc-bar__marker soc-bar__marker--target" style="left:${targetMarkerLeft};" title="Target SoC: ${Math.round(targetSoc)}%"></div>
-      </div>
-      <div class="soc-bar__labels">
-        <span class="soc-bar__label soc-bar__label--min">Min ${Math.round(minSoc)}%</span>
-        <span class="soc-bar__label" style="color:var(--accent);">Charge range</span>
-        <span class="soc-bar__label soc-bar__label--target">Target ${Math.round(targetSoc)}%</span>
-      </div>` : '' }
-
-      <!-- Mode strip + smart charging toggle -->
-      <div class="hero-mode-row">
-        <div class="mode-strip ${modeClass}">
-          <span class="mode-strip__label">${modeLabel}</span>
-          ${ modeDetail ? `<span class="mode-strip__detail">${modeDetail}</span>` : '' }
+      <div class="ov-hero__body">
+        <div class="hero-soc-row${showPower ? ' hero-soc-row--charging' : ''}">
+          <div class="hero-soc-row__left">${powerHtml}</div>
+          <div class="hero-soc-row__right">${socValueHtml}</div>
         </div>
-        ${buildSmartChargingControl(state, conn)}
-      </div>
 
-      ${buildAnswerRow(state, kpis, plan)}
+        ${ soc != null ? buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) : '' }
+
+        <div class="hero-mode-row">
+          <div class="mode-strip ${modeClass}">
+            <span class="mode-strip__label">${modeLabel}</span>
+            ${ modeDetail ? `<span class="mode-strip__detail">${modeDetail}</span>` : '' }
+          </div>
+          ${buildSmartChargingControl(state, conn)}
+        </div>
+
+        ${buildAnswerRow(state, kpis, plan)}
+      </div>
     </div>
   `;
 }

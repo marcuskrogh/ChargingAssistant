@@ -10,6 +10,7 @@ OVERVIEW_JS = ROOT / "custom_components" / "charging_assistant" / "www" / "js" /
 HARNESS = ROOT / "tests" / "overview_render.harness.mjs"
 STATES_HARNESS = ROOT / "tests" / "overview_states.harness.mjs"
 SCHEDULE_HARNESS = ROOT / "tests" / "overview_schedule.harness.mjs"
+DAILY_SAVINGS_HARNESS = ROOT / "tests" / "daily_savings.harness.mjs"
 
 
 def test_overview_plan_summary_defines_currency() -> None:
@@ -51,6 +52,19 @@ def test_overview_schedule_harness_passes() -> None:
     """Overview today-schedule card must render occurrences and skip data attributes."""
     result = subprocess.run(
         ["node", str(SCHEDULE_HARNESS)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_daily_savings_harness_passes() -> None:
+    """Daily savings KPI helper must compute non-negative values."""
+    result = subprocess.run(
+        ["node", str(DAILY_SAVINGS_HARNESS)],
         cwd=ROOT,
         capture_output=True,
         text=True,
