@@ -187,6 +187,19 @@ function buildAdvisoryCard(state, config) {
   `;
 }
 
+function buildSmartChargingSectionHtml(state, conn) {
+  return `
+    <p class="toggle-sublabel" style="margin-bottom:12px;">
+      Automatically compute optimal schedule from price forecast
+    </p>
+    ${buildSmartChargingControl(state, conn)}
+    ${ state.advisory_mode ? `
+    <p style="font-size:11px;color:var(--warning);margin-top:10px;">
+      Advisory mode &mdash; schedule only, no charger control
+    </p>` : '' }
+  `;
+}
+
 export async function renderConfiguration(container, state, conn) {
   container.innerHTML = `<div class="loading">Loading configuration...</div>`;
 
@@ -207,7 +220,7 @@ export async function renderConfiguration(container, state, conn) {
   container.innerHTML = `
     <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 20px;">EV Configuration</h2>
 
-    ${buildAdvisoryCard(state, config)}
+    <div id="config-advisory-section">${buildAdvisoryCard(state, config)}</div>
 
     <div style="display:flex;flex-direction:column;gap:16px;">
 
@@ -229,15 +242,8 @@ export async function renderConfiguration(container, state, conn) {
 
       <div class="card">
         <div class="card-header"><span class="card-title">Smart Charging</span></div>
-        <div class="card-body">
-          <p class="toggle-sublabel" style="margin-bottom:12px;">
-            Automatically compute optimal schedule from price forecast
-          </p>
-          ${buildSmartChargingControl(state, conn)}
-          ${ state.advisory_mode ? `
-          <p style="font-size:11px;color:var(--warning);margin-top:10px;">
-            Advisory mode &mdash; schedule only, no charger control
-          </p>` : '' }
+        <div class="card-body" id="config-smart-charging-section">
+          ${buildSmartChargingSectionHtml(state, conn)}
         </div>
       </div>
 
@@ -253,6 +259,47 @@ export async function renderConfiguration(container, state, conn) {
       </div>
     </div>
   `;
+
+  // ── Patch state-derived read-only panels without touching the form ────────
+  // Background state refreshes (poll / hass updates) call this instead of a
+  // full re-render so an in-progress edit in the form above is never reset.
+  function updateReadOnlyPanels(newState) {
+    state = newState;
+
+    const advisorySection = container.querySelector('#config-advisory-section');
+    if (advisorySection) advisorySection.innerHTML = buildAdvisoryCard(state, config);
+
+    const smartChargingSection = container.querySelector('#config-smart-charging-section');
+    if (smartChargingSection) {
+      smartChargingSection.innerHTML = buildSmartChargingSectionHtml(state, conn);
+      wireSmartChargingButton();
+    }
+  }
+
+  function wireSmartChargingButton() {
+    const powerBtn = container.querySelector('#smart-charging-power-btn');
+    powerBtn?.addEventListener('click', async () => {
+      const nowEnabled = Boolean(state.system_enabled);
+      const next       = !nowEnabled;
+
+      if (next && !state.has_price_entity) {
+        showToast('Configure an electricity price entity above to enable smart charging.', 'error');
+        return;
+      }
+
+      powerBtn.disabled = true;
+      try {
+        const result = await conn.setSmartCharging(next);
+        if (result == null) throw new Error('setSmartCharging failed');
+        showToast(`Smart charging ${ next ? 'enabled' : 'disabled' }.`);
+        const newState = await conn.getState();
+        if (newState) updateReadOnlyPanels(newState);
+      } catch (err) {
+        showToast('Failed to update smart charging.', 'error');
+        powerBtn.disabled = !nowEnabled && !state.has_price_entity;
+      }
+    });
+  }
 
   // ── Save config form ───────────────────────────────────────────────────────
   const form = container.querySelector('#config-form');
@@ -290,28 +337,7 @@ export async function renderConfiguration(container, state, conn) {
   });
 
   // ── Smart charging toggle ──────────────────────────────────────────────────
-  const powerBtn = container.querySelector('#smart-charging-power-btn');
-  powerBtn?.addEventListener('click', async () => {
-    const nowEnabled = Boolean(state.system_enabled);
-    const next       = !nowEnabled;
-
-    if (next && !state.has_price_entity) {
-      showToast('Configure an electricity price entity above to enable smart charging.', 'error');
-      return;
-    }
-
-    powerBtn.disabled = true;
-    try {
-      const result = await conn.setSmartCharging(next);
-      if (result == null) throw new Error('setSmartCharging failed');
-      showToast(`Smart charging ${ next ? 'enabled' : 'disabled' }.`);
-      const newState = await conn.getState();
-      renderConfiguration(container, newState, conn);
-    } catch (err) {
-      showToast('Failed to update smart charging.', 'error');
-      powerBtn.disabled = !nowEnabled && !state.has_price_entity;
-    }
-  });
+  wireSmartChargingButton();
 
   // ── Session reset ──────────────────────────────────────────────────────────
   const resetBtn = container.querySelector('#btn-reset-session');
@@ -327,4 +353,6 @@ export async function renderConfiguration(container, state, conn) {
       resetBtn.disabled = false; resetBtn.textContent = '⚠ Reset Session';
     }
   });
+
+  return { update: updateReadOnlyPanels };
 }

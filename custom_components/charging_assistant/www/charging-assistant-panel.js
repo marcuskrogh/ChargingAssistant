@@ -23,7 +23,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '19';
+  return '20';
 })();
 
 const IMPORT_MAP_ID = 'charging-assistant-importmap';
@@ -72,6 +72,11 @@ function _ensureImportMap(version) {
 // Poll interval: refresh panel state from the backend every 60 s.
 const POLL_INTERVAL_MS = 60_000;
 
+// hass can be reassigned many times per second (any entity in the whole HA
+// instance changing triggers it while this panel is mounted); coalesce those
+// bursts into a single state fetch instead of one per hass update.
+const HASS_FETCH_DEBOUNCE_MS = 1500;
+
 // If a boot stalls (a hung dynamic import leaves the panel on "INITIALIZING…"
 // with no router), the watchdog abandons the stalled attempt and retries so the
 // panel can never get permanently stuck requiring a manual page reload.  Generous
@@ -95,6 +100,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     // Recovery timer that re-boots if an attempt stalls before a router exists.
     this._watchdogTimer = null;
     this._pollTimer = null;
+    this._hassFetchDebounceTimer = null;
     this._navOpen = false;
     // Stable reference so the same listener can be added/removed across
     // disconnect/reconnect cycles without accumulating duplicates.
@@ -132,11 +138,23 @@ class HaChargingAssistantPanel extends HTMLElement {
       this._menuButton.hass = hass;
     }
     if (this._router) {
-      // Refresh state on every hass update (entities may have changed).
-      this._fetchState();
+      // hass is reassigned on essentially every entity state change across the
+      // whole HA instance while this panel is mounted, not just when our own
+      // entities change — fetching on every single one caused a visible
+      // "jitter" as pages re-rendered many times per second. Debounce so a
+      // burst of unrelated hass updates collapses into one state fetch.
+      this._scheduleFetchStateDebounced();
     } else {
       this._ensureBooted();
     }
+  }
+
+  _scheduleFetchStateDebounced() {
+    if (this._hassFetchDebounceTimer) return;
+    this._hassFetchDebounceTimer = setTimeout(() => {
+      this._hassFetchDebounceTimer = null;
+      this._fetchState();
+    }, HASS_FETCH_DEBOUNCE_MS);
   }
 
   set narrow(narrow) {
@@ -197,6 +215,10 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._clearBootWatchdog();
     this._stopPoll();
     this._clearStateRetry();
+    if (this._hassFetchDebounceTimer) {
+      clearTimeout(this._hassFetchDebounceTimer);
+      this._hassFetchDebounceTimer = null;
+    }
     if (this._router) {
       this._router.stop();
       this._router = null;

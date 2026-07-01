@@ -728,4 +728,21 @@ export async function renderSchedule(container, state, conn, options = {}) {
     const sch = findSchedule(editScheduleId);
     if (sch) openConfig(sch, true);
   }
+
+  // ── Background state refresh (poll / hass updates) ────────────────────────
+  // The schedule list/overlay are managed entirely from local state fetched
+  // once at mount; without this, the panel would fall back to a full
+  // destroy-and-remount of the page on every background refresh, which closes
+  // any open add/edit overlay and discards the in-progress draft. Only the
+  // skip markers on the timeline come from coordinator state, so patch those
+  // in place and skip the refresh entirely while an overlay is open.
+  return {
+    update(newState) {
+      if (configOpen) return;
+      if (Array.isArray(newState?.schedule_skips)) {
+        scheduleSkips = newState.schedule_skips;
+        redraw();
+      }
+    },
+  };
 }

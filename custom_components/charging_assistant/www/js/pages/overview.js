@@ -1079,7 +1079,42 @@ function updateOverview(container, state, conn) {
   const mainSlot = container.querySelector('#ov-main-slot');
   if (!mainSlot) return;
 
+  // Skip a background refresh (poll / hass update) while the user is actively
+  // dragging/typing the manual SoC input — replacing it mid-interaction is
+  // more jarring than showing a slightly stale value for one refresh cycle.
+  const activeId = document.activeElement?.id;
+  if (activeId === 'soc-slider' || activeId === 'soc-number-input') return;
+
+  // The departure-edit form and session-details panel are toggled open by
+  // JS (style.display) rather than re-rendered, so a background refresh
+  // would otherwise silently close them and discard an in-progress edit.
+  // Capture their state and restore it across the rebuild below.
+  const depFormOpen = mainSlot.querySelector('#departure-form')?.style.display === 'block';
+  const depTimeVal = mainSlot.querySelector('#dep-time-input')?.value;
+  const depSocVal = mainSlot.querySelector('#dep-soc-input')?.value;
+  const sessionOpen = mainSlot.querySelector('#session-details-panel')?.style.display === 'block';
+
   mainSlot.innerHTML = buildOverviewMainHtml(state, kpis, conn, plan);
+
+  if (depFormOpen) {
+    const newForm = mainSlot.querySelector('#departure-form');
+    if (newForm) {
+      newForm.style.display = 'block';
+      const newTimeInput = mainSlot.querySelector('#dep-time-input');
+      const newSocInput = mainSlot.querySelector('#dep-soc-input');
+      if (newTimeInput && depTimeVal) newTimeInput.value = depTimeVal;
+      if (newSocInput && depSocVal) newSocInput.value = depSocVal;
+    }
+  }
+  if (sessionOpen) {
+    const newPanel = mainSlot.querySelector('#session-details-panel');
+    const newToggleBtn = mainSlot.querySelector('#btn-toggle-session');
+    if (newPanel) newPanel.style.display = 'block';
+    if (newToggleBtn) {
+      newToggleBtn.textContent = 'Details ▴';
+      newToggleBtn.setAttribute('aria-expanded', 'true');
+    }
+  }
 
   const refresh = async () => {
     const newState = await conn.getState();
