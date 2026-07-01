@@ -55,9 +55,9 @@
   --chart-price-high: #c9a227;
 
   /* Chart zone & overlay tokens */
-  --chart-zone-cheap: rgba(107, 158, 122, 0.18);
-  --chart-zone-normal: rgba(201, 162, 39, 0.14);
-  --chart-zone-expensive: rgba(199, 92, 92, 0.18);
+  --chart-zone-cheap: rgba(0, 212, 170, 0.10);
+  --chart-zone-normal: transparent;
+  --chart-zone-expensive: rgba(199, 92, 92, 0.12);
   --chart-price-line: #8fb8ad;
   --chart-charging-highlight: rgba(0, 212, 170, 0.16);
   --chart-away: #3a3f48;
@@ -1818,7 +1818,7 @@ input[type="checkbox"].toggle:checked::after {
   width: 10px;
   height: 10px;
   background: var(--chart-zone-cheap);
-  border: 1px solid rgba(107, 158, 122, 0.6);
+  border: 1px solid rgba(0, 212, 170, 0.6);
 }
 
 .chart-legend__swatch--zone-normal {
@@ -2150,34 +2150,12 @@ input[type="checkbox"].toggle:checked::after {
   width: 100%;
 }
 
-.ov-timeline-headers {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 4px;
-}
-
 .ov-timeline-header {
-  margin-bottom: 0;
+  margin: 0 0 4px;
 }
 
 .ov-timeline-header--soc {
-  text-align: right;
-}
-
-.ov-timeline-plots {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  line-height: 0;
-}
-
-.ov-timeline-plots .chart-svg--price {
-  margin-bottom: 0;
-}
-
-.ov-timeline-plots .chart-svg--soc {
-  margin-top: 0;
+  margin-top: 10px;
 }
 
 .ov-timeline-stack .chart-svg--price,
