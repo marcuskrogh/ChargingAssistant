@@ -7,7 +7,7 @@
  * renderOverview().
  */
 
-import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr } from '../utils.js';
+import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr, forecastAnchorMs } from '../utils.js';
 import { computeKpis } from '../kpi-engine.js';
 import {
   computePlanKpis,
@@ -109,6 +109,7 @@ function buildPlanSummary(state, plan) {
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtSeconds = state.update_interval_s || 1800;
+  const anchorMs = forecastAnchorMs(state);
   const now = new Date();
 
   // Block detection — first contiguous charging window (ported once).
@@ -119,8 +120,8 @@ function buildPlanSummary(state, plan) {
     if (charging && !inBlock) { inBlock = true; blockStart = i; }
     else if (!charging && inBlock) {
       inBlock = false;
-      const startTime = new Date(now.getTime() + blockStart * dtSeconds * 1000);
-      const endTime   = new Date(now.getTime() + i * dtSeconds * 1000);
+      const startTime = new Date(anchorMs + blockStart * dtSeconds * 1000);
+      const endTime   = new Date(anchorMs + i * dtSeconds * 1000);
       const bPrices   = priceForecast.slice(blockStart, i).map(Number).filter(v => !isNaN(v));
       const bPowers   = powerForecast.slice(blockStart, i).map(Number).filter(v => !isNaN(v));
       const avgPrice  = bPrices.length ? bPrices.reduce((a, b) => a + b, 0) / bPrices.length : null;
@@ -619,12 +620,12 @@ function computeMode(state, kpis, plan) {
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtSeconds = state.update_interval_s || 1800;
   const dtMs = dtSeconds * 1000;
-  const nowMs = Date.now();
+  const anchorMs = forecastAnchorMs(state);
 
   const nextWindowStr = () => {
     const idx = powerForecast.findIndex(p => Number(p) > 0.01);
     if (idx < 0) return null;
-    return formatTime(new Date(nowMs + idx * dtMs).toISOString());
+    return formatTime(new Date(anchorMs + idx * dtMs).toISOString());
   };
 
   const readyByStr = () => {
@@ -635,7 +636,7 @@ function computeMode(state, kpis, plan) {
   const cheapestStr = () => {
     const prices = priceForecast.map(Number).filter(v => !isNaN(v));
     if (prices.length < 3) return null;
-    const ms = cheapestWindowStartMs(priceForecast, dtMs, nowMs, 3);
+    const ms = cheapestWindowStartMs(priceForecast, dtMs, anchorMs, 3);
     return ms != null ? formatTime(ms) : null;
   };
 
@@ -690,7 +691,7 @@ function buildAnswerRow(state, kpis, plan) {
   const targetSoc = kpis.targetSocPct ?? 80;
   const dtSeconds = state.update_interval_s || 1800;
   const dtMs      = dtSeconds * 1000;
-  const nowMs     = Date.now();
+  const anchorMs  = forecastAnchorMs(state);
 
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const prices = priceForecast.map(Number);
@@ -722,7 +723,7 @@ function buildAnswerRow(state, kpis, plan) {
   };
   const cellCheapest = () => {
     if (!hasPrice || validPrices.length < 3) return null;
-    const ms = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
+    const ms = cheapestWindowStartMs(prices, dtMs, anchorMs, 3);
     return cell('CHEAPEST', formatTime(ms != null ? ms : null));
   };
   const cellPriceNow = () => kpis.priceNow != null

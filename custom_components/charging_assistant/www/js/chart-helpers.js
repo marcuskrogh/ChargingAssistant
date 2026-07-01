@@ -3,7 +3,7 @@
  * Shared price-chart utilities for overview and price-forecast pages.
  */
 
-import { currencySymbol, buildTimeLabels } from './utils.js';
+import { currencySymbol, buildTimeLabels, forecastAnchorMs } from './utils.js';
 
 /**
  * Chart label font sizes (viewBox units — these scale with the rendered SVG).
@@ -102,11 +102,12 @@ export function buildNowMarker({ nowX, yTop, yBottom, xMin = -Infinity, xMax = I
 /**
  * Compute the x-pixel for the current time on an index→pixel axis.
  *
- * The forecast arrays begin at `startMs` (the interval start — typically
- * Date.now() at render) and advance `stepSeconds` per index. So the fractional
- * index for "now" is (Date.now() - startMs) / stepMs, which we map through the
- * page's own xLeft/xRight pixel mapping (index 0's left edge → index n's right
- * edge). Returns null when now is outside [0, n].
+ * The forecast arrays begin at `startMs` (the fixed grid boundary reported
+ * by the backend as `state.plan_start`, see forecastAnchorMs()) and advance
+ * `stepSeconds` per index. So the fractional index for "now" is
+ * (Date.now() - startMs) / stepMs, which we map through the page's own
+ * xLeft/xRight pixel mapping (index 0's left edge → index n's right edge).
+ * Returns null when now is outside [0, n].
  */
 export function computeNowX({ startMs, stepSeconds, n, xLeft, xRight }) {
   if (!stepSeconds || !n) return null;
@@ -403,7 +404,7 @@ export function buildPlanForecastCharts(state) {
   function xRight(i)  { return padL + (i + 1) * barW; }
   function xCenter(i) { return padL + i * barW + barW / 2; }
 
-  const startMs = Date.now();
+  const startMs = forecastAnchorMs(state);
   const nowX = computeNowX({ startMs, stepSeconds: dtSeconds, n, xLeft, xRight });
 
   const prices      = priceForecast.slice(0, n).map(Number);
@@ -415,7 +416,7 @@ export function buildPlanForecastCharts(state) {
   const hi = zones?.hi ?? 0;
 
   // Shared X-axis time labels (rendered once, between the two charts)
-  const timeLabels = buildTimeLabels(n, dtSeconds);
+  const timeLabels = buildTimeLabels(n, dtSeconds, startMs);
   const labelStep  = Math.max(1, Math.round(n / 6));
   let xLabels = '';
   for (let i = 0; i < n; i += labelStep) {
@@ -541,7 +542,7 @@ export function computePlanKpis(state) {
   let targetReachedMs = null;
   const target = state.target_soc_pct;
   if (target != null && socForecast.length) {
-    const startMs = Date.now();
+    const startMs = forecastAnchorMs(state);
     for (let i = 0; i < socForecast.length; i++) {
       const s = Number(socForecast[i]);
       if (!isNaN(s) && s >= target) { targetReachedMs = startMs + i * dtSeconds * 1000; break; }
@@ -571,8 +572,8 @@ export function computeDailySavings(state, kpis) {
   const dtSeconds = state.update_interval_s || 1800;
   const dtHours   = dtSeconds / 3600;
   const dtMs      = dtSeconds * 1000;
-  const nowMs     = Date.now();
-  const now       = new Date(nowMs);
+  const anchorMs  = forecastAnchorMs(state);
+  const now       = new Date();
   const endMs     = new Date(
     now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0,
   ).getTime();
@@ -582,7 +583,7 @@ export function computeDailySavings(state, kpis) {
   const todayPrices = [];
 
   for (let i = 0; i < powerForecast.length; i++) {
-    const slotStart = nowMs + i * dtMs;
+    const slotStart = anchorMs + i * dtMs;
     if (slotStart >= endMs) break;
 
     const price = Number(priceForecast[i]);
@@ -948,6 +949,11 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtMs          = (state.update_interval_s || 1800) * 1000;
   const nowMs         = Date.now();
+  // Forecast index 0 sits at the backend's fixed grid boundary, not at the
+  // real "now" — they can differ by up to one interval right after a
+  // restart. History/NOW-marker placement stays on nowMs; forecast index
+  // → time conversions use planStartMs.
+  const planStartMs   = forecastAnchorMs(state);
 
   const nFc = Math.min(
     horizon,
@@ -959,7 +965,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     return '<p class="ov-empty">No forecast data yet. Waiting for the next update cycle…</p>';
   }
 
-  const forecastEndMs = nowMs + nFc * dtMs;
+  const forecastEndMs = planStartMs + nFc * dtMs;
 
   // ── History (feature-detected) ─────────────────────────────────────────
   const HIST_CAP_MS = 6 * 3600 * 1000;
@@ -985,7 +991,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     Boolean(state.plugged_in ?? state.car_connected),
   );
 
-  const domainStartMs = hist.length ? histStartMs : nowMs;
+  const domainStartMs = hist.length ? histStartMs : Math.min(nowMs, planStartMs);
   const domainEndMs   = forecastEndMs;
 
   // ── Shared geometry (both plots use the same x mapping) ────────────────
@@ -996,8 +1002,8 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     return plotL + ((ms - domainStartMs) / span) * (plotR - plotL);
   }
   const nowX = xOf(nowMs);
-  const xLeft  = (i) => xOf(nowMs + i * dtMs);
-  const xRight = (i) => xOf(nowMs + (i + 1) * dtMs);
+  const xLeft  = (i) => xOf(planStartMs + i * dtMs);
+  const xRight = (i) => xOf(planStartMs + (i + 1) * dtMs);
 
   const minSoc    = state.min_soc_pct ?? 20;
   const targetSoc = state.target_soc_pct ?? 80;
@@ -1046,11 +1052,11 @@ export function buildUnifiedTimeline(state, kpis, plan) {
 
   let cheapestRect = '';
   if (hasPrice && prices.filter(v => !isNaN(v)).length >= 3) {
-    const bestMs = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
+    const bestMs = cheapestWindowStartMs(prices, dtMs, planStartMs, 3);
     if (bestMs != null) {
-      const bestIdx = Math.round((bestMs - nowMs) / dtMs);
-      const rx = xOf(nowMs + bestIdx * dtMs);
-      const rw = xOf(nowMs + (bestIdx + 3) * dtMs) - rx;
+      const bestIdx = Math.round((bestMs - planStartMs) / dtMs);
+      const rx = xOf(planStartMs + bestIdx * dtMs);
+      const rw = xOf(planStartMs + (bestIdx + 3) * dtMs) - rx;
       cheapestRect = `
         <rect x="${rx.toFixed(1)}" y="${pPadT.toFixed(1)}" width="${Math.max(0, rw).toFixed(1)}"
               height="${pChartH.toFixed(1)}" fill="var(--chart-zone-cheap)" fill-opacity="0.45"/>`;
@@ -1098,7 +1104,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
 
   let cheapestLabel = '';
   if (hasPrice && prices.filter(v => !isNaN(v)).length >= 3) {
-    const bestMs = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
+    const bestMs = cheapestWindowStartMs(prices, dtMs, planStartMs, 3);
     if (bestMs != null) {
       const rx = xOf(bestMs);
       const labelX = Math.min(Math.max(rx + 4, plotL + 2), plotR - 52);
@@ -1196,11 +1202,11 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const fcPts = [];
   for (let i = 0; i < nFc; i++) {
     const s = Number(socForecast[i]);
-    if (!isNaN(s)) fcPts.push(`${xOf(nowMs + i * dtMs).toFixed(1)},${socY(s).toFixed(1)}`);
+    if (!isNaN(s)) fcPts.push(`${xOf(planStartMs + i * dtMs).toFixed(1)},${socY(s).toFixed(1)}`);
   }
   if (fcPts.length >= 2) {
-    const firstX = xOf(nowMs);
-    const lastMs = nowMs + (fcPts.length - 1) * dtMs;
+    const firstX = xOf(planStartMs);
+    const lastMs = planStartMs + (fcPts.length - 1) * dtMs;
     const lastX  = xOf(lastMs);
     socLines += `<polygon points="${firstX.toFixed(1)},${sPlotB.toFixed(1)} ${fcPts.join(' ')} ${lastX.toFixed(1)},${sPlotB.toFixed(1)}"
       fill="var(--chart-soc)" fill-opacity="0.10" stroke="none"/>`;
@@ -1278,7 +1284,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     clauses.push(`charging plan reaches ${Math.round(targetSoc)}% by ${_timeLabel(plan.targetReachedMs)}`);
   }
   if (hasPrice && validPrices.length >= 3) {
-    const bestMs = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
+    const bestMs = cheapestWindowStartMs(prices, dtMs, planStartMs, 3);
     if (bestMs != null) clauses.push(`cheapest window around ${_timeLabel(bestMs)}`);
   }
   if (plan && plan.plannedEnergyKwh != null && plan.plannedEnergyKwh > 0) {

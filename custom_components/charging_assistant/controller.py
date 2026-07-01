@@ -110,6 +110,7 @@ class EVChargingController:
         soc_min: Optional[float] = None,
         soc_max: Optional[float] = None,
         departure_constraints: Optional[List[Tuple[int, float]]] = None,
+        first_step_seconds: Optional[float] = None,
     ) -> MPCSolution:
         """Solve the LP for the optimal charging schedule.
 
@@ -142,6 +143,14 @@ class EVChargingController:
         soc_max : float, optional
             Maximum allowed SoC throughout the horizon [fraction].
             Defaults to ``battery_model.soc_max``.
+        first_step_seconds : float, optional
+            Actual duration [s] of step 0, when it differs from
+            ``battery_model.dt``. The MPC horizon is anchored to a fixed
+            wall-clock grid (e.g. 00:00, 00:15, 00:30, ...); when the solve
+            is triggered off-grid (e.g. right after a restart), step 0 covers
+            only the remaining time until the next grid boundary while every
+            later step keeps the full grid interval. Defaults to
+            ``battery_model.dt`` (i.e. no adjustment) when omitted.
 
         Returns
         -------
@@ -151,7 +160,13 @@ class EVChargingController:
 
         N = self._config.horizon
         rho = self._config.departure_penalty
-        B = battery_model.input_gain
+        B_full = battery_model.input_gain
+        dt_full = battery_model.dt
+        if first_step_seconds is not None and dt_full > 0:
+            first_frac = float(np.clip(first_step_seconds / dt_full, 0.0, 1.0))
+        else:
+            first_frac = 1.0
+        B_vec = [B_full * first_frac] + [B_full] * (N - 1) if N > 0 else []
         P_max = battery_model.max_charge_power_kw
         P_min = battery_model.min_charge_power_kw
         s_min = soc_min if soc_min is not None else battery_model.soc_min
@@ -189,7 +204,7 @@ class EVChargingController:
             sol = self._solve_highs(
                 N=N,
                 soc0=float(soc_current),
-                B=float(B),
+                B_vec=[float(b) for b in B_vec],
                 P_min=float(P_min),
                 P_max=float(P_max),
                 s_min=float(s_min),
@@ -201,7 +216,7 @@ class EVChargingController:
             )
         except Exception as exc:
             _LOGGER.error("Charging Assistant MPC solve failed: %s", exc)
-            sol = self._fallback_solution(N, soc_current, battery_model, lambda_vec)
+            sol = self._fallback_solution(N, soc_current, battery_model, lambda_vec, first_frac)
 
         solve_time_ms = (time.perf_counter() - t0) * 1000.0
         sol.solve_time_ms = solve_time_ms
@@ -228,7 +243,7 @@ class EVChargingController:
         self,
         N: int,
         soc0: float,
-        B: float,
+        B_vec: List[float],
         P_min: float,
         P_max: float,
         s_min: float,
@@ -272,7 +287,7 @@ class EVChargingController:
 
         for k in range(1, N + 1):
             indices = list(range(k))
-            values = [B] * k
+            values = list(B_vec[:k])
             lb_row = s_min - soc0
             ub_row = s_max - soc0
             h.addRow(lb_row, ub_row, len(indices), indices, values)
@@ -280,7 +295,7 @@ class EVChargingController:
             for target, slack_idx in constraint_at_step.get(k, []):
                 dept_lb = max(target - soc0, 0.0)
                 dep_indices = list(range(k)) + [slack_idx]
-                dep_values = [B] * k + [1.0]
+                dep_values = list(B_vec[:k]) + [1.0]
                 h.addRow(dept_lb, highspy.kHighsInf, len(dep_indices), dep_indices, dep_values)
 
         h.run()
@@ -310,8 +325,8 @@ class EVChargingController:
         # Simulate SoC trajectory
         soc_traj = []
         soc = soc0
-        for p in power_schedule:
-            soc = float(np.clip(soc + B * p, s_min, s_max))
+        for i, p in enumerate(power_schedule):
+            soc = float(np.clip(soc + B_vec[i] * p, s_min, s_max))
             soc_traj.append(soc)
 
         # Compute actual electricity cost
@@ -337,11 +352,13 @@ class EVChargingController:
         soc_current: float,
         battery_model,
         lambda_vec: List[float],
+        first_frac: float = 1.0,
     ) -> MPCSolution:
         """Greedy fallback: charge during the N cheapest available hours."""
         _LOGGER.warning("Charging Assistant: using greedy fallback charging schedule")
 
-        B = battery_model.input_gain
+        B_full = battery_model.input_gain
+        B_vec = [B_full * first_frac] + [B_full] * (N - 1) if N > 0 else []
         P_max = battery_model.max_charge_power_kw
         s_max = battery_model.soc_max
 
@@ -353,12 +370,12 @@ class EVChargingController:
             if soc >= s_max:
                 break
             power[idx] = P_max
-            soc = min(soc + B * P_max, s_max)
+            soc = min(soc + B_vec[idx] * P_max, s_max)
 
         soc = soc_current
         soc_traj = []
-        for p in power:
-            soc = float(np.clip(soc + B * p, 0.0, s_max))
+        for i, p in enumerate(power):
+            soc = float(np.clip(soc + B_vec[i] * p, 0.0, s_max))
             soc_traj.append(soc)
 
         total_cost = sum(lambda_vec[k] * power[k] for k in range(N))

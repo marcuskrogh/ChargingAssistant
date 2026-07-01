@@ -6,7 +6,7 @@ import importlib.util
 import os
 import sys
 import types
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -803,3 +803,127 @@ def test_save_typed_schedules_round_trip_through_validate():
     assert away[CONF_SCHEDULE_AWAY_START] == "09:00"
     assert away[CONF_SCHEDULE_AWAY_END] == "17:00"
     coordinator._persist_runtime_state.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# Fixed-grid alignment (steps snap to 00:00/00:15/00:30/... regardless of
+# when the update actually runs, e.g. right after an off-grid restart).
+# ---------------------------------------------------------------------------
+
+def test_floor_to_grid_snaps_down_to_interval_boundary():
+    off_grid = datetime(2024, 6, 15, 8, 7, 0, tzinfo=timezone.utc)
+    assert coordinator_mod._floor_to_grid(off_grid, 1800) == datetime(
+        2024, 6, 15, 8, 0, 0, tzinfo=timezone.utc
+    )
+
+    quarter_hour = datetime(2024, 6, 15, 8, 22, 0, tzinfo=timezone.utc)
+    assert coordinator_mod._floor_to_grid(quarter_hour, 900) == datetime(
+        2024, 6, 15, 8, 15, 0, tzinfo=timezone.utc
+    )
+
+    # Already on-grid timestamps are returned unchanged.
+    assert coordinator_mod._floor_to_grid(NOW, 1800) == NOW
+
+
+def test_compute_departure_constraints_uses_grid_start_not_raw_now():
+    """Step index must be measured from the fixed grid boundary, not `now`,
+    so a departure lands in the same slot regardless of exactly when within
+    the current interval the solve happens to run."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {CONF_HORIZON: 24, CONF_UPDATE_INTERVAL: 900}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._update_interval_s = 900
+    coordinator._horizon = 24
+    coordinator._departure_time = datetime(2026, 6, 29, 8, 0, 0)
+    coordinator._target_soc_pct = 80.0
+
+    grid_start = datetime(2026, 6, 29, 7, 0, 0)
+    off_grid_now = datetime(2026, 6, 29, 7, 7, 0)  # 7 min into the 07:00 slot
+
+    constraints = coordinator._compute_departure_constraints(off_grid_now, grid_start)
+    # Departure is exactly one hour after the grid boundary -> step 4 (4*15min).
+    assert constraints == [(4, pytest.approx(0.80))]
+
+    # Without the grid anchor, the raw `now` offset shifts the departure
+    # into the wrong slot — this is the bug the grid anchor fixes.
+    raw_constraints = coordinator._compute_departure_constraints(off_grid_now)
+    assert raw_constraints != constraints
+
+
+def test_compute_availability_uses_grid_start_for_step_timestamps():
+    """Availability step timestamps must be grid-anchored, not `now`-anchored."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {CONF_HORIZON: 8, CONF_UPDATE_INTERVAL: 900}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._update_interval_s = 900
+    coordinator._horizon = 8
+    coordinator._schedules = [{
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: list(range(7)),
+        CONF_SCHEDULE_AWAY_START: "07:30",
+        CONF_SCHEDULE_AWAY_END: "07:45",
+    }]
+
+    grid_start = datetime(2026, 6, 29, 7, 0, 0)  # Monday
+    off_grid_now = datetime(2026, 6, 29, 7, 7, 0)
+
+    avail = coordinator._compute_availability(off_grid_now, grid_start)
+    # Step 2 == grid_start + 30min == 07:30, the start of the away window.
+    assert avail[2] is False
+    assert avail[1] is True
+    assert avail[3] is True
+
+
+@pytest.mark.asyncio
+async def test_off_grid_restart_anchors_schedule_to_grid_and_reschedules(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """A restart mid-interval must still anchor the price forecast and MPC
+    horizon to the fixed grid, solve a partial first step for the remaining
+    time in the current slot, and re-align the next update to the boundary.
+    """
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    off_grid_now = datetime(2024, 6, 15, 8, 7, 0, tzinfo=timezone.utc)
+    expected_grid_start = datetime(2024, 6, 15, 8, 0, 0, tzinfo=timezone.utc)
+    expected_first_step = 1800.0 - 7 * 60.0  # 420s elapsed -> 1380s remain
+
+    with patch.object(coordinator_mod.ha_dt, "now", return_value=off_grid_now):
+        data = await coordinator._async_update_data()
+
+    price_kwargs = mock_build_price_forecast.call_args.kwargs
+    assert price_kwargs["now"] == expected_grid_start
+
+    solve_kwargs = mock_controller_solve.solve.call_args.kwargs
+    assert solve_kwargs["first_step_seconds"] == pytest.approx(expected_first_step)
+
+    assert data["plan_start"] == expected_grid_start.isoformat()
+    assert coordinator.update_interval == timedelta(seconds=expected_first_step)
+
+
+@pytest.mark.asyncio
+async def test_on_grid_update_uses_full_interval(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """When the update already lands exactly on a grid boundary, behaviour
+    is unchanged: a full-length first step and a plan_start equal to now."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+
+    solve_kwargs = mock_controller_solve.solve.call_args.kwargs
+    assert solve_kwargs["first_step_seconds"] == pytest.approx(1800.0)
+    assert data["plan_start"] == NOW.isoformat()
+    assert coordinator.update_interval == timedelta(seconds=1800)
