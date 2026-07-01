@@ -20,6 +20,21 @@ import {
 
 // ── Stats helper ───────────────────────────────────────────────────────────
 
+function formatPriceNumber(value) {
+  const num = parseFloat(value);
+  return isNaN(num) ? '—' : num.toFixed(2);
+}
+
+function priceKpiCard(label, value, currency, { valueClass = '' } = {}) {
+  const unit = `${priceCurrencyLabel(currency)}/kWh`;
+  return `
+    <div class="kpi-card">
+      <div class="kpi-label">${label}</div>
+      <div class="kpi-value ${valueClass}">${formatPriceNumber(value)}</div>
+      <div class="kpi-unit">${unit}</div>
+    </div>`;
+}
+
 // ── Price line chart ───────────────────────────────────────────────────────
 
 function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€', startMs = Date.now()) {
@@ -199,33 +214,20 @@ function renderInto(container, state, conn) {
   // ── No-price banner (compact left-bordered strip) ──────────────────────
   const noPriceBanner = validPrices.length === 0 ? `
     <div class="banner-error">
-      <strong class="banner-error__title">No price data</strong> — configure a price entity in Settings &rarr; Devices &amp; Services &rarr; Charging Assistant &rarr; Configure.
+      <strong class="banner-error__title">No price data</strong> — configure a price entity on the
+      <a href="#configuration" style="color:#4fc3f7;text-decoration:none;">Configuration</a> page.
       Once configured, electricity price forecasts stay available even when the car is not plugged in.
     </div>` : '';
 
-  // ── Compact stats row ──────────────────────────────────────────────────
-  const labelStyle = 'font-size:10px;color:#6b7280;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:3px;';
   const statsRow = `
-    <div style="display:flex;gap:24px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid #363b44;border-top:1px solid #363b44;margin-bottom:20px;">
-      <div>
-        <div style="${labelStyle}">Min</div>
-        <div class="mono-value text-green">${minP != null ? formatPrice(minP, currency) : '—'}</div>
-      </div>
-      <div>
-        <div style="${labelStyle}">Now</div>
-        <div class="mono-value--lg">${nowP != null ? formatPrice(nowP, currency) : '—'}</div>
-      </div>
-      <div>
-        <div style="${labelStyle}">Avg</div>
-        <div class="mono-value">${avgP != null ? formatPrice(avgP, currency) : '—'}</div>
-      </div>
-      <div>
-        <div style="${labelStyle}">Max</div>
-        <div class="mono-value text-red">${maxP != null ? formatPrice(maxP, currency) : '—'}</div>
-      </div>
-      <div>
-        <div style="${labelStyle}">Cheapest Window</div>
-        <div style="font-family:monospace;font-size:14px;color:#00d4aa;">${cheapestStart ? formatTime(cheapestStart) : '—'}</div>
+    <div class="kpi-grid">
+      ${priceKpiCard('Min', minP, currency, { valueClass: 'text-green' })}
+      ${priceKpiCard('Now', nowP, currency, { valueClass: 'kpi-value--lg' })}
+      ${priceKpiCard('Avg', avgP, currency)}
+      ${priceKpiCard('Max', maxP, currency, { valueClass: 'text-red' })}
+      <div class="kpi-card">
+        <div class="kpi-label">Cheapest Window</div>
+        <div class="kpi-value text-green" style="font-size:18px;">${cheapestStart ? formatTime(cheapestStart) : '—'}</div>
       </div>
     </div>`;
 
