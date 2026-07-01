@@ -1,0 +1,3 @@
+{
+  "install": "bash .cursor/sync-cursor-skills.sh && bash .cursor/cloud-setup.sh"
+}
