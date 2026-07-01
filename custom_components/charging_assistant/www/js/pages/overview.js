@@ -571,6 +571,14 @@ export function buildSmartChargingControl(state, _conn) {
     ? 'Configure an electricity price entity in Tuning to enable smart charging'
     : (enabled ? 'Tap to turn off smart charging' : 'Tap to turn on smart charging');
 
+  // The overview re-renders this button on every state refresh, which would
+  // otherwise restart the pulse animation from 0% each time and cause a
+  // visible jerk mid-cycle. Phase-lock the animation to the wall clock so a
+  // freshly rendered button picks up exactly where the previous one left off.
+  const pulseStyle = enabled
+    ? ` style="animation-delay: -${Date.now() % 2000}ms;"`
+    : '';
+
   return `
     <div class="smart-charging-bar">
       <span class="smart-charging-bar__label">Smart Charging</span>
@@ -579,7 +587,7 @@ export function buildSmartChargingControl(state, _conn) {
               id="smart-charging-power-btn"
               ${ cannotEnable ? 'disabled' : '' }
               title="${tooltip}"
-              aria-label="${statusText}">
+              aria-label="${statusText}"${pulseStyle}>
         ${ enabled ? 'ON' : 'OFF' }
       </button>
     </div>
@@ -792,6 +800,7 @@ function buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) 
   const barMods = [
     chargingActive ? 'ov-soc-bar--charging' : '',
     socPct >= targetPct ? 'ov-soc-bar--above-target' : '',
+    socPct < minPct ? 'ov-soc-bar--undercharged' : '',
   ].filter(Boolean).join(' ');
 
   return `
