@@ -9,3 +9,6 @@ venv/
 .pytest_cache/
 *.egg
 .DS_Store
+
+# Synced from github.com/marcuskrogh/cursor-skills at cloud agent startup — do not commit
+.cursor/skills/

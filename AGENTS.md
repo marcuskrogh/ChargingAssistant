@@ -2,6 +2,10 @@
 
 ## Cursor Cloud specific instructions
 
+### Agent skills
+
+On cloud agent startup, `.cursor/environment.json` runs `.cursor/sync-cursor-skills.sh`, which pulls skills from [marcuskrogh/cursor-skills](https://github.com/marcuskrogh/cursor-skills) into `.cursor/skills/`. Invoke with `/grill-me`, `/grill-me-and-develop`, etc. (`grill-me` and `manage-skills` are slash-only).
+
 Charging Assistant is a **single Home Assistant custom integration** (`custom_components/charging_assistant/`) — a Python MPC EV-charging controller plus a vanilla-JS shadow-DOM Lovelace panel. There is no separate backend/frontend server, database, or build step; the "application" is Home Assistant Core with this component installed.
 
 ### Python environment
