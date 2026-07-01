@@ -158,7 +158,7 @@ export function buildPriceZoneBackground(x1, x2, padT, chartH, yAt, lo, hi) {
  * Build a piecewise-constant (step) price line.
  * Horizontal segment per interval; vertical jump at boundaries.
  */
-export function buildPriceStepLine(prices, xLeft, xRight, yAt, n, strokeWidth = 2) {
+export function buildPriceStepLine(prices, xLeft, xRight, yAt, n, strokeWidth = 2, strokeColor = 'var(--chart-price-line,#8fb8ad)') {
   let d = '';
   let drawing = false;
 
@@ -181,7 +181,7 @@ export function buildPriceStepLine(prices, xLeft, xRight, yAt, n, strokeWidth = 
   }
 
   if (!d) return '';
-  return `<path d="${d}" fill="none" stroke="var(--chart-price-line,#8fb8ad)" stroke-width="${strokeWidth}"/>`;
+  return `<path d="${d}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}"/>`;
 }
 
 /**
@@ -196,7 +196,7 @@ export function buildPriceStepLine(prices, xLeft, xRight, yAt, n, strokeWidth = 
  * @param {(p:number)=>number} yAt                - price→pixel mapping.
  * @returns {string} SVG path markup, or '' when no valid prices exist.
  */
-export function buildHistoryPriceStepLine(hist, endMs, xOf, yAt, strokeWidth = 2) {
+export function buildHistoryPriceStepLine(hist, endMs, xOf, yAt, strokeWidth = 2, strokeColor = 'var(--chart-price-line,#8fb8ad)') {
   const pts = (Array.isArray(hist) ? hist : []).filter(h => !isNaN(h.price));
   if (pts.length === 0) return '';
   let d = '';
@@ -215,7 +215,7 @@ export function buildHistoryPriceStepLine(hist, endMs, xOf, yAt, strokeWidth = 2
     }
   }
   if (!d) return '';
-  return `<path d="${d}" fill="none" stroke="var(--chart-price-line,#8fb8ad)"
+  return `<path d="${d}" fill="none" stroke="${strokeColor}"
     stroke-width="${strokeWidth}" stroke-opacity="0.85"/>`;
 }
 
@@ -647,28 +647,6 @@ export function cheapestWindowStartMs(prices, dtMs, nowMs, slots = 3) {
 }
 
 /**
- * Minimal HTML legend for the unified Overview timeline (≤3 items).
- * Swatches are aria-hidden; each colour is paired with a text label.
- */
-export function buildTimelineLegend() {
-  return `
-    <div class="chart-legend">
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--soc" aria-hidden="true"></span>Battery
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--charging" aria-hidden="true"></span>Charging
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--price" aria-hidden="true"></span>Price
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--away" aria-hidden="true"></span>Away
-      </span>
-    </div>`;
-}
-
-/**
  * Map JS Date weekday (Sun=0) to schedule day index (Mon=0 … Sun=6).
  */
 export function scheduleDayIndex(date) {
@@ -868,7 +846,7 @@ function _timelineAwayBands(constraints, xOf, yTop, yBottom) {
     const aw = xOf(win.endMs) - ax;
     if (aw <= 0) continue;
     svg += `<rect x="${ax.toFixed(1)}" y="${yTop.toFixed(1)}" width="${aw.toFixed(1)}"
-      height="${(yBottom - yTop).toFixed(1)}" fill="var(--chart-away,#3a3f48)" fill-opacity="0.35"/>`;
+      height="${(yBottom - yTop).toFixed(1)}" fill="var(--chart-away,#3a3f48)" fill-opacity="0.6"/>`;
   }
   return svg;
 }
@@ -1055,7 +1033,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
       const rw = xOf(planStartMs + (bestIdx + 3) * dtMs) - rx;
       cheapestRect = `
         <rect x="${rx.toFixed(1)}" y="${pPadT.toFixed(1)}" width="${Math.max(0, rw).toFixed(1)}"
-              height="${pChartH.toFixed(1)}" fill="var(--chart-zone-cheap)" fill-opacity="0.45"/>`;
+              height="${pChartH.toFixed(1)}" fill="rgba(0, 212, 170, 0.35)"/>`;
     }
   }
 
@@ -1064,14 +1042,14 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   );
   const priceAway = _timelineAwayBands(constraints, xOf, pPadT, pPlotB);
   const priceLine = hasPrice
-    ? buildPriceStepLine(prices, xLeft, xRight, priceY, nFc, 2.5)
+    ? buildPriceStepLine(prices, xLeft, xRight, priceY, nFc, 2.5, 'var(--chart-soc)')
     : '';
   const histPriceLine = hasPrice
-    ? buildHistoryPriceStepLine(hist, nowMs, xOf, priceY, 2.5)
+    ? buildHistoryPriceStepLine(hist, nowMs, xOf, priceY, 2.5, 'var(--chart-soc)')
     : '';
 
   let priceYTicks = '';
-  const priceTickCount = 3;
+  const priceTickCount = 5;
   for (let t = 0; t <= priceTickCount; t++) {
     const val = (t / priceTickCount) * pMax;
     const y = priceY(val);
@@ -1096,11 +1074,6 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     constraints, xOf, plotL, plotR, pPadT, pPlotB,
   );
 
-  const priceNowDot = !isNaN(priceNowVal)
-    ? `<circle cx="${plotR.toFixed(1)}" cy="${priceY(priceNowVal).toFixed(1)}" r="2.5"
-         fill="var(--chart-price-line,#8fb8ad)"/>`
-    : '';
-
   const priceXAxis = _timelineXAxis({
     plotL, plotR, domainStartMs, domainEndMs, xOf,
     axisY: pPlotB, tickCount: xTickCount, withLabels: false,
@@ -1110,7 +1083,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     <g clip-path="url(#${priceClipId})">
       ${priceAway}${zoneBg}${cheapestRect}${priceCharging}
     </g>
-    ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${histPriceLine}${priceLine}${priceNowDot}${priceXAxis}`;
+    ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${histPriceLine}${priceLine}${priceXAxis}`;
 
   const pricePlotSvg = hasPrice
     ? `<svg class="chart-svg chart-svg--price ov-timeline-price" viewBox="0 0 ${W} ${PH}"
@@ -1150,7 +1123,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     height="${(sPlotB - minY).toFixed(1)}" fill="var(--chart-zone-expensive)"/>`;
 
   let socGridlines = '';
-  const socTickCount = 4;
+  const socTickCount = 10;
   for (let t = 0; t <= socTickCount; t++) {
     const pct = (t / socTickCount) * 100;
     const y = socY(pct);
@@ -1159,7 +1132,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
             stroke="${CHART_GRID_COLOR}" stroke-width="1" opacity="0.15"/>
       <text x="${(plotL - 6).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
             font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}" text-anchor="end"
-            dominant-baseline="middle">${Math.round(pct)}%</text>`;
+            dominant-baseline="middle">${Math.round(pct)}</text>`;
   }
 
   // Target stays a dashed reference line (teal); minimum has no line of its own.
@@ -1194,15 +1167,6 @@ export function buildUnifiedTimeline(state, kpis, plan) {
       stroke="var(--chart-soc)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
   }
 
-  let callout = '';
-  if (plan && plan.targetReachedMs != null
-      && plan.targetReachedMs >= nowMs && plan.targetReachedMs <= domainEndMs
-      && liveSoc != null) {
-    const cx = xOf(plan.targetReachedMs);
-    const cy = socY(targetSoc);
-    callout = `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="var(--accent)"/>`;
-  }
-
   const socXAxis = _timelineXAxis({
     plotL, plotR, domainStartMs, domainEndMs, xOf,
     axisY: sPlotB, tickCount: xTickCount, withLabels: true,
@@ -1212,7 +1176,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     <g clip-path="url(#${socClipId})">
       ${belowMinShade}${socAway}${socCharging}
     </g>
-    ${socGridlines}${socNowMarker}${socDepMarkers}${refLines}${socLines}${callout}${socXAxis}`;
+    ${socGridlines}${socNowMarker}${socDepMarkers}${refLines}${socLines}${socXAxis}`;
 
   const socPlotSvg = `<svg class="chart-svg chart-svg--soc ov-timeline-soc" viewBox="0 0 ${W} ${SH}"
            xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
@@ -1230,7 +1194,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
       ${pricePlotSvg}
       <div class="chart-mini__header ov-timeline-header ov-timeline-header--soc">
         <span class="chart-mini__title">Battery Level</span>
-        <span class="chart-mini__subtitle">SoC</span>
+        <span class="chart-mini__subtitle">% SoC</span>
       </div>
       ${socPlotSvg}
     </div>`
@@ -1238,7 +1202,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     <div class="chart-mini chart-mini--soc">
       <div class="chart-mini__header">
         <span class="chart-mini__title">Battery Level</span>
-        <span class="chart-mini__subtitle">SoC</span>
+        <span class="chart-mini__subtitle">% SoC</span>
       </div>
       ${socPlotSvg}
     </div>`;

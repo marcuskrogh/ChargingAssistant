@@ -52,9 +52,9 @@
   --chart-price-high: #c9a227;
 
   /* Chart zone & overlay tokens */
-  --chart-zone-cheap: rgba(0, 212, 170, 0.10);
+  --chart-zone-cheap: rgba(0, 212, 170, 0.06);
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: rgba(199, 92, 92, 0.12);
+  --chart-zone-expensive: rgba(199, 92, 92, 0.07);
   --chart-price-line: #8fb8ad;
   --chart-charging-highlight: rgba(0, 212, 170, 0.16);
   --chart-away: #3a3f48;
@@ -184,7 +184,7 @@ body { padding: 16px; }
               id="smart-charging-power-btn"
               
               title="Tap to turn off smart charging"
-              aria-label="Smart charging on">
+              aria-label="Smart charging on" style="animation-delay: -1454ms;">
         ON
       </button>
     </div>
@@ -207,24 +207,11 @@ body { padding: 16px; }
     
 
     <div class="card ov-timeline-card" style="margin-bottom:16px;">
-      <div class="card-header">
-        <span class="card-title">Battery &amp; charging plan</span>
-        
-    <div class="chart-legend">
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--soc" aria-hidden="true"></span>Battery
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--charging" aria-hidden="true"></span>Charging
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--price" aria-hidden="true"></span>Price
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--away" aria-hidden="true"></span>Away
-      </span>
+      
+    <div class="card-name">
+      <span class="card-name__text">Charging Plan</span>
+      <div class="card-name__rule" aria-hidden="true"></div>
     </div>
-      </div>
       <div class="card-body"><p class="ov-empty">No forecast data yet. Waiting for the next update cycle…</p></div>
     </div>
 
@@ -259,7 +246,7 @@ body { padding: 16px; }
         <div class="departure-inline">
         <div style="flex:1">
           <div class="departure-inline__remaining">in 4h 59m</div>
-          <div class="departure-inline__time">23:09 Wed</div>
+          <div class="departure-inline__time">23:36 Wed</div>
           
         </div>
         <span class="departure-inline__target">&rarr; 80%</span>
@@ -267,7 +254,7 @@ body { padding: 16px; }
         <div id="departure-form" style="display:none;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
           <div class="form-group">
             <label class="form-label">Departure time</label>
-            <input type="datetime-local" class="form-input" id="dep-time-input" value="2026-07-01T23:09">
+            <input type="datetime-local" class="form-input" id="dep-time-input" value="2026-07-01T23:36">
           </div>
           <div class="form-group">
             <label class="form-label">Target SoC (%)</label>
