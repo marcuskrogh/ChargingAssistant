@@ -204,7 +204,7 @@ function buildPlanSummary(state, plan) {
 
 // ── System status bar (animated connection & activity indicators) ───────────
 
-function buildSystemStatusCard(state, kpis) {
+function computeStatusBarModel(state, kpis) {
   const pluggedIn     = kpis.pluggedIn;
   const carReachable  = kpis.carReachable;
   const advisory      = Boolean(state.advisory_mode);
@@ -217,84 +217,119 @@ function buildSystemStatusCard(state, kpis) {
   else if (advisory || !pluggedIn) barTone = 'warn';
   else if (pluggedIn && systemEnabled && carReachable) barTone = 'live';
 
-  function indicator(key, label, detail, tone, index) {
-    return `
-      <div class="ov-status-indicator ov-status-indicator--${tone} ov-status-indicator--${key}"
-           style="--chip-i: ${index}">
-        <span class="ov-status-indicator__beacon" aria-hidden="true">
-          <span class="ov-status-indicator__dot"></span>
-          <span class="ov-status-indicator__ring"></span>
-          <span class="ov-status-indicator__ring ov-status-indicator__ring--2"></span>
-        </span>
-        <span class="ov-status-indicator__body">
-          <span class="ov-status-indicator__label">${label}</span>
-          <span class="ov-status-indicator__detail">${detail}</span>
-        </span>
-      </div>`;
-  }
-
-  const items = [
-    indicator(
-      'plug',
-      pluggedIn ? 'Plugged in' : 'Unplugged',
-      pluggedIn ? 'Cable connected' : 'Connect to charge',
-      pluggedIn ? 'ok' : 'warn',
-      0,
-    ),
-    indicator(
-      'location',
-      pluggedIn ? 'At charger' : 'Away',
-      pluggedIn ? 'Home charger' : 'Not at charger',
-      pluggedIn ? 'ok' : 'neutral',
-      1,
-    ),
-    indicator(
-      'car',
-      carReachable ? 'Car online' : 'Car offline',
-      carReachable ? 'Telemetry active' : 'No car signal',
-      carReachable ? 'ok' : 'neutral',
-      2,
-    ),
+  const indicators = [
+    {
+      key: 'plug',
+      label: pluggedIn ? 'Plugged in' : 'Unplugged',
+      detail: pluggedIn ? 'Cable connected' : 'Connect to charge',
+      tone: pluggedIn ? 'ok' : 'warn',
+    },
+    {
+      key: 'location',
+      label: pluggedIn ? 'At charger' : 'Away',
+      detail: pluggedIn ? 'Home charger' : 'Not at charger',
+      tone: pluggedIn ? 'ok' : 'neutral',
+    },
+    {
+      key: 'car',
+      label: carReachable ? 'Car online' : 'Car offline',
+      detail: carReachable ? 'Telemetry active' : 'No car signal',
+      tone: carReachable ? 'ok' : 'neutral',
+    },
   ];
 
-  let actLabel;
-  let actDetail;
-  let actTone;
+  let activity;
   if (forceCharging) {
-    actLabel = 'Force charging';
-    actDetail = 'Override active';
-    actTone = 'charging';
+    activity = { label: 'Force charging', detail: 'Override active', tone: 'charging' };
   } else if (isCharging) {
     const pwr = kpis.chargingPower != null ? `${kpis.chargingPower.toFixed(1)} kW` : 'Active';
-    actLabel = 'Charging';
-    actDetail = pwr;
-    actTone = 'charging';
+    activity = { label: 'Charging', detail: pwr, tone: 'charging' };
   } else if (advisory) {
-    actLabel = 'Advisory';
-    actDetail = 'Plan only';
-    actTone = 'warn';
+    activity = { label: 'Advisory', detail: 'Plan only', tone: 'warn' };
   } else if (!pluggedIn) {
-    actLabel = 'Standby';
-    actDetail = 'Awaiting plug-in';
-    actTone = 'neutral';
+    activity = { label: 'Standby', detail: 'Awaiting plug-in', tone: 'neutral' };
   } else if (!systemEnabled) {
-    actLabel = 'Manual';
-    actDetail = 'Not optimizing';
-    actTone = 'neutral';
+    activity = { label: 'Manual', detail: 'Not optimizing', tone: 'neutral' };
   } else {
-    actLabel = 'Smart idle';
-    actDetail = 'Waiting for window';
-    actTone = 'live';
+    activity = { label: 'Smart idle', detail: 'Waiting for window', tone: 'live' };
   }
-  items.push(indicator('activity', actLabel, actDetail, actTone, 3));
+  indicators.push({ key: 'activity', ...activity });
+
+  return { barTone, indicators };
+}
+
+const STATUS_BAR_TONES = ['neutral', 'live', 'charging', 'warn'];
+const STATUS_INDICATOR_TONES = ['ok', 'warn', 'neutral', 'live', 'charging'];
+
+function buildStatusIndicatorHtml(ind, index) {
+  return `
+    <div class="ov-status-indicator ov-status-indicator--${ind.tone} ov-status-indicator--${ind.key}"
+         data-tone="${ind.tone}" style="--chip-i: ${index}">
+      <span class="ov-status-indicator__beacon" aria-hidden="true">
+        <span class="ov-status-indicator__dot"></span>
+        <span class="ov-status-indicator__ring"></span>
+      </span>
+      <span class="ov-status-indicator__body">
+        <span class="ov-status-indicator__label">${ind.label}</span>
+        <span class="ov-status-indicator__detail">${ind.detail}</span>
+      </span>
+    </div>`;
+}
+
+function buildSystemStatusCardHtml(model, { enter = false } = {}) {
+  const modifiers = [
+    `ov-status-bar--${model.barTone}`,
+    enter ? 'ov-status-bar--enter' : 'ov-status-bar--settled',
+  ].join(' ');
 
   return `
-    <div class="ov-status-bar ov-status-bar--${barTone}" role="status" aria-label="System status">
+    <div class="ov-status-bar ${modifiers}" role="status" aria-label="System status">
       <div class="ov-status-bar__indicators">
-        ${items.join('')}
+        ${model.indicators.map(buildStatusIndicatorHtml).join('')}
       </div>
-      <div class="ov-status-bar__sweep" aria-hidden="true"></div>
+      <div class="ov-status-bar__sweep" aria-hidden="true">
+        <span class="ov-status-bar__sweep-line"></span>
+      </div>
     </div>`;
+}
+
+function patchSystemStatusBar(barEl, model) {
+  if (!barEl) return;
+
+  STATUS_BAR_TONES.forEach((tone) => barEl.classList.remove(`ov-status-bar--${tone}`));
+  barEl.classList.add(`ov-status-bar--${model.barTone}`);
+
+  for (const ind of model.indicators) {
+    const el = barEl.querySelector(`.ov-status-indicator--${ind.key}`);
+    if (!el) continue;
+
+    if (el.dataset.tone !== ind.tone) {
+      STATUS_INDICATOR_TONES.forEach((tone) => el.classList.remove(`ov-status-indicator--${tone}`));
+      el.classList.add(`ov-status-indicator--${ind.tone}`);
+      el.dataset.tone = ind.tone;
+    }
+
+    const labelEl = el.querySelector('.ov-status-indicator__label');
+    const detailEl = el.querySelector('.ov-status-indicator__detail');
+    if (labelEl && labelEl.textContent !== ind.label) labelEl.textContent = ind.label;
+    if (detailEl && detailEl.textContent !== ind.detail) detailEl.textContent = ind.detail;
+  }
+}
+
+function settleStatusBarEnter(barEl) {
+  if (!barEl || !barEl.classList.contains('ov-status-bar--enter')) return;
+
+  const finish = () => {
+    barEl.classList.remove('ov-status-bar--enter');
+    barEl.classList.add('ov-status-bar--settled');
+  };
+
+  const indicators = barEl.querySelectorAll('.ov-status-indicator');
+  const last = indicators[indicators.length - 1];
+  if (last) {
+    last.addEventListener('animationend', finish, { once: true });
+  }
+  window.setTimeout(finish, 900);
 }
 
 function isOccurrenceSkipped(scheduleId, dateStr, state) {
@@ -832,13 +867,9 @@ function buildSessionCard(state, kpis, plan) {
 
 // ── Main render ────────────────────────────────────────────────────────────
 
-export function renderOverview(container, state, conn) {
-  const kpis = computeKpis(state);
-  const plan = computePlanKpis(state);
-
-  container.innerHTML = `
+function buildOverviewMainHtml(state, kpis, conn, plan) {
+  return `
     ${buildBanners(state)}
-    ${buildSystemStatusCard(state, kpis)}
     ${buildHeroStatus(state, kpis, conn, plan)}
     ${buildManualSocCard(state)}
 
@@ -858,14 +889,11 @@ export function renderOverview(container, state, conn) {
       ${buildSessionCard(state, kpis, plan)}
     </div>
   `;
+}
 
-  // ── Event listeners ────────────────────────────────────────────────────
+function wireOverviewInteractions(container, state, conn, refresh) {
+  wireSmartChargingControl(container, state, conn, refresh);
 
-  wireSmartChargingControl(container, state, conn, (newState) => {
-    renderOverview(container, newState, conn);
-  });
-
-  // Session details toggle (with aria-expanded sync)
   const sessionToggleBtn = container.querySelector('#btn-toggle-session');
   const sessionPanel     = container.querySelector('#session-details-panel');
   sessionToggleBtn?.addEventListener('click', () => {
@@ -875,7 +903,6 @@ export function renderOverview(container, state, conn) {
     sessionToggleBtn.setAttribute('aria-expanded', String(!open));
   });
 
-  // Manual SoC slider + number sync
   const socSlider = container.querySelector('#soc-slider');
   const socNumber = container.querySelector('#soc-number-input');
   if (socSlider && socNumber) {
@@ -891,8 +918,7 @@ export function renderOverview(container, state, conn) {
       try {
         await conn.sendCommand('charging_assistant/set_soc', { soc_pct: soc });
         showToast(`SoC set to ${Math.round(soc)}%. Schedule updated.`);
-        const newState = await conn.getState();
-        renderOverview(container, newState, conn);
+        await refresh();
       } catch (e) {
         showToast('Failed to update SoC.', 'error');
         setSocBtn.disabled = false; setSocBtn.textContent = 'Update Schedule';
@@ -900,12 +926,11 @@ export function renderOverview(container, state, conn) {
     });
   }
 
-  // Force charge button
   const forceChargeBtn = container.querySelector('#btn-force-charge');
   if (forceChargeBtn) {
     forceChargeBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const isActive = kpis.forceCharging;
+      const isActive = Boolean(state.force_charging);
       forceChargeBtn.disabled = true; forceChargeBtn.textContent = '...';
       try {
         if (isActive) {
@@ -916,8 +941,7 @@ export function renderOverview(container, state, conn) {
           showToast(state.advisory_mode ? 'Advisory schedule set to max power for 1h.' : 'Force charge activated for 1h.');
         }
         const sessionPanelOpen = sessionPanel?.style.display !== 'none';
-        const newState = await conn.getState();
-        renderOverview(container, newState, conn);
+        await refresh();
         if (sessionPanelOpen) {
           const newPanel = container.querySelector('#session-details-panel');
           const newToggleBtn = container.querySelector('#btn-toggle-session');
@@ -934,25 +958,21 @@ export function renderOverview(container, state, conn) {
     });
   }
 
-  // Departure form toggle — Edit button (when departure is already set)
   const depForm = container.querySelector('#departure-form');
   const editDepBtn = container.querySelector('#btn-edit-departure');
   editDepBtn?.addEventListener('click', () => {
     depForm.style.display = depForm.style.display === 'none' ? 'block' : 'none';
   });
 
-  // Departure form toggle — "Set departure time" link (when no departure set)
   const editDepEmptyBtn = container.querySelector('#btn-edit-departure-empty');
   editDepEmptyBtn?.addEventListener('click', () => {
     if (depForm) depForm.style.display = depForm.style.display === 'none' ? 'block' : 'none';
   });
 
-  // Departure form cancel
   container.querySelector('#btn-cancel-departure')?.addEventListener('click', () => {
     if (depForm) depForm.style.display = 'none';
   });
 
-  // Departure form save
   container.querySelector('#btn-save-departure')?.addEventListener('click', async () => {
     const timeInput = container.querySelector('#dep-time-input');
     const socInput  = container.querySelector('#dep-soc-input');
@@ -964,15 +984,13 @@ export function renderOverview(container, state, conn) {
     try {
       await conn.setDeparture(isoTime, targetSoc);
       showToast('Departure time saved.');
-      const newState = await conn.getState();
-      renderOverview(container, newState, conn);
+      await refresh();
     } catch (e) {
       showToast('Failed to save departure.', 'error');
       saveBtn.disabled = false; saveBtn.textContent = 'Save';
     }
   });
 
-  // Per-occurrence skip / resume (today's schedule card)
   container.querySelectorAll('.ov-today-skip-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const scheduleId = btn.dataset.scheduleId;
@@ -993,8 +1011,7 @@ export function renderOverview(container, state, conn) {
           if (result == null) throw new Error('skip failed');
           showToast('Occurrence skipped for today.');
         }
-        const newState = await conn.getState();
-        renderOverview(container, newState, conn);
+        await refresh();
       } catch {
         showToast('Failed to update schedule.', 'error');
         btn.disabled = false;
@@ -1002,7 +1019,62 @@ export function renderOverview(container, state, conn) {
       }
     });
   });
+}
 
-  // "View full price forecast" uses a plain hash anchor (#price-forecast) —
-  // the hash router navigates natively, so no JS handler is required.
+function updateOverview(container, state, conn) {
+  const kpis = computeKpis(state);
+  const plan = computePlanKpis(state);
+  const statusModel = computeStatusBarModel(state, kpis);
+
+  patchSystemStatusBar(container.querySelector('#ov-status-slot .ov-status-bar'), statusModel);
+
+  const mainSlot = container.querySelector('#ov-main-slot');
+  if (!mainSlot) return;
+
+  mainSlot.innerHTML = buildOverviewMainHtml(state, kpis, conn, plan);
+
+  const refresh = async () => {
+    const newState = await conn.getState();
+    updateOverview(container, newState, conn);
+  };
+  wireOverviewInteractions(container, state, conn, refresh);
+}
+
+function mountOverview(container, state, conn) {
+  const kpis = computeKpis(state);
+  const plan = computePlanKpis(state);
+  const statusModel = computeStatusBarModel(state, kpis);
+
+  container.innerHTML = `
+    <div id="ov-overview-root">
+      <div id="ov-status-slot">${buildSystemStatusCardHtml(statusModel, { enter: true })}</div>
+      <div id="ov-main-slot">${buildOverviewMainHtml(state, kpis, conn, plan)}</div>
+    </div>
+  `;
+
+  settleStatusBarEnter(container.querySelector('#ov-status-slot .ov-status-bar'));
+
+  const refresh = async () => {
+    const newState = await conn.getState();
+    updateOverview(container, newState, conn);
+  };
+  wireOverviewInteractions(container, state, conn, refresh);
+
+  return {
+    update(newState) {
+      updateOverview(container, newState, conn);
+    },
+  };
+}
+
+export function renderOverview(container, state, conn) {
+  if (container.querySelector('#ov-overview-root')) {
+    updateOverview(container, state, conn);
+    return {
+      update(newState) {
+        updateOverview(container, newState, conn);
+      },
+    };
+  }
+  return mountOverview(container, state, conn);
 }
