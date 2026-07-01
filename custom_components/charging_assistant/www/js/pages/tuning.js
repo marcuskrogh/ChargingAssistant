@@ -168,6 +168,63 @@ function buildModelEffectsPanel(state, config) {
   `;
 }
 
+// ── Status / active-values panels (state-derived, no form inputs) ──────────
+// Kept separate from the parameter form so a background state refresh (poll,
+// hass property update, recalc) can patch these without touching — and
+// discarding — whatever the user is currently typing into the form.
+
+function buildStatusHtml(state) {
+  const ocpClass = state.ocp_status === 'optimal' ? 'text-accent'
+                 : state.ocp_status === 'idle'    ? 'text-dim'
+                 : 'text-red';
+  return `
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">OCP STATUS</div>
+        <div class="mono-value--lg ${ocpClass}" style="font-weight:700;">
+          ${ (state.ocp_status || 'unknown').toUpperCase() }
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">LAST SOLVE TIME</div>
+        <div style="font-family:monospace;font-size:16px;color:#e8eaed;">
+          ${ state.solve_time_ms != null ? state.solve_time_ms.toFixed(1) + ' ms' : '—' }
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">SMART CHARGING</div>
+        <div class="mono-value ${state.system_enabled ? 'text-accent' : 'text-red'}">
+          ${ state.system_enabled ? 'ENABLED' : 'DISABLED' }
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">CURRENT HORIZON</div>
+        <div style="font-family:monospace;font-size:16px;color:#e8eaed;">
+          ${ state.horizon != null ? state.horizon + ' steps' : '—' }
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function buildActiveValuesHtml(state) {
+  return `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      ${ [
+        ['Target SoC', state.target_soc_pct != null ? state.target_soc_pct + '%' : '—'],
+        ['Min SoC',    state.min_soc_pct    != null ? state.min_soc_pct    + '%' : '—'],
+        ['Update Int', state.update_interval_s != null ? (state.update_interval_s/60) + ' min' : '—'],
+        ['Horizon',    state.horizon != null ? state.horizon + ' steps' : '—'],
+      ].map(([label, val]) => `
+        <div>
+          <div style="font-size:10px;color:#6b7280;">${label}</div>
+          <div style="font-family:monospace;font-size:13px;color:#e8eaed;">${val}</div>
+        </div>
+      `).join('') }
+    </div>
+  `;
+}
+
 // ── Main render ────────────────────────────────────────────────────────────
 
 export async function renderTuning(container, state, conn) {
@@ -205,10 +262,6 @@ export async function renderTuning(container, state, conn) {
     </div>
   `).join('');
 
-  const ocpClass = state.ocp_status === 'optimal' ? 'text-accent'
-                 : state.ocp_status === 'idle'    ? 'text-dim'
-                 : 'text-red';
-
   container.innerHTML = `
     <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 20px;">Controller Tuning</h2>
 
@@ -231,53 +284,12 @@ export async function renderTuning(container, state, conn) {
       <div style="display:flex;flex-direction:column;gap:16px;">
         <div class="card">
           <div class="card-header"><span class="card-title">MPC Status</span></div>
-          <div class="card-body">
-            <div style="display:flex;flex-direction:column;gap:14px;">
-              <div>
-                <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">OCP STATUS</div>
-                <div class="mono-value--lg ${ocpClass}" style="font-weight:700;">
-                  ${ (state.ocp_status || 'unknown').toUpperCase() }
-                </div>
-              </div>
-              <div>
-                <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">LAST SOLVE TIME</div>
-                <div style="font-family:monospace;font-size:16px;color:#e8eaed;">
-                  ${ state.solve_time_ms != null ? state.solve_time_ms.toFixed(1) + ' ms' : '—' }
-                </div>
-              </div>
-              <div>
-                <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">SMART CHARGING</div>
-                <div class="mono-value ${state.system_enabled ? 'text-accent' : 'text-red'}">
-                  ${ state.system_enabled ? 'ENABLED' : 'DISABLED' }
-                </div>
-              </div>
-              <div>
-                <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">CURRENT HORIZON</div>
-                <div style="font-family:monospace;font-size:16px;color:#e8eaed;">
-                  ${ state.horizon != null ? state.horizon + ' steps' : '—' }
-                </div>
-              </div>
-            </div>
-          </div>
+          <div class="card-body" id="tuning-status-section">${buildStatusHtml(state)}</div>
         </div>
 
         <div class="card">
           <div class="card-header"><span class="card-title">Active Values</span></div>
-          <div class="card-body">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-              ${ [
-                ['Target SoC', state.target_soc_pct != null ? state.target_soc_pct + '%' : '—'],
-                ['Min SoC',    state.min_soc_pct    != null ? state.min_soc_pct    + '%' : '—'],
-                ['Update Int', state.update_interval_s != null ? (state.update_interval_s/60) + ' min' : '—'],
-                ['Horizon',    state.horizon != null ? state.horizon + ' steps' : '—'],
-              ].map(([label, val]) => `
-                <div>
-                  <div style="font-size:10px;color:#6b7280;">${label}</div>
-                  <div style="font-family:monospace;font-size:13px;color:#e8eaed;">${val}</div>
-                </div>
-              `).join('') }
-            </div>
-          </div>
+          <div class="card-body" id="tuning-active-values-section">${buildActiveValuesHtml(state)}</div>
         </div>
       </div>
     </div>
@@ -296,6 +308,21 @@ export async function renderTuning(container, state, conn) {
       section.innerHTML = `${buildEffectPanel(state)}${buildModelEffectsPanel(state, config)}`;
       wireConfigLink();
     }
+  }
+
+  // ── Patch state-derived read-only panels without touching the form ────────
+  // Called on background state refreshes (poll / hass updates) so live status
+  // stays current while leaving in-progress form edits alone — previously the
+  // whole page was torn down and rebuilt on every refresh, which reset
+  // whatever the user was typing and produced a visible "jitter".
+  function updateReadOnlyPanels(newState) {
+    const statusSection = container.querySelector('#tuning-status-section');
+    if (statusSection) statusSection.innerHTML = buildStatusHtml(newState);
+
+    const activeValuesSection = container.querySelector('#tuning-active-values-section');
+    if (activeValuesSection) activeValuesSection.innerHTML = buildActiveValuesHtml(newState);
+
+    rerenderEffect(newState);
   }
 
   function wireConfigLink() {
@@ -367,4 +394,6 @@ export async function renderTuning(container, state, conn) {
       recalcBtn.textContent = '↻ Recalculate Now';
     }
   });
+
+  return { update: updateReadOnlyPanels };
 }

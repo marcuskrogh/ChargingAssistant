@@ -157,6 +157,11 @@ function dayLabel(isoString) {
 // ── Main render ────────────────────────────────────────────────────────────
 
 export function renderPriceForecast(container, state, conn) {
+  renderInto(container, state, conn);
+  return { update: (newState) => renderInto(container, newState, conn) };
+}
+
+function renderInto(container, state, conn) {
   const currency      = currencySymbol(state);
   const prices        = Array.isArray(state.price_forecast) ? state.price_forecast.map(Number) : [];
   const validPrices   = prices.filter(v => !isNaN(v));
