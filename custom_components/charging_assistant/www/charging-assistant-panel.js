@@ -4,8 +4,15 @@
 // Mirrors the HaIndustrialPanel pattern from HeatingAssistant exactly.
 // Cache-bust token is read from this file's own ?v= query string so every
 // dynamically-imported submodule gets the same version tag.
+//
+// HA loads custom panels as classic scripts in a shared global scope.  Visiting
+// another custom panel re-runs this file; top-level const would throw
+// "Identifier 'BASE_PATH' has already been declared".  Scope everything in an
+// IIFE and skip when the element is already registered.
+(() => {
+  if (customElements.get('ha-charging-assistant-panel')) return;
 
-const BASE_PATH = '/ha-charging-assistant-panel';
+  const BASE_PATH = '/ha-charging-assistant-panel';
 
 const PANEL_VERSION = (() => {
   try {
@@ -16,7 +23,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '17';
+  return '18';
 })();
 
 const IMPORT_MAP_ID = 'charging-assistant-importmap';
@@ -667,6 +674,5 @@ class HaChargingAssistantPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get('ha-charging-assistant-panel')) {
   customElements.define('ha-charging-assistant-panel', HaChargingAssistantPanel);
-}
+})();
