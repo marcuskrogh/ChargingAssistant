@@ -612,9 +612,10 @@ class HaChargingAssistantPanel extends HTMLElement {
 
   _updateActiveNav() {
     const hash = window.location.hash.slice(1) || 'overview';
+    const segment = hash.split('/')[0];
     this.shadowRoot.querySelectorAll('.panel-nav__link').forEach((link) => {
       const route = link.getAttribute('href').slice(1);
-      link.classList.toggle('panel-nav__link--active', route === hash);
+      link.classList.toggle('panel-nav__link--active', route === segment);
     });
   }
 

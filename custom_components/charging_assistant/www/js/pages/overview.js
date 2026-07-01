@@ -710,7 +710,7 @@ function buildAnswerRow(state, kpis, plan) {
   // Cell builders — each returns markup or null.
   const cellReadyBy = () => {
     const t = formatTime(plan?.targetReachedMs != null ? plan.targetReachedMs : kpis.estimatedFullTime);
-    return cell('READY BY', t, true);
+    return cell('READY BY', t);
   };
   const cellEstCost = () => hasPlan
     ? cell('EST. COST', plan.estimatedCost != null ? `${plan.estimatedCost.toFixed(2)} ${curLabel}` : '—')

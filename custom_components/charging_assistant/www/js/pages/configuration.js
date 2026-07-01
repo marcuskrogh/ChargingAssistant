@@ -136,7 +136,7 @@ function fieldHtml(f, config, state) {
     <div class="form-group">
       <label class="form-label" for="config-${f.id}">${dot}${f.label}</label>
       ${control}
-      ${ f.description ? `<small style="font-size:10px;color:#6b7280;">${f.description}</small>` : '' }
+      ${ f.description ? `<small class="form-hint form-hint--field">${f.description}</small>` : '' }
     </div>
   `;
 }

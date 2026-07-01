@@ -163,16 +163,43 @@ function buildModelEffectsPanel(state, config) {
 // hass property update, recalc) can patch these without touching — and
 // discarding — whatever the user is currently typing into the form.
 
+const OCP_STATUS_LABELS = {
+  optimal: 'Optimal',
+  feasible: 'Feasible',
+  infeasible: 'Infeasible',
+  idle: 'Idle',
+  none: 'None',
+  unknown: 'Unknown',
+  no_price_data: 'No price data',
+  fallback_greedy: 'Fallback (greedy)',
+  unbounded: 'Unbounded',
+  error: 'Error',
+};
+
+function formatOcpStatus(raw) {
+  if (raw == null || raw === '') return OCP_STATUS_LABELS.unknown;
+  const key = String(raw).toLowerCase();
+  if (OCP_STATUS_LABELS[key]) return OCP_STATUS_LABELS[key];
+  if (/^\d+$/.test(key)) {
+    const numeric = { 0: 'none', 1: 'infeasible', 2: 'feasible' };
+    const mapped = numeric[Number(key)];
+    if (mapped) return OCP_STATUS_LABELS[mapped];
+  }
+  return key.replace(/_/g, ' ');
+}
+
 function buildStatusHtml(state) {
-  const ocpClass = state.ocp_status === 'optimal' ? 'text-accent'
-                 : state.ocp_status === 'idle'    ? 'text-dim'
+  const ocpKey = String(state.ocp_status || 'unknown').toLowerCase();
+  const ocpClass = ocpKey === 'optimal' || ocpKey === 'feasible' ? 'text-accent'
+                 : ocpKey === 'idle' || ocpKey === 'none' ? 'text-dim'
                  : 'text-red';
+  const ocpLabel = formatOcpStatus(state.ocp_status);
   return `
     <div style="display:flex;flex-direction:column;gap:14px;">
       <div>
         <div style="font-size:10px;color:#6b7280;letter-spacing:0.06em;margin-bottom:4px;">OCP STATUS</div>
         <div class="mono-value--lg ${ocpClass}" style="font-weight:700;">
-          ${ (state.ocp_status || 'unknown').toUpperCase() }
+          ${ ocpLabel.toUpperCase() }
         </div>
       </div>
       <div>
