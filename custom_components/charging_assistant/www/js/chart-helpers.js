@@ -554,7 +554,8 @@ export function computePlanKpis(state) {
 /**
  * Daily savings vs charging the same energy at today's average forecast price.
  * Includes session energy/cost so far plus planned charging until local midnight.
- * Never returns a negative value; returns null when price data is unavailable.
+ * Never returns a negative value. Returns 0 when there is no energy today but
+ * price data exists; returns null when price data is unavailable.
  *
  * @param {object} state - panel state.
  * @param {object} kpis  - computeKpis() output.
@@ -599,8 +600,6 @@ export function computeDailySavings(state, kpis) {
   const totalEnergy   = sessionEnergy + plannedEnergy;
   const totalCost     = sessionCost + plannedCost;
 
-  if (totalEnergy <= 0.001) return null;
-
   let avgPrice = null;
   if (todayPrices.length) {
     avgPrice = todayPrices.reduce((a, b) => a + b, 0) / todayPrices.length;
@@ -608,6 +607,8 @@ export function computeDailySavings(state, kpis) {
     avgPrice = kpis.avgForecastPrice;
   }
   if (avgPrice == null) return null;
+
+  if (totalEnergy <= 0.001) return 0;
 
   return Math.max(0, totalEnergy * avgPrice - totalCost);
 }

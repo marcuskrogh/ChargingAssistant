@@ -1284,7 +1284,7 @@ input[type="checkbox"].toggle:checked::after {
   letter-spacing: 0.03em;
 }
 
-/* SoC value row — power left, SoC right */
+/* SoC value row — SoC left, power right when charging */
 .hero-soc-row {
   display: flex;
   align-items: flex-end;
@@ -1300,6 +1300,11 @@ input[type="checkbox"].toggle:checked::after {
   align-items: flex-end;
   gap: 8px;
   min-width: 0;
+}
+
+.hero-soc-row__left {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .hero-soc-row__right {
@@ -1347,7 +1352,7 @@ input[type="checkbox"].toggle:checked::after {
 @keyframes hero-power-enter {
   from {
     opacity: 0;
-    transform: translateX(-8px);
+    transform: translateX(8px);
   }
   to {
     opacity: 1;
@@ -1406,7 +1411,7 @@ input[type="checkbox"].toggle:checked::after {
   position: relative;
   height: 14px;
   border-radius: 7px;
-  background: rgba(0, 0, 0, 0.25);
+  background: rgba(55, 65, 81, 0.35);
   border: 1px solid var(--border);
   overflow: hidden;
 }
@@ -1416,25 +1421,37 @@ input[type="checkbox"].toggle:checked::after {
   top: 0;
   height: 100%;
   pointer-events: none;
+  z-index: 0;
 }
 
 .ov-soc-bar__zone--below {
   left: 0;
-  background: repeating-linear-gradient(
-    -45deg,
-    rgba(239, 68, 68, 0.06),
-    rgba(239, 68, 68, 0.06) 4px,
-    rgba(239, 68, 68, 0.14) 4px,
-    rgba(239, 68, 68, 0.14) 8px
-  );
-  border-right: 1px solid rgba(239, 68, 68, 0.25);
+  background: rgba(127, 29, 29, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.15);
+}
+
+.ov-soc-bar__zone--rest {
+  background: rgba(55, 65, 81, 0.2);
 }
 
 .ov-soc-bar__zone--range {
-  background: rgba(0, 212, 170, 0.07);
+  z-index: 1;
+  background: rgba(0, 212, 170, 0.09);
   box-shadow:
-    inset 1px 0 0 rgba(0, 212, 170, 0.2),
-    inset -1px 0 0 rgba(0, 212, 170, 0.28);
+    inset 1px 0 0 rgba(0, 212, 170, 0.25),
+    inset -1px 0 0 rgba(0, 212, 170, 0.3);
+}
+
+.ov-soc-bar__min-marker {
+  position: absolute;
+  top: -1px;
+  width: 2px;
+  height: calc(100% + 2px);
+  margin-left: -1px;
+  background: rgba(239, 68, 68, 0.65);
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.35);
+  z-index: 3;
+  pointer-events: none;
 }
 
 .ov-soc-bar__fill {

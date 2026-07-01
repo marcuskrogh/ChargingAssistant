@@ -706,9 +706,6 @@ function buildAnswerRow(state, kpis, plan) {
     ? Math.max(0, (targetSoc - soc) / 100 * kpis.batteryCapacity)
     : null;
 
-  // Daily saving vs average price (actual session + planned until midnight).
-  const dailySavings = computeDailySavings(state, kpis);
-
   // Cell builders — each returns markup or null.
   const cellReadyBy = () => {
     const t = formatTime(plan?.targetReachedMs != null ? plan.targetReachedMs : kpis.estimatedFullTime);
@@ -717,10 +714,12 @@ function buildAnswerRow(state, kpis, plan) {
   const cellEstCost = () => hasPlan
     ? cell('EST. COST', plan.estimatedCost != null ? `${plan.estimatedCost.toFixed(2)} ${curLabel}` : '—')
     : null;
-  const cellSaving = () => dailySavings != null
-    ? cell('SAVED TODAY', `${dailySavings.toFixed(2)} ${curLabel}`, dailySavings > 0,
-        'Compared to charging the same energy at today\u2019s average price')
-    : null;
+  const cellSaving = () => {
+    if (!state.has_price_entity) return null;
+    const amount = computeDailySavings(state, kpis) ?? 0;
+    return cell('SAVED TODAY', `${amount.toFixed(2)} ${curLabel}`, amount > 0,
+      'Compared to charging the same energy at today\u2019s average price');
+  };
   const cellCheapest = () => {
     if (!hasPrice || validPrices.length < 3) return null;
     const ms = cheapestWindowStartMs(prices, dtMs, nowMs, 3);
@@ -741,17 +740,16 @@ function buildAnswerRow(state, kpis, plan) {
       </div>`;
   }
 
-  // Selection per state.
+  // Selection per state — savings always shown when a price entity is configured.
   let cells = [];
   if (!kpis.pluggedIn) {
-    cells = [cellCheapest(), cellPriceNow(), cellEstCost(), cellToTarget()];
+    cells = [cellSaving(), cellCheapest(), cellPriceNow(), cellEstCost(), cellToTarget()];
   } else if (advisory) {
-    cells = [cellReadyBy(), cellEstCost(), cellToTarget(), cellPriceNow()];
+    cells = [cellSaving(), cellReadyBy(), cellEstCost(), cellToTarget(), cellPriceNow()];
   } else if (!systemEnabled) {
-    cells = [cellToTarget(), cellPriceNow(), cellEstCost()];
+    cells = [cellSaving(), cellToTarget(), cellPriceNow(), cellEstCost()];
   } else {
-    // smart idle / charging / force
-    cells = [cellReadyBy(), cellEstCost(), cellSaving(), cellPriceNow()];
+    cells = [cellSaving(), cellReadyBy(), cellEstCost(), cellPriceNow()];
   }
 
   let shown = cells.filter(Boolean).slice(0, 4);
@@ -775,6 +773,8 @@ function buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) 
   const minPct    = Math.min(100, Math.max(0, minSoc));
   const targetPct = Math.min(100, Math.max(0, targetSoc));
   const belowWidth = `${minPct}%`;
+  const restLeft   = `${minPct}%`;
+  const restWidth  = `${Math.max(0, 100 - minPct)}%`;
   const rangeLeft  = `${minPct}%`;
   const rangeWidth = `${Math.max(0, targetPct - minPct)}%`;
   const fillWidth  = `${socPct.toFixed(1)}%`;
@@ -797,7 +797,9 @@ function buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) 
     <div class="ov-soc-bar ${barMods}">
       <div class="ov-soc-bar__track">
         <div class="ov-soc-bar__zone ov-soc-bar__zone--below" style="width:${belowWidth};"></div>
+        <div class="ov-soc-bar__zone ov-soc-bar__zone--rest" style="left:${restLeft};width:${restWidth};"></div>
         <div class="ov-soc-bar__zone ov-soc-bar__zone--range" style="left:${rangeLeft};width:${rangeWidth};"></div>
+        <div class="ov-soc-bar__min-marker" style="left:${rangeLeft};" aria-hidden="true"></div>
         <div class="ov-soc-bar__fill${fillMod}${staleMod}" style="width:${fillWidth};"></div>
         ${ showExtension ? `
         <div class="ov-soc-bar__charge-ext" style="left:${extLeft};width:${extWidth};">
@@ -839,8 +841,8 @@ function buildHeroStatus(state, kpis, conn, plan) {
 
       <div class="ov-hero__body">
         <div class="hero-soc-row${showPower ? ' hero-soc-row--charging' : ''}">
-          <div class="hero-soc-row__left">${powerHtml}</div>
-          <div class="hero-soc-row__right">${socValueHtml}</div>
+          <div class="hero-soc-row__left">${socValueHtml}</div>
+          <div class="hero-soc-row__right">${powerHtml}</div>
         </div>
 
         ${ soc != null ? buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) : '' }
