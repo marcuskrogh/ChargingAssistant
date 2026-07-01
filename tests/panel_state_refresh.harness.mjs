@@ -89,10 +89,13 @@ class MockMenuButton extends MockElement {
 }
 
 globalThis.HTMLElement = MockElement;
+const definedElements = new Map();
 globalThis.customElements = {
-  define() {},
-  get() {
-    return undefined;
+  define(name, ctor) {
+    definedElements.set(name, ctor);
+  },
+  get(name) {
+    return definedElements.get(name);
   },
 };
 globalThis.document = {

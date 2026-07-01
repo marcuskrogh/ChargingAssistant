@@ -23,7 +23,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '18';
+  return '19';
 })();
 
 const IMPORT_MAP_ID = 'charging-assistant-importmap';
