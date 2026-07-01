@@ -33,6 +33,8 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     assert "panel-hash.js" in source
     assert "_renderBootPlaceholder" in source
     assert "customElements.get" in source
+    assert "(() => {" in source
+    assert "customElements.get('ha-charging-assistant-panel')" in source
 
     # First paint must not block on the WebSocket round-trip: the page is
     # rendered immediately and coordinator state is fetched in the background
@@ -86,6 +88,24 @@ def test_panel_watchdog_recovers_stalled_boot() -> None:
 def test_panel_remount_after_sidebar_navigation() -> None:
     """Fresh element must boot on every HA sidebar visit without a full reload."""
     harness = ROOT / "tests" / "panel_remount.harness.mjs"
+    result = subprocess.run(
+        ["node", str(harness)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_panel_global_scope_survives_cross_panel_navigation() -> None:
+    """Entry script must not throw when another panel already declared BASE_PATH globally."""
+    source = PANEL_JS.read_text(encoding="utf-8")
+    assert "(() => {" in source
+    assert "customElements.get('ha-charging-assistant-panel')" in source
+
+    harness = ROOT / "tests" / "panel_global_scope.harness.mjs"
     result = subprocess.run(
         ["node", str(harness)],
         cwd=ROOT,

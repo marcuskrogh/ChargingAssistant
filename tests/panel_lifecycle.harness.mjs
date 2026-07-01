@@ -89,9 +89,12 @@ class MockMenuButton extends MockElement {
 
 globalThis.HTMLElement = MockElement;
 globalThis.customElements = {
-  define() {},
-  get() {
-    return undefined;
+  _defs: new Map(),
+  define(name, ctor) {
+    this._defs.set(name, ctor);
+  },
+  get(name) {
+    return this._defs.get(name);
   },
 };
 globalThis.document = {
@@ -158,9 +161,20 @@ const panelSource = readFileSync(PANEL_PATH, 'utf8');
 const panelModule = new Function(
   'customElements',
   'HTMLElement',
-  `${panelSource}\nreturn HaChargingAssistantPanel;`,
+  'document',
+  'window',
+  panelSource,
 );
-const PanelClass = panelModule(globalThis.customElements, globalThis.HTMLElement);
+panelModule(
+  globalThis.customElements,
+  globalThis.HTMLElement,
+  globalThis.document,
+  globalThis.window,
+);
+const PanelClass = globalThis.customElements.get('ha-charging-assistant-panel');
+if (!PanelClass) {
+  throw new Error('panel script must register ha-charging-assistant-panel');
+}
 
 function assert(condition, message) {
   if (!condition) {
