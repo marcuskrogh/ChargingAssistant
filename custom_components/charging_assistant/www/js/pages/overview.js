@@ -7,7 +7,7 @@
  * renderOverview().
  */
 
-import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr, forecastAnchorMs } from '../utils.js';
+import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr, forecastAnchorMs, showToast } from '../utils.js';
 import { computeKpis } from '../kpi-engine.js';
 import {
   computePlanKpis,
@@ -16,16 +16,6 @@ import {
   buildTimelineLegend,
   cheapestWindowStartMs,
 } from '../chart-helpers.js';
-
-// ── Toast ──────────────────────────────────────────────────────────────────
-
-function showToast(message, type = 'success') {
-  const toast = document.createElement('div');
-  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
-  toast.textContent = message;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 3000);
-}
 
 // ── Banners (Tier 0 — one strip only) ──────────────────────────────────────
 
@@ -37,7 +27,7 @@ function buildBanners(state) {
         <span class="banner-advisory__icon">&#9888;</span>
         <div class="banner-advisory__body">
           <strong class="banner-advisory__title">No electricity price entity</strong>
-          Configure a price entity in Tuning to enable smart, price-aware charging.
+          Configure a price entity on the Configuration page to enable smart, price-aware charging.
         </div>
       </div>`;
   }
@@ -112,7 +102,7 @@ function buildPlanSummary(state, plan) {
   const anchorMs = forecastAnchorMs(state);
   const now = new Date();
 
-  // Block detection — first contiguous charging window (ported once).
+  // Block detection — all contiguous charging windows.
   const blocks = [];
   let inBlock = false, blockStart = 0;
   for (let i = 0; i <= powerForecast.length; i++) {
@@ -173,7 +163,6 @@ function buildPlanSummary(state, plan) {
       </div>`;
   }
 
-  const b = blocks[0];
   const plannedKwh = plan && plan.plannedEnergyKwh != null ? plan.plannedEnergyKwh : null;
   const estCost    = plan && plan.estimatedCost != null ? plan.estimatedCost : null;
   const totals = `
@@ -182,13 +171,7 @@ function buildPlanSummary(state, plan) {
       <span>&asymp; ${estCost != null ? estCost.toFixed(2) : '—'} ${curLabel}</span>
     </div>`;
 
-  return `
-    <div class="card ov-plan-summary" style="margin-bottom:16px;">
-      <div class="card-header">
-        <span class="card-title">Charging plan</span>
-        ${countLabel}
-      </div>
-      <div class="card-body">
+  const windowRows = blocks.map((b) => `
         <div class="charge-window">
           <div style="flex:1">
             <div class="charge-window__day">${fmtDay(b.startTime)}</div>
@@ -196,7 +179,16 @@ function buildPlanSummary(state, plan) {
           </div>
           <div class="charge-window__energy">~${b.energyKwh.toFixed(1)} kWh</div>
           <div class="charge-window__price">${b.avgPrice != null ? formatPrice(b.avgPrice, currency) : '&mdash;'}</div>
-        </div>
+        </div>`).join('');
+
+  return `
+    <div class="card ov-plan-summary" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">Charging plan</span>
+        ${countLabel}
+      </div>
+      <div class="card-body">
+        ${windowRows}
         ${totals}
         ${navLink}
       </div>
@@ -568,7 +560,7 @@ export function buildSmartChargingControl(state, _conn) {
   const toggleClass  = enabled ? 'smart-charging-bar__toggle--on' : 'smart-charging-bar__toggle--off';
   const statusText   = enabled ? 'Smart charging on' : 'Smart charging off';
   const tooltip      = cannotEnable
-    ? 'Configure an electricity price entity in Tuning to enable smart charging'
+    ? 'Configure an electricity price entity on the Configuration page to enable smart charging'
     : (enabled ? 'Tap to turn off smart charging' : 'Tap to turn on smart charging');
 
   // The overview re-renders this button on every state refresh, which would
@@ -603,7 +595,7 @@ function wireSmartChargingControl(container, state, conn, onUpdated) {
     const next       = !nowEnabled;
 
     if (next && !state.has_price_entity) {
-      showToast('Configure an electricity price entity in Tuning to enable smart charging.', 'error');
+      showToast('Configure an electricity price entity on the Configuration page to enable smart charging.', 'error');
       return;
     }
 
@@ -718,7 +710,7 @@ function buildAnswerRow(state, kpis, plan) {
   // Cell builders — each returns markup or null.
   const cellReadyBy = () => {
     const t = formatTime(plan?.targetReachedMs != null ? plan.targetReachedMs : kpis.estimatedFullTime);
-    return cell('READY BY', t, true);
+    return cell('READY BY', t);
   };
   const cellEstCost = () => hasPlan
     ? cell('EST. COST', plan.estimatedCost != null ? `${plan.estimatedCost.toFixed(2)} ${curLabel}` : '—')

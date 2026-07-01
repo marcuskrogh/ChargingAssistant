@@ -42,6 +42,37 @@ import numpy as np
 
 _LOGGER = logging.getLogger(__name__)
 
+_PRIMAL_STATUS_LABELS = {
+    0: "none",
+    1: "infeasible",
+    2: "feasible",
+}
+
+
+def _format_solver_status(model_status, primal_status) -> str:
+    """Map HiGHS model/primal status codes to a short panel label."""
+    model_s = str(model_status)
+    if "Optimal" in model_s:
+        return "optimal"
+    if "Infeasible" in model_s:
+        return "infeasible"
+    if "Unbounded" in model_s:
+        return "unbounded"
+
+    if isinstance(primal_status, int):
+        return _PRIMAL_STATUS_LABELS.get(primal_status, "unknown")
+
+    primal_s = str(primal_status) if primal_status is not None else ""
+    if primal_s.isdigit():
+        return _PRIMAL_STATUS_LABELS.get(int(primal_s), "unknown")
+    if "Feasible" in primal_s:
+        return "feasible"
+    if "Infeasible" in primal_s:
+        return "infeasible"
+    if primal_s:
+        return primal_s.lower()
+    return "unknown"
+
 
 @dataclass
 class MPCSolution:
@@ -301,8 +332,9 @@ class EVChargingController:
         h.run()
 
         info = h.getInfoValue("primal_solution_status")
-        status_str = str(info[1]) if info else "unknown"
+        primal_status = info[1] if info else None
         model_status = h.getModelStatus()
+        status_str = _format_solver_status(model_status, primal_status)
         is_optimal = str(model_status) in ("kOptimal", "ModelStatus.kOptimal", "Optimal")
 
         if not is_optimal:

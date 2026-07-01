@@ -143,7 +143,6 @@ class SystemSummarySensor(_BaseSensor):
     def __init__(self, coordinator, entry, ev_name):
         super().__init__(coordinator, entry, ev_name, ATTR_SYSTEM_ENABLED, "System Summary")
         self._attr_unique_id = f"{DOMAIN}_{entry.entry_id}_system_summary"
-        self._attr_name = "charging_assistant_system_summary"
 
     @property
     def native_value(self):

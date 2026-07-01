@@ -51,11 +51,11 @@ async function testOverviewRendersChargeWindowsWithCurrency() {
     soc: 55,
     min_soc_pct: 20,
     target_soc_pct: 80,
-    horizon: 4,
+    horizon: 6,
     update_interval_s: 1800,
-    price_forecast: [0.12, 0.11, 0.15, 0.10],
-    power_forecast: [0, 3.6, 3.6, 0],
-    soc_forecast: [55, 62, 70, 78],
+    price_forecast: [0.12, 0.11, 0.15, 0.10, 0.09, 0.08],
+    power_forecast: [0, 3.6, 3.6, 0, 3.6, 0],
+    soc_forecast: [55, 62, 70, 78, 80, 80],
     price_now: 0.12,
   };
   const conn = {
@@ -72,6 +72,11 @@ async function testOverviewRendersChargeWindowsWithCurrency() {
   assert(
     container.innerHTML.includes('charge-window'),
     'overview should render charge windows when forecast has charging blocks',
+  );
+  const windowCount = (container.innerHTML.match(/class="charge-window/g) || []).length;
+  assert(
+    windowCount === 2,
+    `overview should render all charging windows (expected 2, got ${windowCount})`,
   );
   assert(
     container.innerHTML.includes('kr'),

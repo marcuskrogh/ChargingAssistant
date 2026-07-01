@@ -4,6 +4,7 @@
  */
 
 import { scheduleDayIndex, combineDateAndTime } from '../chart-helpers.js';
+import { showToast } from '../utils.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -183,16 +184,6 @@ export function formatScheduleSummary(sched) {
   return `${prefix}${days} · ${time} → ${soc}%`;
 }
 
-// ── Toast ──────────────────────────────────────────────────────────────────
-
-function showToast(message, type = 'success') {
-  const toast = document.createElement('div');
-  toast.className = `toast toast--${type === 'success' ? 'success' : 'error'}`;
-  toast.textContent = message;
-  document.body.appendChild(toast);
-  setTimeout(() => toast.remove(), 3000);
-}
-
 // ── Time helpers ───────────────────────────────────────────────────────────
 
 function parseTimeToMinutes(hhmm) {
@@ -333,6 +324,7 @@ function buildTimelineHtml(schedules, skips) {
         <div class="sch-timeline__legend">
           <span class="sch-timeline__legend-item"><span class="sch-timeline__legend-swatch sch-timeline__legend-swatch--away"></span>Away</span>
           <span class="sch-timeline__legend-item"><span class="sch-timeline__legend-swatch sch-timeline__legend-swatch--dep"></span>Departure</span>
+          <span class="sch-timeline__legend-item"><span class="sch-timeline__legend-swatch sch-timeline__legend-swatch--now"></span>Now</span>
         </div>
       </div>
       ${buildAxisHtml()}

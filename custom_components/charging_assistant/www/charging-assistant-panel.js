@@ -249,9 +249,13 @@ class HaChargingAssistantPanel extends HTMLElement {
     _ensureImportMap(PANEL_VERSION);
 
     try {
-      const { setPanelHash, installPanelHashGuard, stripLeakedPanelHash } = await import(
-        `${BASE_PATH}/js/panel-hash.js?v=${PANEL_VERSION}`,
-      );
+      const [
+        { setPanelHash, installPanelHashGuard, stripLeakedPanelHash },
+        { initToast },
+      ] = await Promise.all([
+        import(`${BASE_PATH}/js/panel-hash.js?v=${PANEL_VERSION}`),
+        import(`${BASE_PATH}/js/utils.js?v=${PANEL_VERSION}`),
+      ]);
 
       if (generation !== this._bootGeneration || !this.isConnected) {
         return;
@@ -261,6 +265,7 @@ class HaChargingAssistantPanel extends HTMLElement {
       this._stripLeakedPanelHash = stripLeakedPanelHash;
       installPanelHashGuard();
       this._renderShell();
+      initToast(this.shadowRoot);
 
       const [
         { HAConnection },
@@ -607,9 +612,10 @@ class HaChargingAssistantPanel extends HTMLElement {
 
   _updateActiveNav() {
     const hash = window.location.hash.slice(1) || 'overview';
+    const segment = hash.split('/')[0];
     this.shadowRoot.querySelectorAll('.panel-nav__link').forEach((link) => {
       const route = link.getAttribute('href').slice(1);
-      link.classList.toggle('panel-nav__link--active', route === hash);
+      link.classList.toggle('panel-nav__link--active', route === segment);
     });
   }
 

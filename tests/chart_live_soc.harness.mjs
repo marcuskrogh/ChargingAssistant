@@ -21,6 +21,7 @@ async function main() {
     buildHistoryPriceStepLine,
     buildUnifiedTimeline,
     computePlanKpis,
+    trimLeadingSocOutliers,
   } = await import(pathToFileURL(join(WWW, 'js/chart-helpers.js')).href);
   const { computeKpis } = await import(pathToFileURL(join(WWW, 'js/kpi-engine.js')).href);
 
@@ -41,6 +42,17 @@ async function main() {
   );
   assert(bridged.length === 2, 'history should gain a NOW bridge point');
   assert(bridged[1].soc === 72, 'bridge point should use live SoC');
+
+  const trimmed = trimLeadingSocOutliers(
+    [
+      { ms: nowMs - 7200000, soc: 50, power: 0, conn: true },
+      { ms: nowMs - 3600000, soc: 66, power: 3.6, conn: true },
+      { ms: nowMs - 1800000, soc: 67, power: 0, conn: true },
+    ],
+    67,
+  );
+  assert(trimmed.length === 2, 'stale leading placeholder should be trimmed');
+  assert(trimmed[0].soc === 66, 'history should start at the first credible reading');
 
   // Historical price step-line: one segment per recorded point, extending to
   // the end timestamp; points without a price break the line.
