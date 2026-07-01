@@ -159,6 +159,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         # Runtime state — seed from live sensors when available so first MPC solve
         # and panel plots do not briefly use the 50 % placeholder.
         self._current_soc_pct: float = 50.0
+        self._soc_seeded_from_sensor: bool = False
         self._manual_soc_pct: Optional[float] = None  # user-supplied override when no SoC sensor
         self._car_connected: bool = False
         if self._soc_sensor:
@@ -166,6 +167,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 soc_state = hass.states.get(self._soc_sensor)
                 if soc_state is not None and soc_state.state not in ("unknown", "unavailable"):
                     self._current_soc_pct = float(np.clip(float(soc_state.state), 0.0, 100.0))
+                    self._soc_seeded_from_sensor = True
             except (ValueError, TypeError):
                 pass
         if self._car_connected_sensor:
@@ -219,6 +221,15 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         loaded = await self._history_store.async_load()
         if loaded:
             self._history = deque(loaded, maxlen=HISTORY_BUFFER_SIZE)
+            # The SoC sensor may not be available yet at construction time (e.g. on a
+            # full Home Assistant restart, before other integrations have loaded). In
+            # that case fall back to the last persisted reading instead of the 50 %
+            # placeholder, so the first post-restart history point continues the trend
+            # rather than dropping to a false midpoint.
+            if not self._soc_seeded_from_sensor:
+                last_soc = loaded[-1].get("soc")
+                if isinstance(last_soc, (int, float)):
+                    self._current_soc_pct = float(last_soc)
 
     async def async_save_persisted_state(self) -> None:
         """Flush plot history to HA storage (called on integration unload)."""
