@@ -447,6 +447,58 @@ async def test_coordinator_seeds_soc_from_sensor_on_init(
 
 
 @pytest.mark.asyncio
+async def test_load_persisted_state_continues_from_last_reading_when_sensor_unavailable(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """On HA restart the SoC sensor may not be ready yet at coordinator construction.
+
+    In that case, restoring persisted history should also restore the last known
+    SoC so the first post-restart history point continues the trend instead of
+    logging the 50 % placeholder.
+    """
+    hass = _make_hass(car_connected=False, soc="unavailable")
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    assert coordinator._current_soc_pct == 50.0
+
+    coordinator._history_store._store.async_load = AsyncMock(
+        return_value={
+            "history": [
+                {"t": "2024-06-15T07:00:00+00:00", "soc": 61.0, "power": 0.0, "car_connected": False},
+            ]
+        }
+    )
+    await coordinator.async_load_persisted_state()
+
+    assert coordinator._current_soc_pct == pytest.approx(61.0)
+
+
+@pytest.mark.asyncio
+async def test_load_persisted_state_keeps_sensor_reading_when_sensor_available(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """When the SoC sensor is already available at startup, persisted history
+    should not override the live sensor reading."""
+    hass = _make_hass(car_connected=False, soc="68")
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    coordinator._history_store._store.async_load = AsyncMock(
+        return_value={
+            "history": [
+                {"t": "2024-06-15T07:00:00+00:00", "soc": 61.0, "power": 0.0, "car_connected": False},
+            ]
+        }
+    )
+    await coordinator.async_load_persisted_state()
+
+    assert coordinator._current_soc_pct == pytest.approx(68.0)
+
+
+@pytest.mark.asyncio
 async def test_price_entity_listener_registered_on_setup(
     mock_build_price_forecast,
     mock_controller_solve,
