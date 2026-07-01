@@ -103,6 +103,25 @@ from .schedule_model import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def _floor_to_grid(now: datetime, dt_s: float) -> datetime:
+    """Snap ``now`` down to the most recent fixed wall-clock grid boundary.
+
+    Anchored to local midnight so MPC horizon steps always land on 00:00,
+    00:15, 00:30, ... (or whole hours, depending on ``dt_s``) regardless of
+    when the update actually runs — e.g. right after a Home Assistant
+    restart that lands mid-interval. Electricity prices, departure windows
+    and availability windows all live on this same fixed grid.
+    """
+    if dt_s <= 0:
+        return now
+    local = now.astimezone()
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    elapsed = (local - midnight).total_seconds()
+    floored = elapsed - (elapsed % dt_s)
+    grid_local = midnight + timedelta(seconds=floored)
+    return grid_local.astimezone(now.tzinfo) if now.tzinfo else grid_local
+
+
 class ChargingAssistantCoordinator(DataUpdateCoordinator):
     """Coordinator that runs the MPC each update cycle."""
 
@@ -306,6 +325,22 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self) -> Dict[str, Any]:
         """Called by HA every update_interval seconds."""
         now = ha_dt.now()
+        dt_s = float(self._update_interval_s)
+
+        # Anchor the MPC horizon to the fixed wall-clock grid (00:00, 00:15,
+        # 00:30, ...) instead of "now", so prices, departures and the
+        # published schedule always line up with real grid boundaries even
+        # when this update fires off-grid (e.g. right after a restart).
+        grid_start = _floor_to_grid(now, dt_s)
+        elapsed_in_slot = max(0.0, (now - grid_start).total_seconds())
+        first_step_seconds = dt_s - elapsed_in_slot
+        if first_step_seconds <= 0.0 or first_step_seconds > dt_s:
+            first_step_seconds = dt_s
+
+        # Self-correct the update cadence onto the grid: the next refresh is
+        # scheduled for exactly the next grid boundary, after which ticks
+        # stay aligned (first_step_seconds == dt_s) until interrupted again.
+        self.update_interval = timedelta(seconds=first_step_seconds)
 
         # 1. Read sensors
         self._current_soc_pct = self._read_soc()
@@ -319,9 +354,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             price_state = self.hass.states.get(self._price_entity)
             new_forecast = build_price_forecast(
                 price_state,
-                now=now,
+                now=grid_start,
                 horizon=self._horizon,
-                dt_s=float(self._update_interval_s),
+                dt_s=dt_s,
                 adder=adder,
             )
             if new_forecast:
@@ -343,8 +378,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if self._car_connected and force_charging:
             optimal_power_kw = self._max_charge_power
         elif self._smart_charging_enabled:
-            departure_constraints = self._compute_departure_constraints(now)
-            avail = self._compute_availability(now)
+            departure_constraints = self._compute_departure_constraints(now, grid_start)
+            avail = self._compute_availability(now, grid_start)
 
             try:
                 solution = self._controller.solve(
@@ -357,6 +392,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     soc_min=self._min_soc_pct / 100.0,
                     soc_max=self._car_max_soc_pct / 100.0,
                     departure_constraints=departure_constraints,
+                    first_step_seconds=first_step_seconds,
                 )
                 self._last_solution = solution
                 if self._car_connected:
@@ -376,8 +412,10 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         # 5. Apply charging command (no-op in advisory mode)
         if self._car_connected:
             await self._apply_charging_power(optimal_power_kw)
-            # Track session energy and cost
-            dt_h = self._update_interval_s / 3600.0
+            # Track session energy and cost over the actual elapsed duration
+            # until the next grid boundary (may be shorter than a full
+            # interval right after an off-grid restart).
+            dt_h = first_step_seconds / 3600.0
             self._session_energy_kwh += optimal_power_kw * dt_h * self._charge_efficiency
             if self._current_price is not None and optimal_power_kw > 0:
                 self._session_cost += optimal_power_kw * dt_h * self._current_price
@@ -392,9 +430,11 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         })
         self._history_store.async_schedule_save(list(self._history))
 
-        return self._build_data_dict(optimal_power_kw, now)
+        return self._build_data_dict(optimal_power_kw, now, grid_start)
 
-    def _build_data_dict(self, optimal_power_kw: float, now: datetime) -> Dict[str, Any]:
+    def _build_data_dict(
+        self, optimal_power_kw: float, now: datetime, grid_start: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
         sol = self._last_solution
         # Surface a clear status when smart charging is on but no price source is configured
         if self._smart_charging_enabled and not self._price_entity:
@@ -423,6 +463,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "history": list(self._history),
             "upcoming_departures": upcoming,
             "today_schedule_occurrences": schedule_occs,
+            "plan_start": (grid_start or now).isoformat(),
         }
 
     # ------------------------------------------------------------------
@@ -497,14 +538,15 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             return None
         return constraints[0][0]
 
-    def _horizon_end(self, now: datetime) -> datetime:
-        return now + timedelta(seconds=self._update_interval_s * self._horizon)
+    def _horizon_end(self, now: datetime, grid_start: Optional[datetime] = None) -> datetime:
+        anchor = grid_start if grid_start is not None else now
+        return anchor + timedelta(seconds=self._update_interval_s * self._horizon)
 
     def _resolve_departures_in_horizon(
-        self, now: datetime,
+        self, now: datetime, grid_start: Optional[datetime] = None,
     ) -> List[Tuple[datetime, float, str]]:
         """All departure occurrences within the MPC horizon, sorted by time."""
-        horizon_end = self._horizon_end(now)
+        horizon_end = self._horizon_end(now, grid_start)
         results: List[Tuple[datetime, float, str]] = []
 
         if self._departure_time is not None:
@@ -571,13 +613,21 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         results.sort(key=lambda x: x[0])
         return results
 
-    def _compute_departure_constraints(self, now: datetime) -> List[Tuple[int, float]]:
-        """Map resolved departures to MPC step indices and target SoC fractions."""
-        departures = self._resolve_departures_in_horizon(now)
+    def _compute_departure_constraints(
+        self, now: datetime, grid_start: Optional[datetime] = None,
+    ) -> List[Tuple[int, float]]:
+        """Map resolved departures to MPC step indices and target SoC fractions.
+
+        Step indices are measured from ``grid_start`` (the fixed wall-clock
+        grid boundary), not ``now``, so a departure lands in the same slot
+        regardless of exactly when within the current interval the solve runs.
+        """
+        anchor = grid_start if grid_start is not None else now
+        departures = self._resolve_departures_in_horizon(now, grid_start)
         dt_s = float(self._update_interval_s)
         constraints: List[Tuple[int, float]] = []
         for dep_dt, target, _ in departures:
-            delta_s = (dep_dt - now).total_seconds()
+            delta_s = (dep_dt - anchor).total_seconds()
             if delta_s <= 0:
                 continue
             step = min(int(delta_s / dt_s), self._horizon)
@@ -755,11 +805,19 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             return False
         return True
 
-    def _compute_availability(self, now: datetime) -> List[bool]:
-        """Per-horizon-step mask: False when charging is blocked by an away window."""
+    def _compute_availability(
+        self, now: datetime, grid_start: Optional[datetime] = None,
+    ) -> List[bool]:
+        """Per-horizon-step mask: False when charging is blocked by an away window.
+
+        Step timestamps are measured from ``grid_start`` (the fixed grid
+        boundary) so they line up with the same slots used by the LP and
+        the departure constraints.
+        """
+        anchor = grid_start if grid_start is not None else now
         dt_s = self._update_interval_s
         return [
-            self._is_charging_allowed_at(now + timedelta(seconds=i * dt_s), now)
+            self._is_charging_allowed_at(anchor + timedelta(seconds=i * dt_s), now)
             for i in range(self._horizon)
         ]
 
@@ -1115,6 +1173,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "power_forecast": data.get("power_forecast", []),
             "price_forecast": data.get("price_forecast", []),
             "history": self._history_for_panel(data.get("history", []), live_soc),
+            "plan_start": data.get("plan_start"),
             "update_interval_s": self._update_interval_s,
             "horizon": self._horizon,
             "battery_capacity_kwh": self._battery_capacity,

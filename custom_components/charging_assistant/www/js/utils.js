@@ -138,6 +138,28 @@ export function todayDateStr() {
 }
 
 /**
+ * Anchor time (ms since epoch) for forecast index 0.
+ *
+ * The backend snaps the MPC horizon to a fixed wall-clock grid (00:00,
+ * 00:15, 00:30, ...) and reports that boundary as `state.plan_start`.
+ * Every chart/KPI that converts a forecast array index into a timestamp
+ * must use this anchor instead of `Date.now()`, otherwise the plotted
+ * times drift away from the real price/departure grid whenever the panel
+ * is rendered some time after the last coordinator update.
+ *
+ * @param {object} state - panel state, expected to carry `plan_start` (ISO string).
+ * @returns {number} ms since epoch
+ */
+export function forecastAnchorMs(state) {
+  const raw = state?.plan_start;
+  if (raw) {
+    const parsed = Date.parse(raw);
+    if (!isNaN(parsed)) return parsed;
+  }
+  return Date.now();
+}
+
+/**
  * Build an array of ISO datetime strings for chart x-axis labels.
  *
  * @param {number} horizon     - Number of time steps

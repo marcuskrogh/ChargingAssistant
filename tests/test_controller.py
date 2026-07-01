@@ -360,3 +360,85 @@ class TestPriceHandling:
             departure_step=None, target_soc=0.8,
         )
         assert len(sol.optimal_power_kw) == N
+
+
+# ---------------------------------------------------------------------------
+# Test: fixed-grid alignment (partial first step after an off-grid restart)
+# ---------------------------------------------------------------------------
+
+class TestFirstStepSeconds:
+    """When the solve is triggered off the fixed grid (e.g. a restart mid
+    interval), step 0 only covers the remaining seconds until the next grid
+    boundary while every later step keeps the full battery-model interval."""
+
+    def test_partial_first_step_reduces_soc_gain(self):
+        """A shorter first step must deliver proportionally less SoC gain."""
+        N = 4
+        dt_full = 900.0
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(dt=dt_full, soc=0.2, max_charge_power_kw=11.0)
+        prices = [0.0] * N  # charge immediately, no price incentive to delay
+
+        sol_full = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.8,
+            first_step_seconds=dt_full,
+        )
+        sol_partial = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.8,
+            first_step_seconds=dt_full / 3.0,
+        )
+
+        B = bat.input_gain
+        p0_full = sol_full.optimal_power_kw[0]
+        p0_partial = sol_partial.optimal_power_kw[0]
+        gain_full = B * p0_full
+        gain_partial = (B / 3.0) * p0_partial
+        # Both solutions charge at full power immediately (free energy), but
+        # the partial first step must deliver roughly a third of the SoC gain.
+        assert sol_full.soc_trajectory[0] > sol_partial.soc_trajectory[0]
+        assert math.isclose(gain_partial, gain_full / 3.0, rel_tol=0.05)
+
+    def test_later_steps_unaffected_by_partial_first_step(self):
+        """Only step 0's dynamics change; later steps keep the full-length gain."""
+        N = 4
+        dt_full = 900.0
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(dt=dt_full, soc=0.2, max_charge_power_kw=11.0)
+        prices = [0.0] * N
+
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.8,
+            first_step_seconds=dt_full / 3.0,
+        )
+        B_full = bat.input_gain
+        expected_step1 = min(
+            1.0, sol.soc_trajectory[0] + B_full * sol.optimal_power_kw[1],
+        )
+        assert math.isclose(sol.soc_trajectory[1], expected_step1, abs_tol=1e-6)
+
+    def test_omitted_first_step_seconds_matches_full_interval(self):
+        """Without first_step_seconds, behaviour must be unchanged (full dt)."""
+        N = 4
+        dt_full = 900.0
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(dt=dt_full, soc=0.2, max_charge_power_kw=11.0)
+        prices = [0.0] * N
+
+        sol_default = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.8,
+        )
+        sol_explicit = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.8,
+            first_step_seconds=dt_full,
+        )
+        assert sol_default.soc_trajectory == sol_explicit.soc_trajectory

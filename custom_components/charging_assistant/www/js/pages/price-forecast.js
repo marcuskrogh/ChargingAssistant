@@ -3,7 +3,7 @@
  * Electricity Price Forecast page — 48h bar chart, stats, charging windows.
  */
 
-import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol, priceCurrencyLabel } from '../utils.js';
+import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol, priceCurrencyLabel, forecastAnchorMs } from '../utils.js';
 import {
   CHART_FONT,
   CHART_TICK_COLOR,
@@ -22,7 +22,7 @@ import {
 
 // ── Price line chart ───────────────────────────────────────────────────────
 
-function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
+function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€', startMs = Date.now()) {
   const n = prices.length;
   if (n === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
 
@@ -46,9 +46,9 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   function xCenter(i) { return xAt(i) + barW / 2; }
   const barW = chartW / n;
 
-  // Forecast index 0 = "now" (buildTimeLabels defaults to Date.now() as start).
+  // Forecast index 0 sits at the backend's fixed grid boundary (startMs).
   // Map the current time's fractional index through the same x pixel mapping.
-  const nowX = computeNowX({ startMs: Date.now(), stepSeconds: dtSeconds, n, xLeft, xRight });
+  const nowX = computeNowX({ startMs, stepSeconds: dtSeconds, n, xLeft, xRight });
   const nowMarker = buildNowMarker({ nowX, yTop: padT, yBottom: padT + chartH, xMin: padL, xMax: W - padR });
 
   const zoneBg = buildPriceZoneBackground(padL, W - padR, padT, chartH, yAt, lo, hi);
@@ -76,7 +76,7 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
   const priceLine = buildPriceStepLine(prices, xLeft, xRight, yAt, n);
 
   let xLabels = '';
-  const labels = buildTimeLabels(n, dtSeconds);
+  const labels = buildTimeLabels(n, dtSeconds, startMs);
   const step = Math.max(1, Math.round(n / 6));
   for (let i = 0; i < n; i += step) {
     const d   = new Date(labels[i]);
@@ -107,11 +107,11 @@ function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€') {
 
 // ── Charging windows detection ─────────────────────────────────────────────
 
-function detectChargingWindows(powerForecast, priceForecast, dtSeconds) {
+function detectChargingWindows(powerForecast, priceForecast, dtSeconds, startMs = Date.now()) {
   const windows = [];
   let inWindow  = false;
   let start     = 0;
-  const now     = Date.now();
+  const now     = startMs;
 
   for (let i = 0; i <= powerForecast.length; i++) {
     const pw = parseFloat(powerForecast[i]);
@@ -168,6 +168,7 @@ function renderInto(container, state, conn) {
   const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
   const dtSeconds     = state.update_interval_s || 1800;
   const unplugged     = !(state.plugged_in ?? state.car_connected);
+  const anchorMs      = forecastAnchorMs(state);
 
   const minP     = validPrices.length ? Math.min(...validPrices) : null;
   const maxP     = validPrices.length ? Math.max(...validPrices) : null;
@@ -188,11 +189,11 @@ function renderInto(container, state, conn) {
       if (m < bestMean) { bestMean = m; bestIdx = i; }
     }
     if (bestMean < Infinity) {
-      cheapestStart = new Date(Date.now() + bestIdx * dtSeconds * 1000).toISOString();
+      cheapestStart = new Date(anchorMs + bestIdx * dtSeconds * 1000).toISOString();
     }
   }
 
-  const chargingWindows = detectChargingWindows(powerForecast, prices, dtSeconds);
+  const chargingWindows = detectChargingWindows(powerForecast, prices, dtSeconds, anchorMs);
   const windowsTitle    = unplugged ? 'Recommended Plug-in Windows' : 'Planned Charging Windows';
 
   // ── No-price banner (compact left-bordered strip) ──────────────────────
@@ -261,7 +262,7 @@ function renderInto(container, state, conn) {
         <span style="font-size:11px;color:#6b7280;">${validPrices.length} steps</span>
       </div>
       <div class="card-body">
-        ${buildPriceChart(prices, powerForecast, dtSeconds, currency)}
+        ${buildPriceChart(prices, powerForecast, dtSeconds, currency, anchorMs)}
       </div>
     </div>
 

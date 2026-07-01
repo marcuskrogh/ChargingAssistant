@@ -7,7 +7,7 @@
  * that page modules can render without needing to know the backend schema.
  */
 
-import { mean } from './utils.js';
+import { mean, forecastAnchorMs } from './utils.js';
 
 /**
  * Compute all derived KPIs from the coordinator state dict.
@@ -119,11 +119,11 @@ function _estimateFullTime(state, socPct, targetSocPct, chargingPower, batteryCa
   // Try SoC forecast first.
   if (Array.isArray(state.soc_forecast) && state.soc_forecast.length > 0) {
     const dtSeconds = _num(state.update_interval_s) || 900; // default 15 min
-    const now = Date.now();
+    const anchorMs = forecastAnchorMs(state);
     for (let i = 0; i < state.soc_forecast.length; i++) {
       const forecastSoc = _num(state.soc_forecast[i]);
       if (forecastSoc != null && forecastSoc >= targetSocPct) {
-        return new Date(now + i * dtSeconds * 1000).toISOString();
+        return new Date(anchorMs + i * dtSeconds * 1000).toISOString();
       }
     }
   }

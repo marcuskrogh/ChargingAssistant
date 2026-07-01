@@ -169,4 +169,5 @@ class SystemSummarySensor(_BaseSensor):
             "soc_forecast": json.dumps(data.get("soc_forecast", [])),
             "power_forecast": json.dumps(data.get("power_forecast", [])),
             "price_forecast": json.dumps(data.get("price_forecast", [])),
+            "plan_start": data.get("plan_start"),
         }
