@@ -36,19 +36,22 @@ A dedicated HA `Store` (`charging_assistant.presence.{entry_id}`) keeps an
 - **Transition events** — a state listener on the plugged-in sensor records
   `{t, connected}` the moment the state flips, so short trips are not lost
   between coordinator ticks.
-- **Heartbeat events** — every coordinator refresh (default 30 min) also
-  records the current state. Heartbeats let us distinguish "state held for 6 h"
-  from "Home Assistant was off for 6 h": any gap larger than the staleness
-  limit (2 h) is treated as **unknown**, not extrapolated.
+- **Heartbeat events** — sampled on the **locked quarter-hour wall-clock
+  grid** (00:00, 00:15, 00:30, ...), independent of the configurable MPC
+  update cadence. Heartbeats let us distinguish "state held for 6 h" from
+  "Home Assistant was off for 6 h": any gap larger than the staleness limit
+  (2 h) is treated as **unknown**, not extrapolated.
 - Consecutive same-state events are thinned to one per heartbeat interval;
   the log is pruned to **90 days / 20 000 events** on save; saves are
   debounced (30 s) and flushed on unload.
 
-### Dataset: week-length batches on a 30-min grid
+### Dataset: week-length batches on the locked 15-min grid
 
 Training data is reconstructed from the event log as **weekly batches**:
-each week is a grid of `7 × 48 = 336` half-hour slots (the grid the MPC and
-plot history already use). A slot is labelled `away = 1` when the most recent
+each week is a grid of `7 × 96 = 672` quarter-hour slots, anchored to local
+midnight (00:00, 00:15, 00:30, ...). The grid is **locked and
+non-configurable** — sampling, reconstruction, the classifier, and the UI
+heatmap all share it. A slot is labelled `away = 1` when the most recent
 event at the slot midpoint (within the 2 h staleness limit) says "not
 plugged in", `away = 0` when plugged in, and **masked out** when unknown.
 
@@ -88,7 +91,7 @@ can be swapped in later without touching storage, coordinator, or UI.
 - **On-demand retrain** via the `charging_assistant/train_schedule_model`
   WebSocket command ("Retrain now" in the panel), and automatically at setup
   when the persisted model is missing or older than a day.
-- The trained model (336 probabilities + confidence + metadata: trained-at,
+- The trained model (672 probabilities + confidence + metadata: trained-at,
   observed days, coverage, bandwidth, sample count) is persisted to
   `charging_assistant.presence_model.{entry_id}` so suggestions survive
   restarts without retraining.
@@ -121,7 +124,7 @@ A **Learned schedule** section on the Schedules page:
 
 - Status line: collecting progress (days/coverage) or "ready · trained &lt;date&gt;
   from N days".
-- **Suggest schedule** opens a preview overlay: a 7×48 away-probability
+- **Suggest schedule** opens a preview overlay: a 7×96 away-probability
   heatmap of the learned week, plus the concrete suggested entries with
   per-entry checkboxes.
 - **Apply** appends the selected entries to the user's schedules through the

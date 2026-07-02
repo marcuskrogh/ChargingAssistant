@@ -30,6 +30,16 @@ except ImportError:
 NOW = datetime(2026, 7, 1, 21, 0, tzinfo=timezone.utc)
 
 
+def _events_from_pattern(now: datetime, days: int, away_fn, step_min: int = 15):
+    """Sample a boolean away(t) pattern into presence events on the 15-min grid."""
+    events = []
+    t = now - timedelta(days=days)
+    while t < now:
+        events.append({"t": t.isoformat(), "connected": not away_fn(t)})
+        t += timedelta(minutes=step_min)
+    return events
+
+
 def _synthetic_events(
     now: datetime,
     *,
@@ -37,30 +47,35 @@ def _synthetic_events(
     away_days=(0, 1, 2, 3, 4),
     away_start_h: int = 8,
     away_end_h: int = 16,
-    step_min: int = 30,
+    step_min: int = 15,
 ):
     """Plugged in at home except during a recurring weekday away window."""
-    events = []
-    t = now - timedelta(days=days)
-    while t < now:
-        away = t.weekday() in away_days and away_start_h <= t.hour < away_end_h
-        events.append({"t": t.isoformat(), "connected": not away})
-        t += timedelta(minutes=step_min)
-    return events
+    return _events_from_pattern(
+        now,
+        days,
+        lambda t: t.weekday() in away_days and away_start_h <= t.hour < away_end_h,
+        step_min=step_min,
+    )
 
 
 def _slot(day: int, hour: int, minute: int = 0) -> int:
-    return day * PRESENCE_SLOTS_PER_DAY + hour * 2 + minute // 30
+    return day * PRESENCE_SLOTS_PER_DAY + hour * 4 + minute // 15
 
 
 # ---------------------------------------------------------------------------
 # Dataset reconstruction
 # ---------------------------------------------------------------------------
 
+def test_grid_is_locked_to_quarter_hours():
+    """The sample/classifier grid is 15-min, 96/day, 672/week — locked."""
+    assert PRESENCE_SLOTS_PER_DAY == 96
+    assert PRESENCE_SLOTS_PER_WEEK == 672
+
+
 def test_build_weekly_dataset_labels_away_slots():
     events = _synthetic_events(NOW, days=7)
     dataset = build_weekly_dataset(events, NOW)
-    assert dataset["slot"].size > 300
+    assert dataset["slot"].size > 600
 
     # Monday 12:00 slots must be labelled away, Monday 03:00 plugged in.
     away_by_slot = {}
@@ -83,9 +98,9 @@ def test_build_weekly_dataset_masks_gaps_as_unknown():
     ]
     full = build_weekly_dataset(events, NOW)
     gappy = build_weekly_dataset(filtered, NOW)
-    # 12 h at 30-min slots = 24 slots; a couple around the gap edges may
+    # 12 h at 15-min slots = 48 slots; a few around the gap edges may
     # still be covered by the staleness window.
-    assert full["slot"].size - gappy["slot"].size >= 18
+    assert full["slot"].size - gappy["slot"].size >= 40
 
 
 def test_build_weekly_dataset_empty_events():
@@ -228,12 +243,82 @@ def test_suggest_schedules_handles_week_wraparound():
     assert aways[("00:00", "06:00")] == [0]
 
 
+def test_learns_overnight_schedule_monday_to_tuesday():
+    """Away 20:00 Monday until 02:00 Tuesday, learned from raw events."""
+    def away(t):
+        return (t.weekday() == 0 and t.hour >= 20) or (t.weekday() == 1 and t.hour < 2)
+
+    model = train_model(_events_from_pattern(NOW, 28, away), NOW)
+    assert model["ready"] is True
+
+    p = model["p_away"]
+    assert p[_slot(0, 22)] > 0.8    # Monday 22:00: away
+    assert p[_slot(1, 1)] > 0.8     # Tuesday 01:00: still away
+    assert p[_slot(0, 12)] < 0.2    # Monday noon: home
+    assert p[_slot(1, 12)] < 0.2    # Tuesday noon: home
+
+    suggestions = suggest_schedules(model)
+    departures = [s for s in suggestions if s["type"] == "departure"]
+    assert len(departures) == 1
+    assert departures[0]["days"] == [0]
+    assert departures[0]["time"] == "20:00"
+
+    aways = {(s["away_start"], s["away_end"]): s["days"] for s in suggestions if s["type"] == "away"}
+    assert aways == {("20:00", "00:00"): [0], ("00:00", "02:00"): [1]}
+
+
+def test_learns_significantly_different_daily_schedules():
+    """Each weekday has its own pattern, incl. quarter-hour boundaries and
+    a window crossing midnight; all must be recovered per-day and exactly."""
+    def away(t):
+        wd, h, m = t.weekday(), t.hour, t.minute
+        hm = h + m / 60.0
+        if wd == 0:
+            return 6 <= hm < 14          # Monday early shift
+        if wd == 2:
+            return 12 <= hm < 22         # Wednesday late shift
+        if wd == 3:
+            return hm >= 20              # Thursday evening ...
+        if wd == 4:
+            return hm < 2                # ... until Friday 02:00
+        if wd == 5:
+            return 9.25 <= hm < 11.75    # Saturday 09:15–11:45
+        return False                     # Tuesday, Sunday: home all day
+
+    model = train_model(_events_from_pattern(NOW, 28, away), NOW)
+    assert model["ready"] is True
+
+    suggestions = suggest_schedules(model)
+    departures = {s["time"]: s["days"] for s in suggestions if s["type"] == "departure"}
+    assert departures == {
+        "06:00": [0],
+        "12:00": [2],
+        "20:00": [3],
+        "09:15": [5],
+    }
+
+    aways = {(s["away_start"], s["away_end"]): s["days"] for s in suggestions if s["type"] == "away"}
+    assert aways == {
+        ("06:00", "14:00"): [0],
+        ("12:00", "22:00"): [2],
+        ("20:00", "00:00"): [3],
+        ("00:00", "02:00"): [4],
+        ("09:15", "11:45"): [5],
+    }
+
+    # Home-all-day weekdays must not appear in any suggestion.
+    for sugg in suggestions:
+        assert 1 not in sugg["days"]
+        assert 6 not in sugg["days"]
+
+
 def test_suggest_schedules_merges_small_gaps_and_drops_blips():
     p = np.zeros(PRESENCE_SLOTS_PER_WEEK)
     p[_slot(2, 8):_slot(2, 10)] = 0.9
-    p[_slot(2, 10)] = 0.4                      # single-slot dip: merged over
-    p[_slot(2, 10, 30):_slot(2, 16)] = 0.9
-    p[_slot(4, 12)] = 0.9                      # isolated 30-min blip: dropped
+    # 45-min dip (3 slots, < 1 h merge gap): merged over
+    p[_slot(2, 10, 45):_slot(2, 16)] = 0.9
+    # isolated 30-min blip (2 slots, < 1 h min block): dropped
+    p[_slot(4, 12):_slot(4, 12, 30)] = 0.9
     suggestions = suggest_schedules(_model_from_p(p))
 
     aways = [s for s in suggestions if s["type"] == "away"]

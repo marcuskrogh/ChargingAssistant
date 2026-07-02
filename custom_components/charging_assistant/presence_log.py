@@ -4,7 +4,8 @@ Keeps an extended (months-long) event log of the car-connected sensor,
 independent of the 7-day plot history buffer. Two kinds of events land here:
 
 - transition events, recorded the moment the sensor flips, and
-- heartbeat events, recorded at every coordinator refresh.
+- heartbeat events, recorded on the locked quarter-hour wall-clock grid
+  (00:00, 00:15, 00:30, ...).
 
 Heartbeats let the learner tell "state held for hours" apart from "Home
 Assistant was off for hours": reconstruction treats any gap longer than
@@ -24,7 +25,9 @@ STORAGE_VERSION = 1
 PRESENCE_SAVE_DELAY_S = 30.0
 # Same-state events closer together than this are thinned out so heartbeats
 # do not bloat the log (transitions always change state, so they always land).
-MIN_SAME_STATE_SPACING_S = 25 * 60
+# Slightly under the locked 15-min heartbeat grid so every quarter-hour
+# sample is kept.
+MIN_SAME_STATE_SPACING_S = 12 * 60
 
 
 def storage_key(entry_id: str) -> str:

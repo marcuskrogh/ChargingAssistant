@@ -100,7 +100,7 @@ from .controller import EVChargingController, MPCConfig, MPCSolution
 from .electricity_price import build_price_forecast, extract_currency
 from .history_store import PlotHistoryStore
 from .presence_log import PresenceLog, PresenceModelStore, parse_event_ts
-from .schedule_learner import suggest_schedules, train_model
+from .schedule_learner import MODEL_VERSION, suggest_schedules, train_model
 from .schedule_model import (
     is_schedule_skipped,
     migrate_schedules,
@@ -221,6 +221,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._presence_model_store = PresenceModelStore(hass, entry.entry_id)
         self._presence_model: Optional[Dict[str, Any]] = None
         self._unsub_presence_sensor: Optional[Callable[[], None]] = None
+        self._unsub_presence_heartbeat: Optional[Callable[[], None]] = None
         self._unsub_nightly_training: Optional[Callable[[], None]] = None
 
         # Build battery model and MPC controller
@@ -279,6 +280,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         """Register entity listeners so late-loading integrations are picked up."""
         self._async_setup_price_entity_listener()
         self._async_setup_presence_listener()
+        self._async_setup_presence_heartbeat()
         self._async_setup_nightly_training()
 
     def async_shutdown_listeners(self) -> None:
@@ -289,6 +291,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if self._unsub_presence_sensor:
             self._unsub_presence_sensor()
             self._unsub_presence_sensor = None
+        if self._unsub_presence_heartbeat:
+            self._unsub_presence_heartbeat()
+            self._unsub_presence_heartbeat = None
         if self._unsub_nightly_training:
             self._unsub_nightly_training()
             self._unsub_nightly_training = None
@@ -335,6 +340,31 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self.hass,
             [self._car_connected_sensor],
             _on_plugged_changed,
+        )
+
+    def _async_setup_presence_heartbeat(self) -> None:
+        """Sample the plugged-in state on the locked quarter-hour grid.
+
+        The heartbeat runs at exactly 00:00, 00:15, 00:30, ... wall-clock —
+        the same fixed grid the learner reconstructs and predicts on —
+        independent of the (configurable) MPC update cadence. Only real
+        sensor readings are logged, so HA-offline periods stay visible as
+        gaps instead of being extrapolated.
+        """
+        if self._unsub_presence_heartbeat:
+            return
+
+        @callback
+        def _on_presence_heartbeat(_now) -> None:
+            sample = self._read_presence_sample()
+            if sample is not None:
+                self._presence_log.record(sample, ha_dt.now())
+
+        self._unsub_presence_heartbeat = async_track_time_change(
+            self.hass,
+            _on_presence_heartbeat,
+            minute=[0, 15, 30, 45],
+            second=0,
         )
 
     def _async_setup_nightly_training(self) -> None:
@@ -421,12 +451,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._car_connected = self._read_car_connected()
         self._battery.soc = self._current_soc_pct / 100.0
         self._battery.soc_min = self._min_soc_pct / 100.0
-
-        # Heartbeat for the schedule learner: only real sensor readings are
-        # logged, so gaps (sensor/HA down) stay visible as unknown periods.
-        presence_sample = self._read_presence_sample()
-        if presence_sample is not None:
-            self._presence_log.record(presence_sample, now)
 
         # 2. Build price forecast whenever a price entity is configured
         adder: float = self._price_net_tariff + self._price_spot_surcharge
@@ -1068,7 +1092,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     async def async_train_presence_model_if_stale(self, max_age_hours: float = 24.0) -> None:
         """Train at startup when the persisted model is missing or outdated."""
         model = self._presence_model
-        if model:
+        if model and model.get("version") == MODEL_VERSION:
             trained_at = parse_event_ts(model.get("trained_at"))
             if trained_at is not None:
                 age_h = (ha_dt.now() - trained_at).total_seconds() / 3600.0

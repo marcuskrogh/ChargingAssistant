@@ -214,16 +214,21 @@ export function formatLearnedStatus(learned) {
   return `Ready — trained ${when} from ${days} days of data · retrains nightly.`;
 }
 
+// Locked learner grid: 15-minute wall-clock slots (00:00, 00:15, ...).
+// Mirrors PRESENCE_SLOT_MINUTES / PRESENCE_SLOTS_PER_DAY in const.py.
+const LEARNED_SLOT_MINUTES = 15;
+const LEARNED_SLOTS_PER_DAY = 96;
+
 /**
- * 7×48 away-probability heatmap for the learned week.
+ * 7×96 away-probability heatmap for the learned week.
  * Sequential single-hue ramp on the away-blue timeline token; the darker the
  * cell, the more likely the car is plugged in at home.
  */
 export function buildLearnedHeatmapHtml(model) {
   const probs = Array.isArray(model?.p_away) ? model.p_away : [];
-  const slotsPerDay = model?.slots_per_day || 48;
+  const slotsPerDay = LEARNED_SLOTS_PER_DAY;
   if (probs.length !== 7 * slotsPerDay) return '';
-  const slotMinutes = Math.round(1440 / slotsPerDay);
+  const slotMinutes = LEARNED_SLOT_MINUTES;
 
   const rows = DAY_NAMES.map((dayName, day) => {
     const cells = [];

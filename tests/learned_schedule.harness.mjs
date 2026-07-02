@@ -27,12 +27,14 @@ function createContainer() {
   };
 }
 
-const SLOTS_PER_WEEK = 336;
+// Locked learner grid: 15-min slots, 96/day, 672/week.
+const SLOTS_PER_DAY = 96;
+const SLOTS_PER_WEEK = 7 * SLOTS_PER_DAY;
 
 function readyLearnedPayload() {
   const pAway = new Array(SLOTS_PER_WEEK).fill(0.05);
   for (let day = 0; day < 5; day++) {
-    for (let s = 16; s < 32; s++) pAway[day * 48 + s] = 0.92; // 08:00–16:00
+    for (let s = 8 * 4; s < 16 * 4; s++) pAway[day * SLOTS_PER_DAY + s] = 0.92; // 08:00–16:00
   }
   return {
     available: true,
@@ -40,7 +42,7 @@ function readyLearnedPayload() {
       ready: true,
       status: 'ready',
       trained_at: '2026-06-30T02:15:00+00:00',
-      slots_per_day: 48,
+      slots_per_day: SLOTS_PER_DAY,
       observed_days: 28,
       coverage: 0.97,
       p_away: pAway,
@@ -104,9 +106,16 @@ async function main() {
   assert(heatmap.includes('sch-heatmap'), 'heatmap should render');
   const rowCount = (heatmap.match(/sch-heatmap__row/g) || []).length;
   assert(rowCount === 7, `heatmap should have 7 day rows, got ${rowCount}`);
-  assert(heatmap.includes('Mon 08:00–08:30 · away 92%'), 'heatmap cells should carry tooltips');
+  const cellCount = (heatmap.match(/class="sch-heatmap__cell"/g) || []).length;
+  assert(cellCount === SLOTS_PER_WEEK, `heatmap should have ${SLOTS_PER_WEEK} cells, got ${cellCount}`);
+  assert(heatmap.includes('Mon 08:00–08:15 · away 92%'), 'heatmap cells should carry 15-min tooltips');
   assert(heatmap.includes('Plugged in'), 'heatmap should include the ramp legend');
   assert(buildLearnedHeatmapHtml({ p_away: [0.5, 0.5] }) === '', 'wrong-length model should render nothing');
+  // The grid is locked: a legacy 30-min (336-slot) model must not render.
+  assert(
+    buildLearnedHeatmapHtml({ p_away: new Array(336).fill(0.5), slots_per_day: 48 }) === '',
+    'legacy 30-min-grid model should render nothing',
+  );
   assert(buildLearnedHeatmapHtml(null) === '', 'missing model should render nothing');
 
   // ── renderSchedule integration ─────────────────────────────────────────

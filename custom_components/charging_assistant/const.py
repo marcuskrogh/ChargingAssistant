@@ -108,9 +108,12 @@ HISTORY_BUFFER_SIZE = 336            # 7 days x 48 steps/day at 30-min steps
 # ---------------------------------------------------------------------------
 # Self-learning schedule prediction (presence logging + weekly model)
 # ---------------------------------------------------------------------------
-PRESENCE_SLOT_MINUTES = 30                     # weekly grid resolution
-PRESENCE_SLOTS_PER_DAY = 24 * 60 // PRESENCE_SLOT_MINUTES
-PRESENCE_SLOTS_PER_WEEK = 7 * PRESENCE_SLOTS_PER_DAY
+# Sample and classifier grid: LOCKED to 15-minute wall-clock slots
+# (00:00, 00:15, 00:30, ...). This is not configurable — the presence
+# heartbeat, dataset reconstruction, model, and heatmap all share it.
+PRESENCE_SLOT_MINUTES = 15
+PRESENCE_SLOTS_PER_DAY = 24 * 60 // PRESENCE_SLOT_MINUTES   # 96
+PRESENCE_SLOTS_PER_WEEK = 7 * PRESENCE_SLOTS_PER_DAY        # 672
 PRESENCE_RETENTION_DAYS = 90                   # raw event log retention
 PRESENCE_MAX_EVENTS = 20000                    # hard cap on stored events
 PRESENCE_MAX_GAP_S = 2 * 3600                  # slot unknown when last event older than this
@@ -123,8 +126,8 @@ LEARNING_PRIOR_WEIGHT = 2.0                    # pseudo-evidence pulling p towar
 # at the 0.5 prior, and the kernel-smoothed probability crosses 0.5 at the
 # true block edge, so 0.5 recovers exact window boundaries.
 LEARNING_AWAY_THRESHOLD = 0.5
-LEARNING_MIN_BLOCK_SLOTS = 2                   # drop away runs shorter than 1 h
-LEARNING_MERGE_GAP_SLOTS = 2                   # merge away runs separated by < 1 h
+LEARNING_MIN_BLOCK_SLOTS = 4                   # drop away runs shorter than 1 h
+LEARNING_MERGE_GAP_SLOTS = 4                   # merge away runs separated by < 1 h
 LEARNING_TRAIN_HOUR = 2                        # nightly retrain at 02:15 local time
 LEARNING_TRAIN_MINUTE = 15
 

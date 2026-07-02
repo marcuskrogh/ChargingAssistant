@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -16,19 +16,42 @@ from tests.test_coordinator import (
 )
 
 
-def _prepare(coord: ChargingAssistantCoordinator) -> None:
-    coord._controller.solve = MagicMock(return_value=_make_solution())
-    coord._price_forecast = [0.12] * 12
+async def _setup_with_heartbeat(coord: ChargingAssistantCoordinator):
+    """Register listeners and capture the quarter-hour heartbeat callback."""
+    captured = {}
+
+    def _capture_time_change(_hass, cb, **kwargs):
+        if kwargs.get("minute") == [0, 15, 30, 45]:
+            captured["heartbeat"] = cb
+            captured["kwargs"] = kwargs
+        return MagicMock()
+
+    with patch(
+        "custom_components.charging_assistant.coordinator.async_track_time_change",
+        side_effect=_capture_time_change,
+    ):
+        await coord.async_setup_listeners()
+    return captured
 
 
 @pytest.mark.asyncio
-async def test_update_records_presence_heartbeat():
+async def test_heartbeat_registered_on_locked_quarter_hour_grid():
     hass = _make_hass(car_connected=True)
-    entry = _make_entry()
-    coord = ChargingAssistantCoordinator(hass, entry)
-    _prepare(coord)
+    coord = ChargingAssistantCoordinator(hass, _make_entry())
 
-    await coord._async_update_data()
+    captured = await _setup_with_heartbeat(coord)
+
+    assert "heartbeat" in captured
+    assert captured["kwargs"] == {"minute": [0, 15, 30, 45], "second": 0}
+
+
+@pytest.mark.asyncio
+async def test_heartbeat_records_presence_sample():
+    hass = _make_hass(car_connected=True)
+    coord = ChargingAssistantCoordinator(hass, _make_entry())
+    captured = await _setup_with_heartbeat(coord)
+
+    captured["heartbeat"](NOW)
 
     events = coord._presence_log.events()
     assert len(events) == 1
@@ -36,26 +59,24 @@ async def test_update_records_presence_heartbeat():
 
 
 @pytest.mark.asyncio
-async def test_update_skips_presence_without_sensor():
+async def test_heartbeat_skips_presence_without_sensor():
     hass = _make_hass(car_connected=True)
-    entry = _make_entry(car_connected_sensor="")
-    coord = ChargingAssistantCoordinator(hass, entry)
-    _prepare(coord)
+    coord = ChargingAssistantCoordinator(hass, _make_entry(car_connected_sensor=""))
+    captured = await _setup_with_heartbeat(coord)
 
-    await coord._async_update_data()
+    captured["heartbeat"](NOW)
 
     assert coord._presence_log.events() == []
 
 
 @pytest.mark.asyncio
-async def test_update_skips_presence_when_sensor_unavailable():
+async def test_heartbeat_skips_presence_when_sensor_unavailable():
     hass = _make_hass(car_connected=True)
-    entry = _make_entry()
-    coord = ChargingAssistantCoordinator(hass, entry)
-    _prepare(coord)
+    coord = ChargingAssistantCoordinator(hass, _make_entry())
+    captured = await _setup_with_heartbeat(coord)
     hass.states.get.side_effect = lambda entity_id: None
 
-    await coord._async_update_data()
+    captured["heartbeat"](NOW)
 
     assert coord._presence_log.events() == []
 
@@ -90,9 +111,10 @@ def test_get_learned_schedule_suggestions_use_target_soc():
     coord._presence_model = {
         "ready": True,
         "status": "ready",
-        "slots_per_day": 48,
-        "p_away": [0.9 if 0 * 48 + 16 <= i < 0 * 48 + 32 else 0.1 for i in range(336)],
-        "confidence": [0.8] * 336,
+        "slots_per_day": 96,
+        # Away Monday 08:00–16:00 on the locked 15-min grid (7×96 slots)
+        "p_away": [0.9 if 8 * 4 <= i < 16 * 4 else 0.1 for i in range(672)],
+        "confidence": [0.8] * 672,
     }
 
     payload = coord.get_learned_schedule()
@@ -119,14 +141,35 @@ async def test_train_presence_model_persists_result():
 
 @pytest.mark.asyncio
 async def test_train_if_stale_skips_fresh_model():
+    from custom_components.charging_assistant.schedule_learner import MODEL_VERSION
+
     hass = _make_hass()
     entry = _make_entry()
     coord = ChargingAssistantCoordinator(hass, entry)
-    coord._presence_model = {"trained_at": (NOW - timedelta(hours=2)).isoformat()}
+    coord._presence_model = {
+        "version": MODEL_VERSION,
+        "trained_at": (NOW - timedelta(hours=2)).isoformat(),
+    }
     coord.async_train_presence_model = AsyncMock()
 
     await coord.async_train_presence_model_if_stale()
     coord.async_train_presence_model.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_train_if_stale_retrains_on_model_version_mismatch():
+    """A fresh model from an older grid layout must be retrained, not kept."""
+    hass = _make_hass()
+    entry = _make_entry()
+    coord = ChargingAssistantCoordinator(hass, entry)
+    coord._presence_model = {
+        "version": 1,   # pre-lock 30-min grid
+        "trained_at": (NOW - timedelta(hours=1)).isoformat(),
+    }
+    coord.async_train_presence_model = AsyncMock()
+
+    await coord.async_train_presence_model_if_stale()
+    coord.async_train_presence_model.assert_awaited_once()
 
 
 @pytest.mark.asyncio

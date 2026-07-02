@@ -5,7 +5,8 @@ presence event log and converts the learned probabilities into suggested
 schedule entries (away windows + departures) in the normal schedule format.
 
 The classifier is a recency-weighted, kernel-smoothed empirical estimate on
-the 30-minute weekly grid: a Gaussian-process-flavoured non-parametric model
+the locked 15-minute weekly grid (00:00, 00:15, 00:30, ... — 7 x 96 = 672
+slots, non-configurable): a Gaussian-process-flavoured non-parametric model
 rather than a parametric neural net. It is dependency-free (numpy only),
 trains in milliseconds, cannot diverge, and yields calibrated probabilities
 with only a few weeks of data. The kernel bandwidth is re-fitted on every
@@ -39,7 +40,9 @@ from .const import (
 )
 from .presence_log import parse_event_ts
 
-MODEL_VERSION = 1
+# Bump when the model layout changes (v2: grid locked to 15-min slots);
+# persisted models with another version are retrained at startup.
+MODEL_VERSION = 2
 
 STATUS_NO_DATA = "no_data"
 STATUS_COLLECTING = "collecting"
@@ -53,7 +56,7 @@ def _coerce_aware(dt: datetime) -> datetime:
 
 
 # ---------------------------------------------------------------------------
-# Dataset reconstruction — week-length batches on the 30-min grid
+# Dataset reconstruction — week-length batches on the locked 15-min grid
 # ---------------------------------------------------------------------------
 
 def build_weekly_dataset(
@@ -63,10 +66,10 @@ def build_weekly_dataset(
     retention_days: int = PRESENCE_RETENTION_DAYS,
     max_gap_s: float = PRESENCE_MAX_GAP_S,
 ) -> Dict[str, np.ndarray]:
-    """Reconstruct half-hour slot labels from the presence event log.
+    """Reconstruct quarter-hour slot labels from the presence event log.
 
     Returns parallel arrays over *observed* slots only:
-      ``slot``     — slot-of-week index 0..335 (local wall-clock time)
+      ``slot``     — slot-of-week index 0..671 (local wall-clock time)
       ``away``     — 1.0 when the car was not plugged in
       ``age_days`` — age of the slot midpoint relative to ``now``
       ``week``     — week batch index (0 = most recent week)
@@ -94,7 +97,7 @@ def build_weekly_dataset(
     ev_ts = np.array([item[0] for item in parsed])
     ev_connected = np.array([item[1] for item in parsed], dtype=bool)
 
-    # Walk half-hour slots backwards from "now" in local wall-clock time so
+    # Walk quarter-hour slots backwards from "now" in local wall-clock time so
     # slot-of-week indices line up with the user's clock (and the MPC grid).
     grid_end = now.replace(
         minute=(now.minute // PRESENCE_SLOT_MINUTES) * PRESENCE_SLOT_MINUTES,
@@ -188,7 +191,13 @@ def _select_bandwidth(
     bandwidths: Sequence[float],
     prior_weight: float,
 ) -> float:
-    """Pick the kernel bandwidth by leave-one-week-out log-loss."""
+    """Pick the kernel bandwidth by leave-one-week-out log-loss.
+
+    The loss is class-balanced (mean of the per-class mean log-losses):
+    away slots are usually a small minority of the week, and an aggregate
+    loss would let the home majority reward over-smoothing that blurs the
+    edges of short or overnight away windows.
+    """
     n_weeks = weight.shape[1]
     default = bandwidths[len(bandwidths) // 2]
     if n_weeks < 2:
@@ -200,8 +209,8 @@ def _select_bandwidth(
     best_loss = np.inf
     for bandwidth in bandwidths:
         kernel = _kernel_matrix(bandwidth)
-        loss = 0.0
-        loss_weight = 0.0
+        loss_away = loss_home = 0.0
+        weight_away = weight_home = 0.0
         for wk in range(n_weeks):
             held_weight = weight[:, wk]
             mask = held_weight > 0
@@ -215,13 +224,22 @@ def _select_bandwidth(
             )
             y = weighted_away[mask, wk] / held_weight[mask]
             p_clipped = np.clip(p[mask], 1e-6, 1.0 - 1e-6)
-            loss += -float(np.sum(
-                held_weight[mask]
-                * (y * np.log(p_clipped) + (1.0 - y) * np.log(1.0 - p_clipped))
-            ))
-            loss_weight += float(held_weight[mask].sum())
-        if loss_weight > 0 and loss / loss_weight < best_loss:
-            best_loss = loss / loss_weight
+            w = held_weight[mask]
+            loss_away += -float(np.sum(w * y * np.log(p_clipped)))
+            loss_home += -float(np.sum(w * (1.0 - y) * np.log(1.0 - p_clipped)))
+            weight_away += float(np.sum(w * y))
+            weight_home += float(np.sum(w * (1.0 - y)))
+
+        parts = []
+        if weight_away > 0:
+            parts.append(loss_away / weight_away)
+        if weight_home > 0:
+            parts.append(loss_home / weight_home)
+        if not parts:
+            continue
+        balanced = sum(parts) / len(parts)
+        if balanced < best_loss:
+            best_loss = balanced
             best_bw = float(bandwidth)
     return best_bw
 
