@@ -86,7 +86,7 @@ class TestMigrateSchedules:
         assert dep[CONF_SCHEDULE_RECURRING] is True
         assert dep[CONF_SCHEDULE_DAYS] == [0, 1, 2, 3, 4]
         assert dep[CONF_SCHEDULE_TIME] == "07:30"
-        assert dep[CONF_SCHEDULE_TARGET_SOC] == 85.0
+        assert CONF_SCHEDULE_TARGET_SOC not in dep
         assert away[CONF_SCHEDULE_DAYS] == [0, 1, 2, 3, 4]
         assert away[CONF_SCHEDULE_AWAY_START] == "08:00"
         assert away[CONF_SCHEDULE_AWAY_END] == "17:00"
@@ -112,6 +112,7 @@ class TestMigrateSchedules:
         result = migrate_schedules(typed)
         assert len(result) == 1
         assert result[0][CONF_SCHEDULE_ID] == "fixed-id"
+        assert CONF_SCHEDULE_TARGET_SOC not in result[0]
 
 
 class TestMigrateSkipDates:
@@ -158,12 +159,13 @@ class TestScheduleOccurrences:
             CONF_SCHEDULE_TIME: "07:00",
             CONF_SCHEDULE_TARGET_SOC: 80,
         })
+        assert CONF_SCHEDULE_TARGET_SOC not in sched
         occ = schedule_occurrences(sched, date(2026, 6, 29), 7)
         assert len(occ) == 1
         assert occ[0]["date"] == "2026-06-29"
         assert occ[0]["type"] == SCHEDULE_TYPE_DEPARTURE
         assert occ[0]["time"] == "07:00"
-        assert occ[0]["target_soc"] == 80.0
+        assert "target_soc" not in occ[0]
 
     def test_one_off_departure_on_exact_date(self):
         sched = validate_schedule({

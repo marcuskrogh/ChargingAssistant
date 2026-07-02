@@ -3086,6 +3086,17 @@ input[type="checkbox"].toggle:checked::after {
   margin: -8px 0 0;
 }
 
+.sch-config__oneoff-target {
+  margin-top: 8px;
+}
+
+.sch-config__oneoff-target summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
 .sch-config__days {
   display: flex;
   flex-wrap: wrap;

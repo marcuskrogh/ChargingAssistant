@@ -339,14 +339,14 @@ function todayOccurrences(state) {
   return all.filter(o => (o.date || today) === today);
 }
 
-function formatOccurrenceDetail(occ) {
+function formatOccurrenceDetail(occ, defaultTargetSoc = 80) {
   if (occ.type === 'away') {
     const start = occ.away_start || '—';
     const end = occ.away_end || '—';
     return `${start} – ${end}`;
   }
   const time = occ.time || '—';
-  const target = Math.round(occ.target_soc ?? 80);
+  const target = Math.round(occ.target_soc ?? defaultTargetSoc);
   return `${time} → ${target}%`;
 }
 
@@ -410,6 +410,7 @@ function buildTodayScheduleCard(state) {
       </div>`;
   }
 
+  const defaultTargetSoc = state.target_soc_pct ?? 80;
   const items = occurrences.map(occ => {
     const scheduleId = occ.schedule_id || '';
     const skipped = isOccurrenceSkipped(scheduleId, today, state);
@@ -428,7 +429,7 @@ function buildTodayScheduleCard(state) {
         <div class="ov-today-item__main">
           <span class="ov-today-item__type">${typeLabel}</span>
           ${nameHtml}
-          <span class="ov-today-item__detail">${formatOccurrenceDetail(occ)}</span>
+          <span class="ov-today-item__detail">${formatOccurrenceDetail(occ, defaultTargetSoc)}</span>
           ${skippedBadge}
         </div>
         <div class="ov-today-item__actions">
