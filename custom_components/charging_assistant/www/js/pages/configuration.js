@@ -24,48 +24,59 @@ import { buildSmartChargingControl } from './overview.js';
 
 // ---------------------------------------------------------------------------
 // Teal line-art icons (same design language as the panel logo: teal strokes on
-// a transparent background, no fills).
+// a transparent background). The vehicle icon's filled bolt deliberately
+// echoes the filled bolt of the app logo; everything else is stroke-only.
 // ---------------------------------------------------------------------------
 
 const TEAL = '#00d4aa';
 
 const ICONS = {
+  // Side-view EV: continuous roofline, wheel cut-outs in the rocker line,
+  // brand bolt on the door.
   vehicle: `<svg viewBox="0 0 100 100" aria-hidden="true">
-    <path d="M16 62 L22 42 C24 36 28 34 34 34 H66 C72 34 76 36 78 42 L84 62 V74 H16 Z"
-      fill="none" stroke="${TEAL}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="30" cy="74" r="7" fill="none" stroke="${TEAL}" stroke-width="5"/>
-    <circle cx="70" cy="74" r="7" fill="none" stroke="${TEAL}" stroke-width="5"/>
-    <path d="M53 40 L44 54 H50 L47 64 L58 50 H51 Z" fill="none" stroke="${TEAL}" stroke-width="4"
-      stroke-linejoin="round" stroke-linecap="round" opacity="0.7"/>
+    <path d="M13 66 V59 Q13 54.5 17.5 53.5 L30 50.5 L39.5 38.5 Q42.5 35 47 35 H58 Q62.5 35 65.5 38.5 L74 50.5 L82.5 53.5 Q87 54.5 87 59 V66"
+      fill="none" stroke="${TEAL}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M13 66 H17.5 M40.5 66 H59.5 M82.5 66 H87"
+      fill="none" stroke="${TEAL}" stroke-width="5.5" stroke-linecap="round"/>
+    <circle cx="29" cy="68" r="8" fill="none" stroke="${TEAL}" stroke-width="5"/>
+    <circle cx="71" cy="68" r="8" fill="none" stroke="${TEAL}" stroke-width="5"/>
+    <path d="M54.8 43 L46 54 H51.3 L49.8 61 L59.5 49.3 H53.7 Z" fill="${TEAL}" opacity="0.9"/>
   </svg>`,
+  // Mains plug: two prongs, rounded body, trailing cable.
   sensors: `<svg viewBox="0 0 100 100" aria-hidden="true">
-    <path d="M38 30 V18 M62 30 V18" stroke="${TEAL}" stroke-width="6" stroke-linecap="round"/>
-    <path d="M30 30 H70 V48 A20 20 0 0 1 50 68 A20 20 0 0 1 30 48 Z"
-      fill="none" stroke="${TEAL}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="M50 68 V78 C50 84 46 86 40 86" fill="none" stroke="${TEAL}" stroke-width="5"
+    <path d="M38 27 V15 M62 27 V15" fill="none" stroke="${TEAL}" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M33 27 H67 Q71 27 71 31 V45 A21 21 0 0 1 29 45 V31 Q29 27 33 27 Z"
+      fill="none" stroke="${TEAL}" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M50 66 V73 Q50 80 43 80 H33" fill="none" stroke="${TEAL}" stroke-width="4.5"
       stroke-linecap="round" opacity="0.6"/>
   </svg>`,
+  // Hourly spot price: axes with a piecewise-constant price line.
   price: `<svg viewBox="0 0 100 100" aria-hidden="true">
-    <line x1="20" y1="18" x2="20" y2="80" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
-    <line x1="20" y1="80" x2="84" y2="80" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
-    <polyline points="26,40 40,40 40,58 54,58 54,32 68,32 68,66 82,66"
-      fill="none" stroke="${TEAL}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M20 20 V78 M20 78 H84" fill="none" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
+    <polyline points="27,64 38,64 38,44 50,44 50,56 62,56 62,30 73,30 73,64 84,64"
+      fill="none" stroke="${TEAL}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`,
+  // Battery: charge bars at the current level, dotted marker at the target.
   targets: `<svg viewBox="0 0 100 100" aria-hidden="true">
-    <circle cx="50" cy="50" r="32" fill="none" stroke="${TEAL}" stroke-width="6"/>
-    <circle cx="50" cy="50" r="18" fill="none" stroke="${TEAL}" stroke-width="5" opacity="0.7"/>
-    <circle cx="50" cy="50" r="5" fill="none" stroke="${TEAL}" stroke-width="4" opacity="0.55"/>
+    <rect x="13" y="35" width="60" height="30" rx="7" fill="none" stroke="${TEAL}" stroke-width="5.5"/>
+    <path d="M80 44 V56" fill="none" stroke="${TEAL}" stroke-width="6.5" stroke-linecap="round"/>
+    <path d="M24.5 44.5 V55.5 M34.5 44.5 V55.5" fill="none" stroke="${TEAL}" stroke-width="5.5"
+      stroke-linecap="round" opacity="0.55"/>
+    <path d="M58 41 V59" fill="none" stroke="${TEAL}" stroke-width="4.5" stroke-linecap="round"
+      stroke-dasharray="2 5.5" opacity="0.95"/>
   </svg>`,
+  // Monitor with a trend line on screen.
   display: `<svg viewBox="0 0 100 100" aria-hidden="true">
-    <line x1="20" y1="18" x2="20" y2="80" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
-    <line x1="20" y1="80" x2="84" y2="80" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
-    <polyline points="26,66 44,48 58,58 82,28" fill="none" stroke="${TEAL}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-    <polyline points="26,74 44,64 58,70 82,52" fill="none" stroke="${TEAL}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 6" opacity="0.55"/>
+    <rect x="15" y="21" width="70" height="48" rx="6" fill="none" stroke="${TEAL}" stroke-width="5.5"/>
+    <polyline points="26,58 40,42 52,50 74,31" fill="none" stroke="${TEAL}" stroke-width="5"
+      stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M50 69 V77 M38 77 H62" fill="none" stroke="${TEAL}" stroke-width="5"
+      stroke-linecap="round" opacity="0.6"/>
   </svg>`,
+  // Power symbol: precise open arc (35° gap each side of vertical) + stem.
   system: `<svg viewBox="0 0 100 100" aria-hidden="true">
-    <circle cx="50" cy="54" r="24" fill="none" stroke="${TEAL}" stroke-width="6"
-      stroke-dasharray="106 45" stroke-dashoffset="-28" stroke-linecap="round"/>
-    <line x1="50" y1="20" x2="50" y2="50" stroke="${TEAL}" stroke-width="6" stroke-linecap="round"/>
+    <path d="M63.2 36.2 A23 23 0 1 1 36.8 36.2" fill="none" stroke="${TEAL}" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M50 19 V47" fill="none" stroke="${TEAL}" stroke-width="5.5" stroke-linecap="round"/>
   </svg>`,
 };
 
