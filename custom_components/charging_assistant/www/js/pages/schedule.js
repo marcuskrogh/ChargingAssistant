@@ -184,6 +184,88 @@ export function formatScheduleSummary(sched) {
   return `${prefix}${days} · ${time} → ${soc}%`;
 }
 
+// ── Learned schedule (self-learning model) ──────────────────────────────────
+
+/**
+ * One-line status for the learned-schedule card.
+ */
+export function formatLearnedStatus(learned) {
+  if (!learned) return 'Learned schedule is unavailable.';
+  if (!learned.available) {
+    return 'Set a car plugged-in sensor on the Configuration page to learn your weekly schedule from usage.';
+  }
+  const model = learned.model;
+  const logDays = Math.floor(learned.log?.span_days ?? 0);
+  if (!model || model.status === 'no_data') {
+    return `Collecting plugged-in data — ${logDays} day${logDays === 1 ? '' : 's'} logged so far.`;
+  }
+  const needDays = Math.ceil(model.min_days ?? learned.min_days ?? 14);
+  const needCov = Math.round(100 * (model.min_coverage ?? learned.min_coverage ?? 0.25));
+  if (!model.ready) {
+    const days = Math.floor(model.observed_days ?? 0);
+    const cov = Math.round(100 * (model.coverage ?? 0));
+    return `Learning your weekly pattern — ${days} of ${needDays} days observed · ${cov}% of the week covered (needs ${needCov}%).`;
+  }
+  const trained = model.trained_at ? new Date(model.trained_at) : null;
+  const when = trained && !isNaN(trained.getTime())
+    ? trained.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : '';
+  const days = Math.round(model.observed_days ?? 0);
+  return `Ready — trained ${when} from ${days} days of data · retrains nightly.`;
+}
+
+/**
+ * 7×48 away-probability heatmap for the learned week.
+ * Sequential single-hue ramp on the away-blue timeline token; the darker the
+ * cell, the more likely the car is plugged in at home.
+ */
+export function buildLearnedHeatmapHtml(model) {
+  const probs = Array.isArray(model?.p_away) ? model.p_away : [];
+  const slotsPerDay = model?.slots_per_day || 48;
+  if (probs.length !== 7 * slotsPerDay) return '';
+  const slotMinutes = Math.round(1440 / slotsPerDay);
+
+  const rows = DAY_NAMES.map((dayName, day) => {
+    const cells = [];
+    for (let s = 0; s < slotsPerDay; s++) {
+      const p = Math.max(0, Math.min(1, Number(probs[day * slotsPerDay + s]) || 0));
+      const alpha = (0.04 + 0.86 * p).toFixed(3);
+      const startMin = s * slotMinutes;
+      const endMin = startMin + slotMinutes;
+      const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      cells.push(`<div class="sch-heatmap__cell" style="background:rgba(118,146,214,${alpha})"
+        title="${dayName} ${fmt(startMin)}–${fmt(endMin)} · away ${Math.round(p * 100)}%"></div>`);
+    }
+    return `
+      <div class="sch-heatmap__row">
+        <span class="sch-heatmap__day">${dayName}</span>
+        <div class="sch-heatmap__cells">${cells.join('')}</div>
+      </div>`;
+  }).join('');
+
+  const ticks = [0, 6, 12, 18, 24].map((h) => {
+    const pct = (h / 24) * 100;
+    let transform = 'translateX(-50%)';
+    if (h === 0) transform = 'translateX(0)';
+    else if (h === 24) transform = 'translateX(-100%)';
+    return `<span class="sch-timeline__axis-tick" style="left:${pct}%;transform:${transform}">${String(h % 24).padStart(2, '0')}:00</span>`;
+  }).join('');
+
+  return `
+    <div class="sch-heatmap" role="img" aria-label="Learned weekly away-probability heatmap">
+      <div class="sch-heatmap__axis-row">
+        <span class="sch-heatmap__day"></span>
+        <div class="sch-timeline__axis sch-heatmap__axis">${ticks}</div>
+      </div>
+      ${rows}
+      <div class="sch-heatmap__legend">
+        <span>Plugged in</span>
+        <span class="sch-heatmap__ramp" aria-hidden="true"></span>
+        <span>Away</span>
+      </div>
+    </div>`;
+}
+
 // ── Time helpers ───────────────────────────────────────────────────────────
 
 function parseTimeToMinutes(hhmm) {
@@ -534,6 +616,7 @@ export async function renderSchedule(container, state, conn, options = {}) {
 
   let schedules = [];
   let scheduleSkips = [];
+  let learned = null;
 
   try {
     schedules = (await conn.getSchedules()) || [];
@@ -547,6 +630,9 @@ export async function renderSchedule(container, state, conn, options = {}) {
       const skipsResult = await conn.getScheduleSkips();
       if (Array.isArray(skipsResult)) scheduleSkips = skipsResult;
     }
+    if (typeof conn.getLearnedSchedule === 'function') {
+      learned = await conn.getLearnedSchedule();
+    }
   } catch (e) {
     console.warn('[schedule] load failed:', e);
   }
@@ -554,6 +640,7 @@ export async function renderSchedule(container, state, conn, options = {}) {
   let configOpen = false;
   let configDraft = null;
   let configIsEdit = false;
+  let learnedOpen = false;
 
   function findSchedule(id) {
     return schedules.find((s) => s.id === id || s.schedule_id === id);
@@ -639,6 +726,111 @@ export async function renderSchedule(container, state, conn, options = {}) {
     });
   }
 
+  function buildLearnedOverlayHtml() {
+    const model = learned?.model;
+    const suggestions = Array.isArray(learned?.suggestions) ? learned.suggestions : [];
+
+    const suggList = suggestions.length
+      ? suggestions.map((sugg, i) => {
+          const typeLabel = sugg.type === 'away' ? 'Away' : 'Departure';
+          const conf = Number.isFinite(sugg.confidence)
+            ? `<span class="sch-learned__conf" title="Model confidence">${Math.round(sugg.confidence * 100)}%</span>`
+            : '';
+          return `
+            <label class="sch-learned__sugg">
+              <input type="checkbox" class="sch-learned-sugg-check" data-index="${i}" checked>
+              <span class="sch-list-item__type">${typeLabel}</span>
+              <span class="sch-list-item__summary">${formatScheduleSummary(sugg)}</span>
+              ${conf}
+            </label>`;
+        }).join('')
+      : '<p class="sch-section__empty">No clear weekly pattern found yet — the model has no slots above the away threshold.</p>';
+
+    return `
+      <div class="sch-config-overlay sch-learned-overlay" role="dialog" aria-modal="true" aria-label="Suggested weekly schedule">
+        <div class="sch-config-card card">
+          <div class="card-header">
+            <span class="card-title">Suggested weekly schedule</span>
+            <button type="button" class="btn-icon sch-learned-close" aria-label="Close">×</button>
+          </div>
+          <div class="card-body sch-config__body">
+            ${buildLearnedHeatmapHtml(model)}
+            <p class="sch-learned__hint">Suggestions are added alongside your existing schedules — you can edit or delete them afterwards.</p>
+            <div class="sch-learned__suggs">${suggList}</div>
+          </div>
+          <div class="sch-config__actions">
+            <button type="button" class="btn-secondary btn-sm sch-learned-retrain">Retrain now</button>
+            <div class="sch-config__actions-right">
+              <button type="button" class="btn-secondary sch-learned-cancel">Cancel</button>
+              <button type="button" class="btn-primary sch-learned-apply" ${suggestions.length ? '' : 'disabled'}>Apply selected</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function closeLearned() {
+    learnedOpen = false;
+    redraw();
+  }
+
+  function wireLearnedOverlay() {
+    const overlay = container.querySelector('.sch-learned-overlay');
+    if (!overlay) return;
+
+    overlay.querySelector('.sch-learned-close')?.addEventListener('click', closeLearned);
+    overlay.querySelector('.sch-learned-cancel')?.addEventListener('click', closeLearned);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeLearned();
+    });
+
+    overlay.querySelector('.sch-learned-retrain')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Training…';
+      const result = typeof conn.trainScheduleModel === 'function'
+        ? await conn.trainScheduleModel()
+        : null;
+      if (result) {
+        learned = result;
+        showToast('Schedule model retrained.');
+      } else {
+        showToast('Failed to retrain the schedule model.', 'error');
+      }
+      redraw();
+    });
+
+    overlay.querySelector('.sch-learned-apply')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const suggestions = Array.isArray(learned?.suggestions) ? learned.suggestions : [];
+      const chosen = [];
+      overlay.querySelectorAll('.sch-learned-sugg-check').forEach((cb) => {
+        if (!cb.checked) return;
+        const sugg = suggestions[parseInt(cb.dataset.index, 10)];
+        if (!sugg) return;
+        // The confidence score is preview metadata, not schedule config.
+        const { confidence, ...entry } = sugg;
+        chosen.push({ ...entry, id: generateScheduleId() });
+      });
+      if (!chosen.length) {
+        showToast('Select at least one suggestion to apply.', 'error');
+        return;
+      }
+      schedules = schedules.concat(chosen);
+      btn.disabled = true;
+      try {
+        await conn.saveSchedules(schedules);
+        showToast(`Applied ${chosen.length} suggested schedule${chosen.length === 1 ? '' : 's'}.`);
+        learnedOpen = false;
+      } catch {
+        showToast('Failed to apply suggestions.', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+      redraw();
+    });
+  }
+
   function wireTimelineClicks() {
     container.querySelectorAll(
       '.sch-timeline__away-band, .sch-timeline__dep-marker',
@@ -675,6 +867,9 @@ export async function renderSchedule(container, state, conn, options = {}) {
       ? buildConfigCardHtml(configDraft, configIsEdit)
       : '';
 
+    const learnedReady = Boolean(learned?.model?.ready);
+    const learnedHtml = learnedOpen ? buildLearnedOverlayHtml() : '';
+
     container.innerHTML = `
       <header class="sch-page-header">
         <h2 class="sch-page-title">Schedules</h2>
@@ -698,7 +893,16 @@ export async function renderSchedule(container, state, conn, options = {}) {
         <div class="sch-list">${awayList}</div>
       </section>
 
+      <section class="sch-section sch-learned">
+        <div class="sch-section__head">
+          <h3 class="sch-section__title">Learned schedule</h3>
+          <button type="button" class="btn-secondary btn-sm" id="btn-suggest-schedule" ${learnedReady ? '' : 'disabled'}>Suggest schedule</button>
+        </div>
+        <p class="sch-learned__status">${formatLearnedStatus(learned)}</p>
+      </section>
+
       ${configHtml}
+      ${learnedHtml}
     `;
 
     container.querySelector('#btn-add-departure')?.addEventListener('click', () => {
@@ -709,9 +913,15 @@ export async function renderSchedule(container, state, conn, options = {}) {
       openConfig(newAwayDraft(), false);
     });
 
+    container.querySelector('#btn-suggest-schedule')?.addEventListener('click', () => {
+      learnedOpen = true;
+      redraw();
+    });
+
     wireTimelineClicks();
     wireListClicks();
     wireConfigCard();
+    wireLearnedOverlay();
   }
 
   redraw();
@@ -730,7 +940,7 @@ export async function renderSchedule(container, state, conn, options = {}) {
   // in place and skip the refresh entirely while an overlay is open.
   return {
     update(newState) {
-      if (configOpen) return;
+      if (configOpen || learnedOpen) return;
       if (Array.isArray(newState?.schedule_skips)) {
         scheduleSkips = newState.schedule_skips;
         redraw();

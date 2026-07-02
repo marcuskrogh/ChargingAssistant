@@ -1,0 +1,243 @@
+"""Tests for the self-learning weekly schedule model."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pytest
+
+try:
+    from custom_components.charging_assistant.const import (
+        PRESENCE_SLOTS_PER_DAY,
+        PRESENCE_SLOTS_PER_WEEK,
+    )
+    from custom_components.charging_assistant.schedule_learner import (
+        STATUS_COLLECTING,
+        STATUS_NO_DATA,
+        STATUS_READY,
+        build_weekly_dataset,
+        suggest_schedules,
+        train_model,
+    )
+except ImportError:
+    pytest.skip(
+        "Charging Assistant package not bootstrapped (run full test suite)",
+        allow_module_level=True,
+    )
+
+# A Wednesday evening, so the most recent week batch is partial.
+NOW = datetime(2026, 7, 1, 21, 0, tzinfo=timezone.utc)
+
+
+def _synthetic_events(
+    now: datetime,
+    *,
+    days: int = 28,
+    away_days=(0, 1, 2, 3, 4),
+    away_start_h: int = 8,
+    away_end_h: int = 16,
+    step_min: int = 30,
+):
+    """Plugged in at home except during a recurring weekday away window."""
+    events = []
+    t = now - timedelta(days=days)
+    while t < now:
+        away = t.weekday() in away_days and away_start_h <= t.hour < away_end_h
+        events.append({"t": t.isoformat(), "connected": not away})
+        t += timedelta(minutes=step_min)
+    return events
+
+
+def _slot(day: int, hour: int, minute: int = 0) -> int:
+    return day * PRESENCE_SLOTS_PER_DAY + hour * 2 + minute // 30
+
+
+# ---------------------------------------------------------------------------
+# Dataset reconstruction
+# ---------------------------------------------------------------------------
+
+def test_build_weekly_dataset_labels_away_slots():
+    events = _synthetic_events(NOW, days=7)
+    dataset = build_weekly_dataset(events, NOW)
+    assert dataset["slot"].size > 300
+
+    # Monday 12:00 slots must be labelled away, Monday 03:00 plugged in.
+    away_by_slot = {}
+    for slot, away in zip(dataset["slot"], dataset["away"]):
+        away_by_slot.setdefault(int(slot), []).append(float(away))
+    assert np.mean(away_by_slot[_slot(0, 12)]) == 1.0
+    assert np.mean(away_by_slot[_slot(0, 3)]) == 0.0
+    assert np.mean(away_by_slot[_slot(5, 12)]) == 0.0
+
+
+def test_build_weekly_dataset_masks_gaps_as_unknown():
+    events = _synthetic_events(NOW, days=7)
+    # Drop all events in a 12 h window: those slots must be missing, not
+    # extrapolated from the last state before the gap.
+    gap_start = NOW - timedelta(days=3)
+    gap_end = gap_start + timedelta(hours=12)
+    filtered = [
+        e for e in events
+        if not (gap_start <= datetime.fromisoformat(e["t"]) < gap_end)
+    ]
+    full = build_weekly_dataset(events, NOW)
+    gappy = build_weekly_dataset(filtered, NOW)
+    # 12 h at 30-min slots = 24 slots; a couple around the gap edges may
+    # still be covered by the staleness window.
+    assert full["slot"].size - gappy["slot"].size >= 18
+
+
+def test_build_weekly_dataset_empty_events():
+    dataset = build_weekly_dataset([], NOW)
+    assert dataset["slot"].size == 0
+
+
+def test_build_weekly_dataset_week_batches():
+    events = _synthetic_events(NOW, days=21)
+    dataset = build_weekly_dataset(events, NOW)
+    assert int(dataset["week"].max()) == 2
+    # Most recent observations belong to week batch 0.
+    newest = dataset["week"][np.argmin(dataset["age_days"])]
+    assert int(newest) == 0
+
+
+# ---------------------------------------------------------------------------
+# Training
+# ---------------------------------------------------------------------------
+
+def test_train_model_no_data():
+    model = train_model([], NOW)
+    assert model["ready"] is False
+    assert model["status"] == STATUS_NO_DATA
+
+
+def test_train_model_collecting_with_short_history():
+    events = _synthetic_events(NOW, days=5)
+    model = train_model(events, NOW)
+    assert model["ready"] is False
+    assert model["status"] == STATUS_COLLECTING
+    assert 0 < model["observed_days"] < 14
+
+
+def test_train_model_learns_weekly_pattern():
+    events = _synthetic_events(NOW, days=28)
+    model = train_model(events, NOW)
+    assert model["ready"] is True
+    assert model["status"] == STATUS_READY
+    assert len(model["p_away"]) == PRESENCE_SLOTS_PER_WEEK
+    assert len(model["confidence"]) == PRESENCE_SLOTS_PER_WEEK
+
+    p = model["p_away"]
+    assert p[_slot(0, 12)] > 0.8       # Monday noon: away
+    assert p[_slot(0, 3)] < 0.2        # Monday night: home
+    assert p[_slot(5, 12)] < 0.2       # Saturday noon: home
+    assert model["confidence"][_slot(0, 12)] > 0.5
+
+
+def test_train_model_tracks_schedule_change():
+    """Recency weighting must favour the new pattern over the old one."""
+    old = _synthetic_events(
+        NOW - timedelta(days=21), days=35, away_start_h=8, away_end_h=16,
+    )
+    new = _synthetic_events(NOW, days=21, away_start_h=12, away_end_h=20)
+    model = train_model(old + new, NOW)
+    assert model["ready"] is True
+    p = model["p_away"]
+    # 18:00 is away only in the new pattern; 09:00 only in the old one.
+    # Despite fewer weeks of new data, recency weighting must tip the
+    # balance to the new pattern on both slots.
+    assert p[_slot(1, 18)] > 0.5
+    assert p[_slot(1, 9)] < 0.5
+    assert p[_slot(1, 18)] > p[_slot(1, 9)]
+
+
+# ---------------------------------------------------------------------------
+# Suggestions
+# ---------------------------------------------------------------------------
+
+def test_suggest_schedules_from_trained_model():
+    events = _synthetic_events(NOW, days=28)
+    model = train_model(events, NOW)
+    suggestions = suggest_schedules(model, target_soc=85.0)
+    assert suggestions
+
+    departures = [s for s in suggestions if s["type"] == "departure"]
+    aways = [s for s in suggestions if s["type"] == "away"]
+    assert departures and aways
+
+    dep_days = sorted({d for s in departures for d in s["days"]})
+    assert dep_days == [0, 1, 2, 3, 4]
+    for s in departures:
+        assert s["time"] == "08:00"
+        assert s["target_soc"] == 85.0
+        assert s["source"] == "learned"
+        assert 0.0 <= s["confidence"] <= 1.0
+
+    away_days = sorted({d for s in aways for d in s["days"]})
+    assert away_days == [0, 1, 2, 3, 4]
+    for s in aways:
+        assert s["away_start"] == "08:00"
+        assert s["away_end"] == "16:00"
+
+
+def test_suggest_schedules_requires_ready_model():
+    assert suggest_schedules(None) == []
+    assert suggest_schedules({"ready": False, "status": STATUS_COLLECTING}) == []
+    assert suggest_schedules({"ready": True, "p_away": [0.9] * 10}) == []
+
+
+def _model_from_p(p_away):
+    return {
+        "ready": True,
+        "status": STATUS_READY,
+        "slots_per_day": PRESENCE_SLOTS_PER_DAY,
+        "p_away": list(p_away),
+        "confidence": [0.9] * PRESENCE_SLOTS_PER_WEEK,
+    }
+
+
+def test_suggest_schedules_overnight_window_splits_at_midnight():
+    p = np.zeros(PRESENCE_SLOTS_PER_WEEK)
+    p[_slot(0, 22):_slot(1, 6)] = 0.95  # Monday 22:00 → Tuesday 06:00
+    suggestions = suggest_schedules(_model_from_p(p))
+
+    departures = [s for s in suggestions if s["type"] == "departure"]
+    assert len(departures) == 1
+    assert departures[0]["days"] == [0]
+    assert departures[0]["time"] == "22:00"
+
+    aways = {(s["away_start"], s["away_end"]): s["days"] for s in suggestions if s["type"] == "away"}
+    assert aways[("22:00", "00:00")] == [0]   # overnight convention: start > end
+    assert aways[("00:00", "06:00")] == [1]
+
+
+def test_suggest_schedules_handles_week_wraparound():
+    p = np.zeros(PRESENCE_SLOTS_PER_WEEK)
+    p[_slot(6, 22):] = 0.95   # Sunday 22:00 → end of week
+    p[:_slot(0, 6)] = 0.95    # → Monday 06:00
+    suggestions = suggest_schedules(_model_from_p(p))
+
+    departures = [s for s in suggestions if s["type"] == "departure"]
+    assert len(departures) == 1
+    assert departures[0]["days"] == [6]
+    assert departures[0]["time"] == "22:00"
+
+    aways = {(s["away_start"], s["away_end"]): s["days"] for s in suggestions if s["type"] == "away"}
+    assert aways[("22:00", "00:00")] == [6]
+    assert aways[("00:00", "06:00")] == [0]
+
+
+def test_suggest_schedules_merges_small_gaps_and_drops_blips():
+    p = np.zeros(PRESENCE_SLOTS_PER_WEEK)
+    p[_slot(2, 8):_slot(2, 10)] = 0.9
+    p[_slot(2, 10)] = 0.4                      # single-slot dip: merged over
+    p[_slot(2, 10, 30):_slot(2, 16)] = 0.9
+    p[_slot(4, 12)] = 0.9                      # isolated 30-min blip: dropped
+    suggestions = suggest_schedules(_model_from_p(p))
+
+    aways = [s for s in suggestions if s["type"] == "away"]
+    assert len(aways) == 1
+    assert aways[0]["days"] == [2]
+    assert aways[0]["away_start"] == "08:00"
+    assert aways[0]["away_end"] == "16:00"

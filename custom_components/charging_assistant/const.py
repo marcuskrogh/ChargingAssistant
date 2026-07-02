@@ -106,6 +106,29 @@ UI_REFRESH_INTERVAL = 60             # seconds between fast UI refreshes (no MPC
 HISTORY_BUFFER_SIZE = 336            # 7 days x 48 steps/day at 30-min steps
 
 # ---------------------------------------------------------------------------
+# Self-learning schedule prediction (presence logging + weekly model)
+# ---------------------------------------------------------------------------
+PRESENCE_SLOT_MINUTES = 30                     # weekly grid resolution
+PRESENCE_SLOTS_PER_DAY = 24 * 60 // PRESENCE_SLOT_MINUTES
+PRESENCE_SLOTS_PER_WEEK = 7 * PRESENCE_SLOTS_PER_DAY
+PRESENCE_RETENTION_DAYS = 90                   # raw event log retention
+PRESENCE_MAX_EVENTS = 20000                    # hard cap on stored events
+PRESENCE_MAX_GAP_S = 2 * 3600                  # slot unknown when last event older than this
+LEARNING_MIN_DAYS = 14.0                       # readiness: minimum observed data span
+LEARNING_MIN_COVERAGE = 0.25                   # readiness: min fraction of weekly slots observed
+LEARNING_RECENCY_HALF_LIFE_DAYS = 21.0         # observation weight halves every 3 weeks
+LEARNING_BANDWIDTHS_HOURS = (0.75, 1.5, 3.0)   # kernel bandwidth CV grid
+LEARNING_PRIOR_WEIGHT = 2.0                    # pseudo-evidence pulling p toward 0.5
+# Away decision boundary. Strictly greater-than: unobserved slots sit exactly
+# at the 0.5 prior, and the kernel-smoothed probability crosses 0.5 at the
+# true block edge, so 0.5 recovers exact window boundaries.
+LEARNING_AWAY_THRESHOLD = 0.5
+LEARNING_MIN_BLOCK_SLOTS = 2                   # drop away runs shorter than 1 h
+LEARNING_MERGE_GAP_SLOTS = 2                   # merge away runs separated by < 1 h
+LEARNING_TRAIN_HOUR = 2                        # nightly retrain at 02:15 local time
+LEARNING_TRAIN_MINUTE = 15
+
+# ---------------------------------------------------------------------------
 # Services
 # ---------------------------------------------------------------------------
 SERVICE_SET_SMART_CHARGING = "set_smart_charging"
@@ -121,7 +144,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "22"   # bump on every frontend change
+PANEL_VERSION = "23"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

@@ -3136,6 +3136,137 @@ input[type="checkbox"].toggle:checked::after {
   color: var(--text-primary);
 }
 
+/* ── Learned schedule (self-learning model) ─────────────────────────────── */
+
+.sch-learned__status {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.sch-learned-overlay .sch-config-card {
+  max-width: 560px;
+}
+
+.sch-learned-close {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.sch-learned-close:hover {
+  color: var(--text-primary);
+}
+
+.sch-learned__hint {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 0;
+}
+
+.sch-learned__suggs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sch-learned__sugg {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.sch-learned__sugg input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.sch-learned__sugg .sch-list-item__type {
+  flex: 0 0 72px;
+}
+
+.sch-learned__sugg .sch-list-item__summary {
+  flex: 1;
+}
+
+.sch-learned__conf {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+}
+
+/* Weekly away-probability heatmap: sequential single-hue ramp on the
+   away-blue timeline token (dark = plugged in, bright = away). */
+.sch-heatmap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px;
+  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+}
+
+.sch-heatmap__axis-row,
+.sch-heatmap__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sch-heatmap__axis {
+  flex: 1;
+}
+
+.sch-heatmap__day {
+  flex: 0 0 30px;
+  font-size: 10px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+  text-align: right;
+}
+
+.sch-heatmap__cells {
+  display: flex;
+  flex: 1;
+  gap: 1px;
+  height: 14px;
+}
+
+.sch-heatmap__cell {
+  flex: 1;
+  border-radius: 1px;
+  min-width: 0;
+}
+
+.sch-heatmap__legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.sch-heatmap__ramp {
+  width: 72px;
+  height: 8px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(118, 146, 214, 0.04), rgba(118, 146, 214, 0.9));
+}
+
 /* ── Responsive additions ───────────────────────────────────────────────── */
 
 @media (max-width: 1080px) {
