@@ -53,7 +53,6 @@ def migrate_schedules(raw: list) -> list:
         enabled = sched.get(CONF_SCHEDULE_ENABLED, True)
         days = sched.get(CONF_SCHEDULE_DAYS, list(range(7)))
         time_str = sched.get(CONF_SCHEDULE_TIME, "07:00")
-        target_soc = sched.get(CONF_SCHEDULE_TARGET_SOC, 80)
 
         departure = {
             CONF_SCHEDULE_ID: _new_id(),
@@ -62,7 +61,6 @@ def migrate_schedules(raw: list) -> list:
             CONF_SCHEDULE_RECURRING: True,
             CONF_SCHEDULE_DAYS: days,
             CONF_SCHEDULE_TIME: time_str,
-            CONF_SCHEDULE_TARGET_SOC: target_soc,
         }
         result.append(validate_schedule(departure))
 
@@ -105,27 +103,28 @@ def validate_schedule(sched: dict) -> dict:
     if sched_type == SCHEDULE_TYPE_DEPARTURE:
         recurring = bool(out.get(CONF_SCHEDULE_RECURRING, True))
         out[CONF_SCHEDULE_RECURRING] = recurring
-        out[CONF_SCHEDULE_TARGET_SOC] = float(out.get(CONF_SCHEDULE_TARGET_SOC, 80))
         if recurring:
+            out.pop(CONF_SCHEDULE_TARGET_SOC, None)
             days = out.get(CONF_SCHEDULE_DAYS, list(range(7)))
             out[CONF_SCHEDULE_DAYS] = [int(d) for d in days]
             out[CONF_SCHEDULE_TIME] = str(out.get(CONF_SCHEDULE_TIME, "07:00"))
         else:
             out[CONF_SCHEDULE_DATETIME] = str(out[CONF_SCHEDULE_DATETIME])
+            if CONF_SCHEDULE_TARGET_SOC in out:
+                out[CONF_SCHEDULE_TARGET_SOC] = float(out[CONF_SCHEDULE_TARGET_SOC])
+            else:
+                out.pop(CONF_SCHEDULE_TARGET_SOC, None)
     elif sched_type == SCHEDULE_TYPE_AWAY:
         days = out.get(CONF_SCHEDULE_DAYS, list(range(7)))
         out[CONF_SCHEDULE_DAYS] = [int(d) for d in days]
         out[CONF_SCHEDULE_AWAY_START] = str(out.get(CONF_SCHEDULE_AWAY_START, "08:00"))
         out[CONF_SCHEDULE_AWAY_END] = str(out.get(CONF_SCHEDULE_AWAY_END, "16:00"))
-        # Optional: require the car charged for the away period. When set, the
-        # MPC gets a departure constraint (target_soc) at away_start; when not,
-        # only the standing minimum-SoC bound applies.
+        # Optional: treat away start as a departure for MPC planning. Target SoC
+        # comes from the integration's configured value, not this schedule entry.
         departure_at_start = bool(out.get(CONF_SCHEDULE_DEPARTURE_AT_START, False))
         out[CONF_SCHEDULE_DEPARTURE_AT_START] = departure_at_start
-        if departure_at_start:
-            out[CONF_SCHEDULE_TARGET_SOC] = float(out.get(CONF_SCHEDULE_TARGET_SOC, 80))
-        else:
-            out.pop(CONF_SCHEDULE_TARGET_SOC, None)
+        # Away schedules always use the integration's configured target SoC.
+        out.pop(CONF_SCHEDULE_TARGET_SOC, None)
 
     return out
 
@@ -172,7 +171,6 @@ def schedule_occurrences(
                     SKIP_DATE: date_str,
                     CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
                     CONF_SCHEDULE_TIME: sched.get(CONF_SCHEDULE_TIME, "07:00"),
-                    CONF_SCHEDULE_TARGET_SOC: sched.get(CONF_SCHEDULE_TARGET_SOC),
                 })
             else:
                 dt_str = sched.get(CONF_SCHEDULE_DATETIME, "")
@@ -182,14 +180,16 @@ def schedule_occurrences(
                     continue
                 if dep_dt.date() != d:
                     continue
-                occurrences.append({
+                occ: Dict[str, Any] = {
                     SKIP_SCHEDULE_ID: schedule_id,
                     SKIP_DATE: date_str,
                     CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
                     CONF_SCHEDULE_TIME: dep_dt.strftime("%H:%M"),
-                    CONF_SCHEDULE_TARGET_SOC: sched.get(CONF_SCHEDULE_TARGET_SOC),
                     CONF_SCHEDULE_DATETIME: dt_str,
-                })
+                }
+                if CONF_SCHEDULE_TARGET_SOC in sched:
+                    occ[CONF_SCHEDULE_TARGET_SOC] = sched[CONF_SCHEDULE_TARGET_SOC]
+                occurrences.append(occ)
         elif sched_type == SCHEDULE_TYPE_AWAY:
             if d.weekday() not in sched.get(CONF_SCHEDULE_DAYS, []):
                 continue
@@ -203,8 +203,6 @@ def schedule_occurrences(
                     sched.get(CONF_SCHEDULE_DEPARTURE_AT_START, False)
                 ),
             }
-            if occurrence[CONF_SCHEDULE_DEPARTURE_AT_START]:
-                occurrence[CONF_SCHEDULE_TARGET_SOC] = sched.get(CONF_SCHEDULE_TARGET_SOC)
             occurrences.append(occurrence)
 
     return occurrences

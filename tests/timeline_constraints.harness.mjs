@@ -56,12 +56,14 @@ async function main() {
   const typed = computeTimelineConstraints({
     schedules: typedSchedules,
     schedule_skips: [],
+    target_soc_pct: 85,
   }, domainStart, domainEnd);
 
   assert(typed.away.length >= 1, 'typed away window should be detected on timeline');
   assert(typed.away[0].scheduleId === 'away-timeline-1', 'typed away should carry scheduleId');
   assert(typed.departures.length >= 1, 'typed departure marker should be detected');
   assert(typed.departures[0].scheduleId === 'dep-timeline-1', 'typed departure should carry scheduleId');
+  assert(typed.departures[0].label.includes('85%'), 'recurring departure should use configured target SoC');
 
   // Legacy combined row still supported.
   const legacy = computeTimelineConstraints({

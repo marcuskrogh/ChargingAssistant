@@ -777,6 +777,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
     Array.isArray(state.schedule_skip_dates) ? state.schedule_skip_dates : [],
   );
   const scheduleSkips = Array.isArray(state.schedule_skips) ? state.schedule_skips : [];
+  const defaultTargetSoc = state.target_soc_pct ?? 80;
 
   const dayStart = new Date(domainStartMs);
   dayStart.setHours(0, 0, 0, 0);
@@ -808,7 +809,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
         if (sch.time) {
           const depMs = combineDateAndTime(day, sch.time);
           _pushDepartureMarker(
-            departures, depMs, sch.target_soc, scheduleId,
+            departures, depMs, sch.target_soc ?? defaultTargetSoc, scheduleId,
             domainStartMs, domainEndMs,
           );
         }
@@ -825,7 +826,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
         if (sch.departure_at_start === true) {
           const depMs = combineDateAndTime(day, sch.away_start || '08:00');
           _pushDepartureMarker(
-            departures, depMs, sch.target_soc ?? 80, scheduleId,
+            departures, depMs, defaultTargetSoc, scheduleId,
             domainStartMs, domainEndMs,
           );
         }
@@ -839,7 +840,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
           if (!days.includes(weekday)) continue;
           const depMs = combineDateAndTime(day, sch.time || '07:00');
           _pushDepartureMarker(
-            departures, depMs, sch.target_soc, scheduleId,
+            departures, depMs, defaultTargetSoc, scheduleId,
             domainStartMs, domainEndMs,
           );
         } else {
@@ -848,7 +849,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
             const depDay = new Date(depMs);
             if (_dateStrFromDay(depDay) !== dateStr) continue;
             _pushDepartureMarker(
-              departures, depMs, sch.target_soc, scheduleId,
+              departures, depMs, sch.target_soc ?? defaultTargetSoc, scheduleId,
               domainStartMs, domainEndMs,
             );
           }

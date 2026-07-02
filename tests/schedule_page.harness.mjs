@@ -84,7 +84,7 @@ async function main() {
   );
 
   const depSummary = formatScheduleSummary(schedules[0]);
-  assert(depSummary.includes('85%'), 'formatScheduleSummary should include target SoC');
+  assert(!depSummary.includes('85%'), 'recurring departure summary should not include per-schedule target');
   assert(depSummary.includes('07:30'), 'formatScheduleSummary should include departure time');
 
   const awaySummary = formatScheduleSummary(schedules[1]);
@@ -94,7 +94,7 @@ async function main() {
   const domainStart = today.getTime();
   const domainEnd = domainStart + 24 * 3600000;
   const { away, departures } = computeTimelineConstraints(
-    { schedules, schedule_skips: [] },
+    { schedules, schedule_skips: [], target_soc_pct: 85 },
     domainStart,
     domainEnd,
   );
@@ -138,22 +138,21 @@ async function main() {
     away_start: '09:00',
     away_end: '17:00',
     departure_at_start: true,
-    target_soc: 90,
   };
 
   const awayDepSummary = formatScheduleSummary(awayDep);
-  assert(awayDepSummary.includes('dep → 90%'), 'away summary should show departure target when flagged');
-  assert(!formatScheduleSummary(schedules[1]).includes('dep →'), 'plain away summary should not show a departure');
+  assert(awayDepSummary.includes('dep at start'), 'away summary should show departure-at-start when flagged');
+  assert(!formatScheduleSummary(schedules[1]).includes('dep at start'), 'plain away summary should not show a departure');
 
-  const awayDepOccs = expandSchedulesForRange([awayDep], today, 1, []);
+  const awayDepOccs = expandSchedulesForRange([awayDep], today, 1, [], 80);
   assert(awayDepOccs.length === 1, 'flagged away schedule should expand to one occurrence');
   assert(awayDepOccs[0].departure_at_start === true, 'away occurrence should carry departure_at_start');
-  assert(awayDepOccs[0].target_soc === 90, 'away occurrence should carry the departure target');
+  assert(awayDepOccs[0].target_soc === 80, 'away occurrence should use configured default target');
   const plainAwayOccs = expandSchedulesForRange([schedules[1]], today, 1, []);
   assert(plainAwayOccs[0].departure_at_start === false, 'plain away occurrence should not flag a departure');
 
   const awayDepConstraints = computeTimelineConstraints(
-    { schedules: [awayDep], schedule_skips: [] },
+    { schedules: [awayDep], schedule_skips: [], target_soc_pct: 80 },
     domainStart,
     domainEnd,
   );

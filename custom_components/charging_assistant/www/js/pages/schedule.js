@@ -43,7 +43,7 @@ function isScheduleSkipped(scheduleId, dateStr, skips) {
  * Expand schedules into concrete occurrences over a date range (client-side).
  * Mirrors backend schedule_occurrences; filters per-schedule skips.
  */
-export function expandSchedulesForRange(schedules, startDate, numDays, skips = []) {
+export function expandSchedulesForRange(schedules, startDate, numDays, skips = [], defaultTargetSoc = 80) {
   const out = [];
   const start = startDate instanceof Date ? new Date(startDate) : new Date(startDate);
   start.setHours(0, 0, 0, 0);
@@ -95,7 +95,7 @@ export function expandSchedulesForRange(schedules, startDate, numDays, skips = [
           away_end: raw.away_end || '16:00',
           departure_at_start: raw.departure_at_start === true,
         };
-        if (occ.departure_at_start) occ.target_soc = raw.target_soc ?? 80;
+        if (occ.departure_at_start) occ.target_soc = defaultTargetSoc;
         out.push(occ);
         continue;
       }
@@ -110,14 +110,13 @@ export function expandSchedulesForRange(schedules, startDate, numDays, skips = [
             type: 'departure',
             date: dateStr,
             time: raw.time || '07:00',
-            target_soc: raw.target_soc ?? 80,
           });
         } else {
           const dtStr = raw.datetime || '';
           const depDt = dtStr ? new Date(dtStr) : null;
           if (!depDt || isNaN(depDt.getTime())) continue;
           if (dateStrFromDate(depDt) !== dateStr) continue;
-          out.push({
+          const occ = {
             schedule_id: scheduleId,
             type: 'departure',
             date: dateStr,
@@ -126,9 +125,11 @@ export function expandSchedulesForRange(schedules, startDate, numDays, skips = [
               minute: '2-digit',
               hour12: false,
             }),
-            target_soc: raw.target_soc ?? 80,
             datetime: dtStr,
-          });
+          };
+          if (raw.target_soc != null) occ.target_soc = raw.target_soc;
+          else occ.target_soc = defaultTargetSoc;
+          out.push(occ);
         }
       }
     }
@@ -159,19 +160,16 @@ function compressDays(days) {
 /**
  * One-line summary for a schedule list item.
  */
-export function formatScheduleSummary(sched) {
+export function formatScheduleSummary(sched, defaultTargetSoc = 80) {
   const prefix = sched.enabled === false ? 'Off · ' : '';
   const schedType = sched.type || (sched.away_start && sched.away_end && !sched.time ? 'away' : 'departure');
 
   if (schedType === 'away') {
     const days = compressDays(sched.days || []);
-    const departure = sched.departure_at_start === true
-      ? ` · dep → ${Math.round(sched.target_soc ?? 80)}%`
-      : '';
+    const departure = sched.departure_at_start === true ? ' · dep at start' : '';
     return `${prefix}${days} · away ${sched.away_start || '08:00'}–${sched.away_end || '16:00'}${departure}`;
   }
 
-  const soc = Math.round(sched.target_soc ?? 80);
   if (sched.recurring === false && sched.datetime) {
     const dt = new Date(sched.datetime);
     if (!isNaN(dt.getTime())) {
@@ -181,13 +179,16 @@ export function formatScheduleSummary(sched) {
         minute: '2-digit',
         hour12: false,
       });
-      return `${prefix}${datePart} ${timePart} → ${soc}%`;
+      if (sched.target_soc != null) {
+        return `${prefix}${datePart} ${timePart} → ${Math.round(sched.target_soc)}%`;
+      }
+      return `${prefix}${datePart} ${timePart}`;
     }
   }
 
   const days = compressDays(sched.days || []);
   const time = sched.time || '07:00';
-  return `${prefix}${days} · ${time} → ${soc}%`;
+  return `${prefix}${days} · ${time}`;
 }
 
 // ── Learned schedule (self-learning model) ──────────────────────────────────
@@ -335,11 +336,11 @@ function buildAxisHtml() {
     </div>`;
 }
 
-function buildTimelineHtml(schedules, skips) {
+function buildTimelineHtml(schedules, skips, defaultTargetSoc = 80) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayStr = dateStrFromDate(today);
-  const occurrences = expandSchedulesForRange(schedules, today, TIMELINE_DAYS, skips);
+  const occurrences = expandSchedulesForRange(schedules, today, TIMELINE_DAYS, skips, defaultTargetSoc);
 
   const byDate = new Map();
   for (let i = 0; i < TIMELINE_DAYS; i++) {
@@ -358,7 +359,7 @@ function buildTimelineHtml(schedules, skips) {
           type: 'departure',
           date: occ.date,
           time: occ.away_start,
-          target_soc: occ.target_soc ?? 80,
+          target_soc: occ.target_soc ?? defaultTargetSoc,
         });
       }
     } else if (occ.type === 'departure') {
@@ -392,7 +393,7 @@ function buildTimelineHtml(schedules, skips) {
 
     const depMarkers = departures.map((occ) => {
       const left = minutesToPercent(parseTimeToMinutes(occ.time));
-      const soc = Math.round(occ.target_soc ?? 80);
+      const soc = Math.round(occ.target_soc ?? defaultTargetSoc);
       const sid = occ.schedule_id || '';
       const flagSide = left > 78 ? ' sch-timeline__dep-marker--flip' : '';
       return `<button type="button" class="sch-timeline__dep-marker${flagSide}"
@@ -439,7 +440,7 @@ function buildTimelineHtml(schedules, skips) {
 
 // ── List items ───────────────────────────────────────────────────────────────
 
-function scheduleListItemHtml(sched) {
+function scheduleListItemHtml(sched, defaultTargetSoc = 80) {
   const sid = sched.id || sched.schedule_id || '';
   const disabled = sched.enabled === false ? ' sch-list-item--disabled' : '';
   const typeLabel = sched.type === 'away' ? 'Away' : 'Departure';
@@ -447,7 +448,7 @@ function scheduleListItemHtml(sched) {
     <button type="button" class="sch-list-item card card--clickable${disabled}"
       data-schedule-id="${sid}">
       <span class="sch-list-item__type">${typeLabel}</span>
-      <span class="sch-list-item__summary">${formatScheduleSummary(sched)}</span>
+      <span class="sch-list-item__summary">${formatScheduleSummary(sched, defaultTargetSoc)}</span>
     </button>`;
 }
 
@@ -472,7 +473,7 @@ function dayCheckboxesHtml(prefix, selectedDays) {
   ).join('');
 }
 
-function buildConfigCardHtml(draft, isEdit) {
+function buildConfigCardHtml(draft, isEdit, defaultTargetSoc = 80) {
   const isAway = draft.type === 'away';
   const title = isEdit
     ? (isAway ? 'Edit away schedule' : 'Edit departure')
@@ -501,17 +502,13 @@ function buildConfigCardHtml(draft, isEdit) {
         <input type="checkbox" class="sch-config-dep-at-start" ${depAtStart ? 'checked' : ''}>
         <span>Departure at start</span>
       </label>
-      <p class="sch-config__help">Checked: the car is charged to the target SoC before the away
-        period begins. Unchecked: only the minimum SoC is guaranteed when the car leaves.</p>
-      <div class="sch-config__away-target" style="display:${depAtStart ? 'block' : 'none'}">
-        <div class="form-group">
-          <label class="form-label">Target SoC %</label>
-          <input type="number" class="form-input sch-config-away-soc" min="0" max="100" step="1"
-            value="${draft.target_soc ?? 80}">
-        </div>
-      </div>`;
+      <p class="sch-config__help">Checked: the optimizer treats the away start as a departure and
+        plans charging toward your configured target SoC (${defaultTargetSoc}%) when possible.
+        Unchecked: the optimizer only aims to keep SoC above your configured minimum — it does not
+        plan specifically for the away start.</p>`;
   } else {
     const recurring = draft.recurring !== false;
+    const hasCustomTarget = draft.target_soc != null;
     body = `
       <label class="sch-config__toggle">
         <input type="checkbox" class="sch-config-recurring" ${recurring ? 'checked' : ''}>
@@ -523,6 +520,7 @@ function buildConfigCardHtml(draft, isEdit) {
           <label class="form-label">Departure time</label>
           <input type="time" class="form-input sch-config-time" value="${draft.time || '07:00'}">
         </div>
+        <p class="sch-config__help">Uses your configured target SoC (${defaultTargetSoc}%).</p>
       </div>
       <div class="sch-config__oneoff-fields" style="display:${recurring ? 'none' : 'block'}">
         <div class="form-group">
@@ -530,11 +528,22 @@ function buildConfigCardHtml(draft, isEdit) {
           <input type="datetime-local" class="form-input sch-config-datetime"
             value="${toDatetimeLocalValue(draft.datetime) || defaultDatetimeLocal()}">
         </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Target SoC %</label>
-        <input type="number" class="form-input sch-config-soc" min="0" max="100" step="1"
-          value="${draft.target_soc ?? 80}">
+        <details class="sch-config__oneoff-target"${hasCustomTarget ? ' open' : ''}>
+          <summary>Target SoC for this trip (optional)</summary>
+          <p class="sch-config__help">By default this departure uses your configured target SoC
+            (${defaultTargetSoc}%). Override only for trips that need a different charge level.</p>
+          <label class="sch-config__toggle">
+            <input type="checkbox" class="sch-config-custom-target" ${hasCustomTarget ? 'checked' : ''}>
+            <span>Use a custom target SoC</span>
+          </label>
+          <div class="sch-config__custom-target-fields" style="display:${hasCustomTarget ? 'block' : 'none'}">
+            <div class="form-group">
+              <label class="form-label">Target SoC %</label>
+              <input type="number" class="form-input sch-config-soc" min="0" max="100" step="1"
+                value="${draft.target_soc ?? defaultTargetSoc}">
+            </div>
+          </div>
+        </details>
       </div>`;
   }
 
@@ -564,7 +573,7 @@ function buildConfigCardHtml(draft, isEdit) {
     </div>`;
 }
 
-function collectDraftFromCard(cardEl, draft) {
+function collectDraftFromCard(cardEl, draft, defaultTargetSoc = 80) {
   const enabled = cardEl.querySelector('.sch-config-enabled')?.checked ?? true;
   const out = { ...draft, enabled };
 
@@ -577,19 +586,13 @@ function collectDraftFromCard(cardEl, draft) {
     out.away_start = cardEl.querySelector('.sch-config-away-start')?.value || '08:00';
     out.away_end = cardEl.querySelector('.sch-config-away-end')?.value || '16:00';
     out.departure_at_start = cardEl.querySelector('.sch-config-dep-at-start')?.checked ?? false;
-    if (out.departure_at_start) {
-      const soc = parseFloat(cardEl.querySelector('.sch-config-away-soc')?.value ?? 80);
-      out.target_soc = isNaN(soc) ? 80 : soc;
-    } else {
-      delete out.target_soc;
-    }
+    delete out.target_soc;
     return out;
   }
 
   const recurring = cardEl.querySelector('.sch-config-recurring')?.checked ?? true;
   out.recurring = recurring;
-  const soc = parseFloat(cardEl.querySelector('.sch-config-soc')?.value ?? 80);
-  out.target_soc = isNaN(soc) ? 80 : soc;
+  delete out.target_soc;
 
   if (recurring) {
     const days = [];
@@ -604,6 +607,11 @@ function collectDraftFromCard(cardEl, draft) {
     out.datetime = fromDatetimeLocalValue(dtLocal);
     delete out.days;
     delete out.time;
+    const customTarget = cardEl.querySelector('.sch-config-custom-target')?.checked ?? false;
+    if (customTarget) {
+      const soc = parseFloat(cardEl.querySelector('.sch-config-soc')?.value ?? defaultTargetSoc);
+      out.target_soc = isNaN(soc) ? defaultTargetSoc : soc;
+    }
   }
 
   return out;
@@ -613,15 +621,8 @@ function validateDraft(draft) {
   if (draft.type === 'away') {
     if (!draft.days || draft.days.length === 0) return 'Select at least one weekday.';
     if (!draft.away_start || !draft.away_end) return 'Away start and end times are required.';
-    if (draft.departure_at_start === true) {
-      const soc = draft.target_soc;
-      if (soc == null || soc < 0 || soc > 100) return 'Target SoC must be between 0 and 100.';
-    }
     return null;
   }
-
-  const soc = draft.target_soc;
-  if (soc == null || soc < 0 || soc > 100) return 'Target SoC must be between 0 and 100.';
 
   if (draft.recurring !== false) {
     if (!draft.days || draft.days.length === 0) return 'Select at least one weekday.';
@@ -629,6 +630,10 @@ function validateDraft(draft) {
   } else {
     if (!draft.datetime) return 'Departure date and time are required.';
     if (isNaN(new Date(draft.datetime).getTime())) return 'Invalid departure date and time.';
+    if (draft.target_soc != null) {
+      const soc = draft.target_soc;
+      if (soc < 0 || soc > 100) return 'Target SoC must be between 0 and 100.';
+    }
   }
 
   return null;
@@ -641,7 +646,6 @@ function newDepartureDraft() {
     enabled: true,
     recurring: false,
     datetime: new Date().toISOString(),
-    target_soc: 80,
   };
 }
 
@@ -665,6 +669,7 @@ export async function renderSchedule(container, state, conn, options = {}) {
   let schedules = [];
   let scheduleSkips = [];
   let learned = null;
+  let defaultTargetSoc = 80;
 
   try {
     schedules = (await conn.getSchedules()) || [];
@@ -672,6 +677,9 @@ export async function renderSchedule(container, state, conn, options = {}) {
     if (panelState) {
       if (Array.isArray(panelState.schedule_skips)) {
         scheduleSkips = panelState.schedule_skips;
+      }
+      if (panelState.target_soc_pct != null) {
+        defaultTargetSoc = panelState.target_soc_pct;
       }
     }
     if (!scheduleSkips.length && typeof conn.getScheduleSkips === 'function') {
@@ -734,11 +742,11 @@ export async function renderSchedule(container, state, conn, options = {}) {
       });
     }
 
-    const depAtStartToggle = overlay.querySelector('.sch-config-dep-at-start');
-    const awayTargetFields = overlay.querySelector('.sch-config__away-target');
-    if (depAtStartToggle && awayTargetFields) {
-      depAtStartToggle.addEventListener('change', () => {
-        awayTargetFields.style.display = depAtStartToggle.checked ? 'block' : 'none';
+    const customTargetToggle = overlay.querySelector('.sch-config-custom-target');
+    const customTargetFields = overlay.querySelector('.sch-config__custom-target-fields');
+    if (customTargetToggle && customTargetFields) {
+      customTargetToggle.addEventListener('change', () => {
+        customTargetFields.style.display = customTargetToggle.checked ? 'block' : 'none';
       });
     }
 
@@ -757,7 +765,7 @@ export async function renderSchedule(container, state, conn, options = {}) {
 
     overlay.querySelector('.sch-config-save')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
-      const draft = collectDraftFromCard(overlay, configDraft);
+      const draft = collectDraftFromCard(overlay, configDraft, defaultTargetSoc);
       const err = validateDraft(draft);
       if (err) {
         showToast(err, 'error');
@@ -912,15 +920,15 @@ export async function renderSchedule(container, state, conn, options = {}) {
     const aways = schedulesByType(schedules, 'away');
 
     const depList = departures.length
-      ? departures.map((s) => scheduleListItemHtml(s)).join('')
+      ? departures.map((s) => scheduleListItemHtml(s, defaultTargetSoc)).join('')
       : '<p class="sch-section__empty">No departure schedules yet.</p>';
 
     const awayList = aways.length
-      ? aways.map((s) => scheduleListItemHtml(s)).join('')
+      ? aways.map((s) => scheduleListItemHtml(s, defaultTargetSoc)).join('')
       : '<p class="sch-section__empty">No away schedules yet.</p>';
 
     const configHtml = configOpen && configDraft
-      ? buildConfigCardHtml(configDraft, configIsEdit)
+      ? buildConfigCardHtml(configDraft, configIsEdit, defaultTargetSoc)
       : '';
 
     const learnedReady = Boolean(learned?.model?.ready);
@@ -931,7 +939,7 @@ export async function renderSchedule(container, state, conn, options = {}) {
         <h2 class="sch-page-title">Schedules</h2>
       </header>
 
-      ${buildTimelineHtml(schedules, scheduleSkips)}
+      ${buildTimelineHtml(schedules, scheduleSkips, defaultTargetSoc)}
 
       <section class="sch-section">
         <div class="sch-section__head">

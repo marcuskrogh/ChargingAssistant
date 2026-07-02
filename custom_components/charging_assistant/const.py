@@ -52,7 +52,7 @@ CONF_SCHEDULE_TARGET_SOC = "target_soc"  # % target SoC for this departure
 CONF_SCHEDULE_ENABLED = "enabled"    # bool: whether this schedule entry is active
 CONF_SCHEDULE_AWAY_START = "away_start"  # optional "HH:MM" start of away/unavailable window
 CONF_SCHEDULE_AWAY_END = "away_end"      # optional "HH:MM" end of away/unavailable window
-CONF_SCHEDULE_DEPARTURE_AT_START = "departure_at_start"  # away only: charge to target_soc by away_start
+CONF_SCHEDULE_DEPARTURE_AT_START = "departure_at_start"  # away only: MPC departure at away_start
 CONF_PERSISTED_SKIP_DATES = "persisted_skip_dates"  # legacy: YYYY-MM-DD whole-day skips
 CONF_PERSISTED_SCHEDULE_SKIPS = "persisted_schedule_skips"  # per-schedule skip exceptions
 
