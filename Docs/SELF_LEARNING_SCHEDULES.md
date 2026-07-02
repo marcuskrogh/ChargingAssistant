@@ -99,6 +99,26 @@ can be swapped in later without touching storage, coordinator, or UI.
   and ≥ 25 % of weekly slots have been observed; before that the UI shows
   collection progress.
 
+### Recognition threshold (measured)
+
+How much evidence does a recurring away window need before it enters the
+suggested schedule? Characterized with an away window 10:00–14:00 whose
+per-weekday occurrence count varies over the 90-day window (pinned by
+`test_recognition_threshold_*`):
+
+- **Scattered occurrences** (spread over the whole window): confidence in
+  the slot grows monotonically with the count, and adoption needs roughly
+  **half the weeks** (≈ 7 of 13). This is the recency-weighted majority
+  rule — a car away 4 of 13 Mondays is still *usually home* on Mondays, and
+  suggesting an away window there would wrongly block charging.
+- **Recent streak** (occurrences in consecutive recent weeks): recency
+  weighting adopts a new habit after **~3–4 repeats** — 3 weeks in a row
+  yields the window core, 4+ most of the window.
+- **Overlapping-but-shifted windows** (±45 min week to week): the learner
+  adopts the **common core** first and widens it as evidence accumulates.
+- Near the threshold, suggested windows are conservatively **narrower**
+  than the true window (edges cross the 0.5 boundary last).
+
 ## 4. Suggesting a weekly schedule
 
 `suggest_schedules(model)` turns per-slot probabilities into ordinary schedule

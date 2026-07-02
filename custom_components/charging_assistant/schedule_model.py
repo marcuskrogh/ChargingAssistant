@@ -10,6 +10,7 @@ from .const import (
     CONF_SCHEDULE_AWAY_START,
     CONF_SCHEDULE_DATETIME,
     CONF_SCHEDULE_DAYS,
+    CONF_SCHEDULE_DEPARTURE_AT_START,
     CONF_SCHEDULE_ENABLED,
     CONF_SCHEDULE_ID,
     CONF_SCHEDULE_RECURRING,
@@ -116,6 +117,15 @@ def validate_schedule(sched: dict) -> dict:
         out[CONF_SCHEDULE_DAYS] = [int(d) for d in days]
         out[CONF_SCHEDULE_AWAY_START] = str(out.get(CONF_SCHEDULE_AWAY_START, "08:00"))
         out[CONF_SCHEDULE_AWAY_END] = str(out.get(CONF_SCHEDULE_AWAY_END, "16:00"))
+        # Optional: require the car charged for the away period. When set, the
+        # MPC gets a departure constraint (target_soc) at away_start; when not,
+        # only the standing minimum-SoC bound applies.
+        departure_at_start = bool(out.get(CONF_SCHEDULE_DEPARTURE_AT_START, False))
+        out[CONF_SCHEDULE_DEPARTURE_AT_START] = departure_at_start
+        if departure_at_start:
+            out[CONF_SCHEDULE_TARGET_SOC] = float(out.get(CONF_SCHEDULE_TARGET_SOC, 80))
+        else:
+            out.pop(CONF_SCHEDULE_TARGET_SOC, None)
 
     return out
 
@@ -183,12 +193,18 @@ def schedule_occurrences(
         elif sched_type == SCHEDULE_TYPE_AWAY:
             if d.weekday() not in sched.get(CONF_SCHEDULE_DAYS, []):
                 continue
-            occurrences.append({
+            occurrence = {
                 SKIP_SCHEDULE_ID: schedule_id,
                 SKIP_DATE: date_str,
                 CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
                 CONF_SCHEDULE_AWAY_START: sched.get(CONF_SCHEDULE_AWAY_START),
                 CONF_SCHEDULE_AWAY_END: sched.get(CONF_SCHEDULE_AWAY_END),
-            })
+                CONF_SCHEDULE_DEPARTURE_AT_START: bool(
+                    sched.get(CONF_SCHEDULE_DEPARTURE_AT_START, False)
+                ),
+            }
+            if occurrence[CONF_SCHEDULE_DEPARTURE_AT_START]:
+                occurrence[CONF_SCHEDULE_TARGET_SOC] = sched.get(CONF_SCHEDULE_TARGET_SOC)
+            occurrences.append(occurrence)
 
     return occurrences

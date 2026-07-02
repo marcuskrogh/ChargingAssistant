@@ -1,0 +1,169 @@
+"""Tests for the departure-at-start option on away schedules."""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+import pytest
+
+from tests.test_coordinator import (
+    NOW,
+    ChargingAssistantCoordinator,
+    _make_entry,
+    _make_hass,
+)
+
+from custom_components.charging_assistant.const import (
+    CONF_SCHEDULE_AWAY_END,
+    CONF_SCHEDULE_AWAY_START,
+    CONF_SCHEDULE_DAYS,
+    CONF_SCHEDULE_DEPARTURE_AT_START,
+    CONF_SCHEDULE_ENABLED,
+    CONF_SCHEDULE_ID,
+    CONF_SCHEDULE_TARGET_SOC,
+    CONF_SCHEDULE_TYPE,
+    SCHEDULE_TYPE_AWAY,
+)
+from custom_components.charging_assistant.schedule_model import (
+    schedule_occurrences,
+    validate_schedule,
+)
+
+# NOW (from the coordinator test bootstrap) is Saturday 2024-06-15 08:00 UTC;
+# the mocked horizon is 12 steps x 30 min = 6 h (ends 14:00).
+SATURDAY = 5
+
+
+def _away_schedule(*, departure_at_start: bool, target: float = 90.0) -> dict:
+    sched = {
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: [SATURDAY],
+        CONF_SCHEDULE_AWAY_START: "12:00",
+        CONF_SCHEDULE_AWAY_END: "18:00",
+        CONF_SCHEDULE_DEPARTURE_AT_START: departure_at_start,
+    }
+    if departure_at_start:
+        sched[CONF_SCHEDULE_TARGET_SOC] = target
+    return sched
+
+
+def _make_coordinator(schedules) -> ChargingAssistantCoordinator:
+    coordinator = ChargingAssistantCoordinator(_make_hass(), _make_entry())
+    coordinator._schedules = [validate_schedule(s) for s in schedules]
+    coordinator._schedule_skips = []
+    coordinator._schedule_skip_dates = []
+    return coordinator
+
+
+# ---------------------------------------------------------------------------
+# Schedule model
+# ---------------------------------------------------------------------------
+
+def test_validate_away_defaults_to_no_departure():
+    sched = validate_schedule({
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_DAYS: [0],
+        CONF_SCHEDULE_AWAY_START: "08:00",
+        CONF_SCHEDULE_AWAY_END: "16:00",
+    })
+    assert sched[CONF_SCHEDULE_DEPARTURE_AT_START] is False
+    assert CONF_SCHEDULE_TARGET_SOC not in sched
+
+
+def test_validate_away_with_departure_keeps_target():
+    sched = validate_schedule(_away_schedule(departure_at_start=True, target=85))
+    assert sched[CONF_SCHEDULE_DEPARTURE_AT_START] is True
+    assert sched[CONF_SCHEDULE_TARGET_SOC] == 85.0
+
+
+def test_validate_away_departure_without_target_defaults():
+    raw = _away_schedule(departure_at_start=True)
+    del raw[CONF_SCHEDULE_TARGET_SOC]
+    sched = validate_schedule(raw)
+    assert sched[CONF_SCHEDULE_TARGET_SOC] == 80.0
+
+
+def test_validate_away_strips_stale_target_when_unchecked():
+    raw = _away_schedule(departure_at_start=False)
+    raw[CONF_SCHEDULE_TARGET_SOC] = 90.0
+    sched = validate_schedule(raw)
+    assert sched[CONF_SCHEDULE_DEPARTURE_AT_START] is False
+    assert CONF_SCHEDULE_TARGET_SOC not in sched
+
+
+def test_away_occurrences_carry_departure_flag():
+    occs = schedule_occurrences(_away_schedule(departure_at_start=True), NOW, 7)
+    assert occs
+    for occ in occs:
+        assert occ[CONF_SCHEDULE_DEPARTURE_AT_START] is True
+        assert occ[CONF_SCHEDULE_TARGET_SOC] == 90.0
+
+    occs = schedule_occurrences(_away_schedule(departure_at_start=False), NOW, 7)
+    assert occs
+    for occ in occs:
+        assert occ[CONF_SCHEDULE_DEPARTURE_AT_START] is False
+        assert CONF_SCHEDULE_TARGET_SOC not in occ
+
+
+# ---------------------------------------------------------------------------
+# MPC departure constraints
+# ---------------------------------------------------------------------------
+
+def test_away_departure_creates_mpc_constraint_at_window_start():
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=True)])
+
+    constraints = coordinator._compute_departure_constraints(NOW)
+
+    # 12:00 is 4 h after the 08:00 grid anchor -> step 8 of 30-min steps.
+    assert (8, 0.9) in constraints
+
+
+def test_away_without_departure_leaves_only_min_soc():
+    """Unchecked: no departure constraint at away start — the MPC falls back
+    to the default end-of-horizon target and the standing min-SoC bound."""
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
+
+    constraints = coordinator._compute_departure_constraints(NOW)
+
+    assert constraints == [
+        (coordinator._horizon, coordinator._target_soc_pct / 100.0)
+    ]
+    # The min-SoC bound is enforced by the battery model at every step.
+    assert coordinator._battery.soc_min == coordinator._min_soc_pct / 100.0
+
+
+def test_away_departure_respects_skips():
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=True)])
+    coordinator.skip_schedule_occurrence("away-1", NOW.strftime("%Y-%m-%d"))
+
+    constraints = coordinator._compute_departure_constraints(NOW)
+    assert (8, 0.9) not in constraints
+
+
+def test_away_departure_listed_in_upcoming_departures():
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=True)])
+
+    upcoming = coordinator._resolve_upcoming_departures(NOW)
+
+    away_deps = [u for u in upcoming if u.get("away_departure")]
+    assert away_deps
+    assert away_deps[0]["schedule_id"] == "away-1"
+    assert away_deps[0]["target_soc"] == 90.0
+    assert away_deps[0]["datetime"].startswith("2024-06-15T12:00")
+
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
+    upcoming = coordinator._resolve_upcoming_departures(NOW)
+    assert not [u for u in upcoming if u.get("away_departure")]
+
+
+def test_away_departure_feeds_next_departure():
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=True)])
+
+    nxt = coordinator._resolve_next_departure(NOW)
+    assert nxt is not None
+    assert nxt.isoformat().startswith("2024-06-15T12:00")
+
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
+    assert coordinator._resolve_next_departure(NOW) is None
