@@ -60,11 +60,8 @@ function buildManualSocCard(state) {
   if (state.has_soc_sensor) return '';
   const currentSoc = Math.round(state.soc ?? 50);
   return `
-    <div class="card card--manual-soc">
-      <div class="card-header">
-        <span class="card-title">Battery Level</span>
-        <span class="manual-input-badge">MANUAL INPUT</span>
-      </div>
+    <div class="card card--named card--manual-soc">
+      ${buildCardNameHtml('Battery Level', '<span class="manual-input-badge">MANUAL INPUT</span>')}
       <div class="card-body">
         <p class="form-hint" style="margin-bottom:14px;">
           No SoC sensor is configured. Enter your car's current battery level so the
@@ -129,13 +126,13 @@ function buildPlanSummary(state, plan) {
     : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
   const navLink = `<a class="toggle-link" href="#price-forecast">View full price forecast &rarr;</a>`;
-  const countLabel = `<span class="text-dim">${blocks.length} window${ blocks.length !== 1 ? 's' : '' }</span>`;
+  const countLabel = `<span class="card-name__meta">${blocks.length} window${ blocks.length !== 1 ? 's' : '' }</span>`;
 
   // ── Empty states (still emit a .charge-window shell + currency) ─────────
   if (powerForecast.length === 0) {
     return `
-      <div class="card ov-plan-summary" style="margin-bottom:16px;">
-        <div class="card-header"><span class="card-title">Charging plan</span></div>
+      <div class="card card--named ov-plan-summary" style="margin-bottom:16px;">
+        ${buildCardNameHtml('Charging Windows')}
         <div class="card-body">
           <div class="charge-window ov-plan-empty">
             <div class="charge-window__time">No forecast yet</div>
@@ -149,8 +146,8 @@ function buildPlanSummary(state, plan) {
 
   if (blocks.length === 0) {
     return `
-      <div class="card ov-plan-summary" style="margin-bottom:16px;">
-        <div class="card-header"><span class="card-title">Charging plan</span></div>
+      <div class="card card--named ov-plan-summary" style="margin-bottom:16px;">
+        ${buildCardNameHtml('Charging Windows')}
         <div class="card-body">
           <div class="charge-window ov-plan-empty">
             <div class="charge-window__time">No charging planned</div>
@@ -181,11 +178,8 @@ function buildPlanSummary(state, plan) {
         </div>`).join('');
 
   return `
-    <div class="card ov-plan-summary" style="margin-bottom:16px;">
-      <div class="card-header">
-        <span class="card-title">Charging plan</span>
-        ${countLabel}
-      </div>
+    <div class="card card--named ov-plan-summary" style="margin-bottom:16px;">
+      ${buildCardNameHtml('Charging Windows', countLabel)}
       <div class="card-body">
         ${windowRows}
         ${totals}
@@ -385,8 +379,8 @@ function buildTodayScheduleCard(state) {
     const enabled = allSchedules.filter(s => s.enabled !== false);
     if (enabled.length === 0) {
       return `
-        <div class="card ov-today-schedule" style="margin-bottom:16px;">
-          <div class="card-header"><span class="card-title">Today&rsquo;s schedule</span></div>
+        <div class="card card--named ov-today-schedule" style="margin-bottom:16px;">
+          ${buildCardNameHtml('Today&rsquo;s Schedule')}
           <div class="card-body">
             <p class="ov-today-empty">No departures or away windows scheduled for today.</p>
           </div>
@@ -408,8 +402,8 @@ function buildTodayScheduleCard(state) {
         </div>`;
     }).join('');
     return `
-      <div class="card ov-today-schedule" style="margin-bottom:16px;">
-        <div class="card-header"><span class="card-title">Schedules</span></div>
+      <div class="card card--named ov-today-schedule" style="margin-bottom:16px;">
+        ${buildCardNameHtml('Schedules')}
         <div class="card-body">
           <div class="ov-today-list">${summaryItems}</div>
         </div>
@@ -452,8 +446,8 @@ function buildTodayScheduleCard(state) {
   }).join('');
 
   return `
-    <div class="card ov-today-schedule" style="margin-bottom:16px;">
-      <div class="card-header"><span class="card-title">Today&rsquo;s schedule</span></div>
+    <div class="card card--named ov-today-schedule" style="margin-bottom:16px;">
+      ${buildCardNameHtml('Today&rsquo;s Schedule')}
       <div class="card-body">
         <div class="ov-today-list">${items}</div>
       </div>
@@ -523,11 +517,8 @@ function buildDepartureInline(state, plan = null) {
       </div>`;
 
   return `
-    <div class="card" style="margin-bottom:16px;">
-      <div class="card-header">
-        <span class="card-title">Next Departure</span>
-        <button class="btn-secondary btn-sm" id="btn-edit-departure">Edit</button>
-      </div>
+    <div class="card card--named" style="margin-bottom:16px;">
+      ${buildCardNameHtml('Next Departure', '<button class="btn-secondary btn-sm" id="btn-edit-departure">Edit</button>')}
       <div class="card-body">
         ${depDisplay}
         <div id="departure-form" style="display:none;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
@@ -760,10 +751,13 @@ function buildAnswerRow(state, kpis, plan) {
 
 // ── Hero answer block (Tier 1) ─────────────────────────────────────────────
 
-function buildCardNameHtml(title) {
+function buildCardNameHtml(title, action = '') {
   return `
     <div class="card-name">
-      <span class="card-name__text">${title}</span>
+      <div class="card-name__row">
+        <span class="card-name__text">${title}</span>
+        ${action}
+      </div>
       <div class="card-name__rule" aria-hidden="true"></div>
     </div>`;
 }
@@ -772,12 +766,21 @@ function buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) 
   const socPct    = Math.max(0, Math.min(100, soc));
   const minPct    = Math.min(100, Math.max(0, minSoc));
   const targetPct = Math.min(100, Math.max(0, targetSoc));
-  const belowWidth = `${minPct}%`;
-  const restLeft   = `${minPct}%`;
-  const restWidth  = `${Math.max(0, 100 - minPct)}%`;
-  const rangeLeft  = `${minPct}%`;
-  const rangeWidth = `${Math.max(0, targetPct - minPct)}%`;
-  const fillWidth  = `${socPct.toFixed(1)}%`;
+  const fillWidth = `${socPct.toFixed(1)}%`;
+
+  // Background zones as stacked layers on ONE continuous bar: the neutral
+  // base spans the full width, the min→target tint is layered 0→target on
+  // top of it, and the below-min stripes 0→min on top of that. Every layer
+  // is a rounded capsule, so each section transition shows the same rounded
+  // ending as the fill — no gaps and no straight boundary lines.
+  const layers = [
+    { mod: 'rest',  width: 100 },
+    { mod: 'range', width: targetPct },
+    { mod: 'below', width: minPct },
+  ].filter(l => l.width > 0.5);
+  const zonesHtml = layers.map(l =>
+    `<div class="ov-soc-bar__zone ov-soc-bar__zone--${l.mod}" style="width:${l.width.toFixed(1)}%;"></div>`,
+  ).join('');
 
   let fillMod = '';
   if (socPct < minPct) fillMod = ' ov-soc-bar__fill--below';
@@ -797,10 +800,7 @@ function buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) 
   return `
     <div class="ov-soc-bar ${barMods}">
       <div class="ov-soc-bar__track">
-        <div class="ov-soc-bar__zone ov-soc-bar__zone--below" style="width:${belowWidth};"></div>
-        <div class="ov-soc-bar__zone ov-soc-bar__zone--rest" style="left:${restLeft};width:${restWidth};"></div>
-        <div class="ov-soc-bar__zone ov-soc-bar__zone--range" style="left:${rangeLeft};width:${rangeWidth};"></div>
-        <div class="ov-soc-bar__min-marker" style="left:${rangeLeft};" aria-hidden="true"></div>
+        ${zonesHtml}
         <div class="ov-soc-bar__fill${fillMod}${staleMod}" style="width:${fillWidth};"></div>
         ${ showExtension ? `
         <div class="ov-soc-bar__charge-ext" style="left:${extLeft};width:${extWidth};">
@@ -885,11 +885,8 @@ function buildSessionCard(state, kpis, plan) {
     : '';
 
   return `
-    <div class="card" style="margin-bottom:16px;">
-      <div class="card-header">
-        <span class="card-title">Session</span>
-        <button class="toggle-link" id="btn-toggle-session" aria-expanded="false" aria-controls="session-details-panel">Details &#9660;</button>
-      </div>
+    <div class="card card--named" style="margin-bottom:16px;">
+      ${buildCardNameHtml('Session', '<button class="toggle-link" id="btn-toggle-session" aria-expanded="false" aria-controls="session-details-panel">Details &#9660;</button>')}
       <div class="card-body">
         <div id="session-details-panel" style="display:none;">
           <div class="session-kpi-row">
@@ -922,7 +919,7 @@ function buildOverviewMainHtml(state, kpis, conn, plan) {
     ${buildHeroStatus(state, kpis, conn, plan)}
     ${buildManualSocCard(state)}
 
-    <div class="card ov-timeline-card" style="margin-bottom:16px;">
+    <div class="card card--named ov-timeline-card" style="margin-bottom:16px;">
       ${buildCardNameHtml('Charging Plan')}
       <div class="card-body">${buildUnifiedTimeline(state, kpis, plan)}</div>
     </div>

@@ -844,24 +844,40 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
 
 /**
  * Shade charging intervals on a time-based timeline (history + forecast).
+ *
+ * History and forecast spans are collected in pixel space and merged before
+ * drawing: the current interval can be covered by BOTH the recorded history
+ * and the plan's first slot, and adjacent forecast slots share exact edges,
+ * so drawing them as individual rects stacks translucent fills into visibly
+ * darker patches. One rect per merged span keeps the shading uniform.
  */
 function _timelineChargingBands(hist, nowMs, powerForecast, nFc, xOf, xLeft, xRight, yTop, yBottom) {
-  const h = yBottom - yTop;
-  let svg = '';
-  if (hist.length) {
-    for (let i = 0; i < hist.length; i++) {
-      if (!(hist[i].power > 0.05)) continue;
-      const a = xOf(hist[i].ms);
-      const b = xOf(i + 1 < hist.length ? hist[i + 1].ms : nowMs);
-      const w = b - a;
-      if (w <= 0) continue;
-      svg += `<rect x="${a.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}"
-        height="${h.toFixed(1)}" fill="var(--chart-charging-highlight)" fill-opacity="0.5"/>`;
-    }
+  const spans = [];
+  for (let i = 0; i < hist.length; i++) {
+    if (!(hist[i].power > 0.05)) continue;
+    const a = xOf(hist[i].ms);
+    const b = xOf(i + 1 < hist.length ? hist[i + 1].ms : nowMs);
+    if (b > a) spans.push([a, b]);
   }
-  const chargeIdx = chargingIndices(powerForecast, nFc);
-  svg += buildChargingBands(chargeIdx, xLeft, xRight, yTop, yBottom);
-  return svg;
+  for (const i of chargingIndices(powerForecast, nFc)) {
+    const a = xLeft(i);
+    const b = xRight(i);
+    if (b > a) spans.push([a, b]);
+  }
+  if (!spans.length) return '';
+
+  spans.sort((p, q) => p[0] - q[0]);
+  const merged = [spans[0].slice()];
+  for (let k = 1; k < spans.length; k++) {
+    const last = merged[merged.length - 1];
+    if (spans[k][0] <= last[1] + 0.75) last[1] = Math.max(last[1], spans[k][1]);
+    else merged.push(spans[k].slice());
+  }
+
+  const h = yBottom - yTop;
+  return merged.map(([a, b]) => `<rect x="${a.toFixed(1)}" y="${yTop.toFixed(1)}"
+      width="${(b - a).toFixed(1)}" height="${h.toFixed(1)}"
+      fill="var(--chart-charging-highlight)"/>`).join('');
 }
 
 /** Away / unavailable windows on a time-based timeline. */
@@ -1051,19 +1067,6 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     ? buildPriceZoneBackground(plotL, plotR, pPadT, pChartH, priceY, lo, hi)
     : '';
 
-  let cheapestRect = '';
-  if (hasPrice && prices.filter(v => !isNaN(v)).length >= 3) {
-    const bestMs = cheapestWindowStartMs(prices, dtMs, planStartMs, 3);
-    if (bestMs != null) {
-      const bestIdx = Math.round((bestMs - planStartMs) / dtMs);
-      const rx = xOf(planStartMs + bestIdx * dtMs);
-      const rw = xOf(planStartMs + (bestIdx + 3) * dtMs) - rx;
-      cheapestRect = `
-        <rect x="${rx.toFixed(1)}" y="${pPadT.toFixed(1)}" width="${Math.max(0, rw).toFixed(1)}"
-              height="${pChartH.toFixed(1)}" fill="rgba(0, 212, 170, 0.35)"/>`;
-    }
-  }
-
   const priceCharging = _timelineChargingBands(
     hist, nowMs, powerForecast, nFc, xOf, xLeft, xRight, pPadT, pPlotB,
   );
@@ -1108,7 +1111,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
 
   const priceLayers = `
     <g clip-path="url(#${priceClipId})">
-      ${priceAway}${zoneBg}${cheapestRect}${priceCharging}
+      ${priceAway}${zoneBg}${priceCharging}
     </g>
     ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${histPriceLine}${priceLine}${priceXAxis}`;
 

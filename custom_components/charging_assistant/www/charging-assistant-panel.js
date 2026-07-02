@@ -250,7 +250,7 @@ class HaChargingAssistantPanel extends HTMLElement {
 
     try {
       const [
-        { setPanelHash, installPanelHashGuard, stripLeakedPanelHash },
+        { setPanelHash, installPanelHashGuard, stripLeakedPanelHash, isPanelHash },
         { initToast },
       ] = await Promise.all([
         import(`${BASE_PATH}/js/panel-hash.js?v=${PANEL_VERSION}`),
@@ -262,6 +262,7 @@ class HaChargingAssistantPanel extends HTMLElement {
       }
 
       this._setPanelHash = setPanelHash;
+      this._isPanelHash = isPanelHash;
       this._stripLeakedPanelHash = stripLeakedPanelHash;
       installPanelHashGuard();
       this._renderShell();
@@ -567,6 +568,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._buildTopBar();
     this._wireNavToggle();
     this._wireNavLinks();
+    this._wireContentLinks();
 
     // Watch for hash changes to update nav highlight.
     window.addEventListener('hashchange', this._onHashChange);
@@ -607,6 +609,28 @@ class HaChargingAssistantPanel extends HTMLElement {
           if (toggle) toggle.setAttribute('aria-expanded', 'false');
         }
       });
+    });
+  }
+
+  _wireContentLinks() {
+    // In-content links like "View full price forecast" (#price-forecast) or
+    // schedule Edit links (#schedule/edit/<id>) are plain anchors; HA's global
+    // click handler intercepts them before the browser applies the hash, so
+    // they silently do nothing. Route them the same way the nav links are
+    // routed: preventDefault + explicit panel-hash write.
+    const content = this.shadowRoot.getElementById('content');
+    if (!content) return;
+    content.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const anchor = e.target?.closest?.('a[href^="#"]');
+      if (!anchor) return;
+      const href = anchor.getAttribute('href');
+      if (!href || href === '#') return;
+      if (this._isPanelHash && !this._isPanelHash(href)) return;
+      e.preventDefault();
+      const setHash = this._setPanelHash || ((h) => { window.location.hash = h; });
+      setHash(href);
     });
   }
 
