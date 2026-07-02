@@ -1,155 +1,354 @@
-/**
- * configuration.js — EV Configuration page.
- * Central place to configure the integration: vehicle, sensors, economics,
- * SoC targets and plot ranges are all editable here and persist via
- * conn.updateConfig(). Also hosts the smart-charging toggle and session reset.
- */
+// Configuration page — central place to configure everything about the
+// Charging Assistant from inside the industrial UI, instead of the native
+// Home Assistant config flow.  Mirrors the Heating Assistant configuration
+// design: a landing page of cards, one sub-page per configuration area,
+// section cards with described parameter fields, searchable entity pickers
+// and an actions bar with inline status feedback.
+//
+// Sub-pages are reached via the hash:
+//
+//   #configuration            → landing (cards)
+//   #configuration/vehicle    → vehicle & charger parameters
+//   #configuration/sensors    → charger / SoC / plugged-in entities
+//   #configuration/price      → electricity price entity + tariffs + currency
+//   #configuration/targets    → SoC targets
+//   #configuration/display    → plot / display settings
+//   #configuration/system     → smart charging toggle + session reset
+//
+// Controller/MPC parameters (horizon, update interval, departure penalty,
+// grid limit) stay on the Tuning page — same split as Heating Assistant.
 
 import { showToast } from '../utils.js';
+import { setPanelHash } from '../panel-hash.js';
 import { buildSmartChargingControl } from './overview.js';
 
+// ---------------------------------------------------------------------------
+// Teal line-art icons (same design language as the panel logo: teal strokes on
+// a transparent background, no fills).
+// ---------------------------------------------------------------------------
+
+const TEAL = '#00d4aa';
+
+const ICONS = {
+  vehicle: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M16 62 L22 42 C24 36 28 34 34 34 H66 C72 34 76 36 78 42 L84 62 V74 H16 Z"
+      fill="none" stroke="${TEAL}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="30" cy="74" r="7" fill="none" stroke="${TEAL}" stroke-width="5"/>
+    <circle cx="70" cy="74" r="7" fill="none" stroke="${TEAL}" stroke-width="5"/>
+    <path d="M53 40 L44 54 H50 L47 64 L58 50 H51 Z" fill="none" stroke="${TEAL}" stroke-width="4"
+      stroke-linejoin="round" stroke-linecap="round" opacity="0.7"/>
+  </svg>`,
+  sensors: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M38 30 V18 M62 30 V18" stroke="${TEAL}" stroke-width="6" stroke-linecap="round"/>
+    <path d="M30 30 H70 V48 A20 20 0 0 1 50 68 A20 20 0 0 1 30 48 Z"
+      fill="none" stroke="${TEAL}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M50 68 V78 C50 84 46 86 40 86" fill="none" stroke="${TEAL}" stroke-width="5"
+      stroke-linecap="round" opacity="0.6"/>
+  </svg>`,
+  price: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <line x1="20" y1="18" x2="20" y2="80" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
+    <line x1="20" y1="80" x2="84" y2="80" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
+    <polyline points="26,40 40,40 40,58 54,58 54,32 68,32 68,66 82,66"
+      fill="none" stroke="${TEAL}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+  targets: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="32" fill="none" stroke="${TEAL}" stroke-width="6"/>
+    <circle cx="50" cy="50" r="18" fill="none" stroke="${TEAL}" stroke-width="5" opacity="0.7"/>
+    <circle cx="50" cy="50" r="5" fill="none" stroke="${TEAL}" stroke-width="4" opacity="0.55"/>
+  </svg>`,
+  display: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <line x1="20" y1="18" x2="20" y2="80" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
+    <line x1="20" y1="80" x2="84" y2="80" stroke="${TEAL}" stroke-width="5" stroke-linecap="round" opacity="0.4"/>
+    <polyline points="26,66 44,48 58,58 82,28" fill="none" stroke="${TEAL}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="26,74 44,64 58,70 82,52" fill="none" stroke="${TEAL}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 6" opacity="0.55"/>
+  </svg>`,
+  system: `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="54" r="24" fill="none" stroke="${TEAL}" stroke-width="6"
+      stroke-dasharray="106 45" stroke-dashoffset="-28" stroke-linecap="round"/>
+    <line x1="50" y1="20" x2="50" y2="50" stroke="${TEAL}" stroke-width="6" stroke-linecap="round"/>
+  </svg>`,
+};
+
+// ---------------------------------------------------------------------------
+// Charger types.  The kW ceiling mirrors CHARGER_TYPE_MAX_POWER_KW in
+// const.py — the backend caps the effective charging power the model uses at
+// this physical connection limit.
+// ---------------------------------------------------------------------------
+
 const CHARGER_TYPES = [
-  { value: 'ac_1ph', label: 'AC single-phase (~7.4 kW)' },
-  { value: 'ac_3ph', label: 'AC three-phase (~22 kW)' },
-  { value: 'dc',     label: 'DC fast charging' },
+  { value: 'ac_1ph', label: 'AC single-phase (~7.4 kW)', maxKw: 7.4 },
+  { value: 'ac_3ph', label: 'AC three-phase (~22 kW)', maxKw: 22.0 },
+  { value: 'dc', label: 'DC fast charging', maxKw: null },
 ];
 
-// ── Editable field definitions ───────────────────────────────────────────────
-// Pure-configuration fields: system/sensors/economic params + SoC targets and
-// plot ranges. Controller/MPC params (horizon, update_interval, departure
-// penalty, grid_limit) stay on the Tuning page.
+// ---------------------------------------------------------------------------
+// Small DOM builders shared by every sub-page
+// ---------------------------------------------------------------------------
 
-const FIELD_SECTIONS = [
-  {
-    title: 'Vehicle',
-    fields: [
-      { id: 'ev_name', label: 'EV name', type: 'text', configKey: 'ev_name', stateKey: 'ev_name',
-        description: 'Display name for your vehicle.' },
-      { id: 'battery_capacity', label: 'Battery capacity (kWh)', type: 'number', min: 0.1, step: 0.1,
-        configKey: 'battery_capacity',
-        description: 'Usable battery capacity in kWh.' },
-      { id: 'max_charge_power', label: 'Max charge power (kW)', type: 'number', min: 0, step: 0.1,
-        configKey: 'max_charge_power',
-        description: 'Maximum charging power the car/charger supports.' },
-      { id: 'min_charge_power', label: 'Min charge power (kW)', type: 'number', min: 0, step: 0.1,
-        configKey: 'min_charge_power',
-        description: 'Minimum charging power (0 = can turn off completely).' },
-      { id: 'charge_efficiency', label: 'Charge efficiency (0–1)', type: 'number', min: 0, max: 1, step: 0.01,
-        configKey: 'charge_efficiency',
-        description: 'AC→battery efficiency, e.g. 0.92 for 92%.' },
-      { id: 'charger_type', label: 'Charger type', type: 'select', configKey: 'charger_type',
-        options: CHARGER_TYPES,
-        description: 'Connection type of your charger.' },
-    ],
-  },
-  {
-    title: 'Sensors & entities',
-    fields: [
-      { id: 'charger_entity', label: 'Charger entity', type: 'text', configKey: 'charger_entity', indicator: true,
-        description: 'HA entity_id controlling the charger (switch/number). Leave empty for advisory mode.' },
-      { id: 'soc_sensor', label: 'SoC sensor', type: 'text', configKey: 'soc_sensor', indicator: true,
-        description: 'HA sensor entity_id reporting battery state of charge (%).' },
-      { id: 'car_connected_sensor', label: 'Plugged-in sensor', type: 'text', configKey: 'car_connected_sensor', indicator: true,
-        description: 'binary_sensor entity_id for cable connection (ON = plugged in).' },
-      { id: 'price_entity', label: 'Electricity price entity', type: 'text', configKey: 'price_entity', indicator: true,
-        description: 'Sensor reporting the spot price + forecast (e.g. sensor.nordpool_kwh_se3).' },
-    ],
-  },
-  {
-    title: 'Economics',
-    fields: [
-      { id: 'currency', label: 'Currency symbol', type: 'text', configKey: 'currency', stateKey: 'currency',
-        description: 'Display currency (e.g. kr, €, $). Leave empty to auto-detect.' },
-      { id: 'price_net_tariff', label: 'Net tariff adder (/kWh)', type: 'number', step: 0.001,
-        configKey: 'price_net_tariff',
-        description: 'Fixed adder applied to spot price for true grid cost.' },
-      { id: 'price_spot_surcharge', label: 'Spot surcharge (/kWh)', type: 'number', step: 0.001,
-        configKey: 'price_spot_surcharge',
-        description: 'Additional surcharge on top of spot price.' },
-    ],
-  },
-  {
-    title: 'Charge targets',
-    fields: [
-      { id: 'target_soc', label: 'Target SoC at departure (%)', type: 'number', min: 0, max: 100, step: 1,
-        configKey: 'target_soc', stateKey: 'target_soc_pct',
-        description: 'Default SoC target if no one-off departure is set.' },
-      { id: 'min_soc', label: 'Minimum SoC (%)', type: 'number', min: 0, max: 100, step: 1,
-        configKey: 'min_soc', stateKey: 'min_soc_pct',
-        description: 'Battery will never be scheduled below this level.' },
-      { id: 'car_max_soc', label: 'Car charge limit (%)', type: 'number', min: 0, max: 100, step: 1,
-        configKey: 'car_max_soc',
-        description: 'The maximum charge level set in your car/charger app. Set to 100 if you always charge to full.' },
-    ],
-  },
-  {
-    title: 'Plot ranges',
-    fields: [
-      { id: 'plot_history_hours', label: 'Plot history hours', type: 'number', min: 1, step: 1,
-        configKey: 'plot_history_hours',
-        description: 'How many past hours to show in history charts.' },
-      { id: 'plot_forecast_hours', label: 'Plot forecast hours', type: 'number', min: 1, step: 1,
-        configKey: 'plot_forecast_hours',
-        description: 'How many future hours to show in forecast charts.' },
-    ],
-  },
-];
-
-const ALL_FIELDS = FIELD_SECTIONS.flatMap(s => s.fields);
-
-function fieldValue(field, config, state) {
-  let raw = null;
-  if (field.configKey && config[field.configKey] != null) raw = config[field.configKey];
-  else if (field.stateKey && state[field.stateKey] != null) raw = state[field.stateKey];
-  if (raw == null) return '';
-  return raw;
+function el(tag, className, html) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (html != null) node.innerHTML = html;
+  return node;
 }
 
 function escapeAttr(v) {
-  return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return v != null ? String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;') : '';
 }
 
-function fieldHtml(f, config, state) {
-  const val = fieldValue(f, config, state);
-  const missing = !val && val !== 0;
-  const dot = f.indicator
-    ? `<span style="color:${missing ? '#6b7280' : '#00d4aa'};margin-right:6px;">${missing ? '&#9675;' : '&#10003;'}</span>`
+function escapeHtml(v) {
+  return v != null
+    ? String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     : '';
+}
 
-  let control;
-  if (f.type === 'select') {
-    const opts = f.options.map(o =>
-      `<option value="${o.value}" ${String(val) === o.value ? 'selected' : ''}>${o.label}</option>`
-    ).join('');
-    control = `<select class="form-input" id="config-${f.id}">${opts}</select>`;
-  } else {
-    control = `<input
-      type="${f.type}" class="form-input" id="config-${f.id}"
-      ${ f.type === 'number' && f.min  != null ? `min="${f.min}"` : '' }
-      ${ f.type === 'number' && f.max  != null ? `max="${f.max}"` : '' }
-      ${ f.type === 'number' && f.step != null ? `step="${f.step}"` : '' }
-      value="${escapeAttr(val)}"
-      placeholder="${escapeAttr(f.description || '')}">`;
+function backNav(label, hash) {
+  const nav = el('button', 'nav-back');
+  nav.innerHTML = `<span class="nav-back__arrow">←</span> ${label}`;
+  nav.addEventListener('click', () => { setPanelHash(hash); });
+  return nav;
+}
+
+function sectionCard(title, desc) {
+  const card = el('div', 'card config-section');
+  if (title) card.appendChild(el('div', 'config-section__title', title));
+  if (desc) card.appendChild(el('p', 'config-section__desc', desc));
+  return card;
+}
+
+function configPageShell(container, { backLabel, backHash, title, description } = {}) {
+  container.innerHTML = '';
+  if (backLabel != null && backHash != null) {
+    container.appendChild(backNav(backLabel, backHash));
+  }
+  if (title) {
+    container.appendChild(el('div', 'section-header', title));
+  }
+  if (description) {
+    container.appendChild(el('p', 'config-section__desc', description));
+  }
+  const body = el('div');
+  container.appendChild(body);
+  return { body };
+}
+
+function actionsBar(primaryLabel) {
+  const row = el('div', 'tuning-actions');
+  row.innerHTML = `
+    <button class="btn-primary tuning-actions__btn" data-role="save">${primaryLabel}</button>
+    <span class="tuning-actions__status" data-role="status"></span>
+  `;
+  return row;
+}
+
+function setStatus(statusEl, text, type = '') {
+  statusEl.textContent = text;
+  statusEl.className = 'tuning-actions__status';
+  if (type) statusEl.classList.add(`tuning-actions__status--${type}`);
+}
+
+// A labelled numeric field bound to obj[key]. Empty input deletes the key so
+// the value is left unchanged on save.
+function numberField(obj, key, label, { step = 1, unit = '', hint = '', min, max, onChange } = {}) {
+  const group = el('div', 'form-group');
+  const val = obj[key];
+  const minAttr = min != null ? ` min="${min}"` : '';
+  const maxAttr = max != null ? ` max="${max}"` : '';
+  group.innerHTML = `
+    <label class="form-label">${label}</label>
+    <input class="form-input" type="number" step="${step}"${minAttr}${maxAttr}
+      value="${val != null ? val : ''}">
+    <span class="form-hint">${unit ? unit + ' — ' : ''}${hint}</span>
+  `;
+  const input = group.querySelector('input');
+  input.addEventListener('input', () => {
+    if (input.value === '') { delete obj[key]; }
+    else { obj[key] = Number(input.value); }
+    if (onChange) onChange();
+  });
+  return group;
+}
+
+function textField(obj, key, label, { hint = '', placeholder = '' } = {}) {
+  const group = el('div', 'form-group');
+  group.innerHTML = `
+    <label class="form-label">${label}</label>
+    <input class="form-input" type="text" placeholder="${escapeAttr(placeholder)}"
+      value="${escapeAttr(obj[key])}">
+    <span class="form-hint">${hint}</span>
+  `;
+  const input = group.querySelector('input');
+  input.addEventListener('input', () => {
+    const v = input.value.trim();
+    if (v === '') { delete obj[key]; return; }
+    obj[key] = v;
+  });
+  return group;
+}
+
+function selectField(obj, key, label, options, { hint = '', def, onChange } = {}) {
+  const group = el('div', 'form-group');
+  const current = obj[key] != null ? obj[key] : def;
+  const values = options.map((o) => o.value);
+  // If the stored value is stale (not in the options list), snap to the first
+  // valid option so the visible selection always reflects what will be saved.
+  const effectiveCurrent = values.length > 0 && !values.some((v) => String(v) === String(current))
+    ? values[0]
+    : current;
+  if (String(effectiveCurrent) !== String(obj[key])) obj[key] = String(effectiveCurrent);
+  const opts = options.map((o) => {
+    const sel = String(o.value) === String(effectiveCurrent) ? ' selected' : '';
+    return `<option value="${o.value}"${sel}>${o.label}</option>`;
+  }).join('');
+  group.innerHTML = `
+    <label class="form-label">${label}</label>
+    <select class="form-input config-select">${opts}</select>
+    <span class="form-hint">${hint}</span>
+  `;
+  const select = group.querySelector('select');
+  select.addEventListener('change', () => {
+    obj[key] = select.value;
+    if (onChange) onChange(select.value);
+  });
+  return group;
+}
+
+function paramGrid(...fields) {
+  const grid = el('div', 'tuning-params-grid tuning-params-grid--wide');
+  fields.forEach((f) => f && grid.appendChild(f));
+  return grid;
+}
+
+function loadingNode(text = 'Loading configuration…') {
+  return el('div', 'loading', text);
+}
+
+// ---------------------------------------------------------------------------
+// Searchable Home Assistant entity picker (modal)
+// ---------------------------------------------------------------------------
+
+function entityFriendlyName(hass, id) {
+  return hass?.states?.[id]?.attributes?.friendly_name || id;
+}
+
+function openEntityPicker(root, hass, { title, domains, onSelect }) {
+  const overlay = el('div', 'ha-modal-overlay');
+  const modal = el('div', 'ha-modal');
+  modal.innerHTML = `
+    <div class="ha-modal__head">
+      <span class="ha-modal__title">${title}</span>
+      <button class="ha-modal__close" aria-label="Close" type="button">×</button>
+    </div>
+    <input class="form-input ha-modal__search" type="text" placeholder="Search entities…">
+    <div class="ha-modal__list"></div>
+  `;
+  overlay.appendChild(modal);
+  root.appendChild(overlay);
+
+  const searchEl = modal.querySelector('.ha-modal__search');
+  const listEl = modal.querySelector('.ha-modal__list');
+
+  const entities = Object.entries(hass?.states || {})
+    .filter(([id]) => domains.some((d) => id.startsWith(d + '.')))
+    .map(([id, s]) => ({
+      id,
+      name: s.attributes?.friendly_name || id,
+      state: s.state,
+      unit: s.attributes?.unit_of_measurement || '',
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  function close() { overlay.remove(); }
+
+  function draw(filterText) {
+    const f = (filterText || '').trim().toLowerCase();
+    listEl.innerHTML = '';
+    const matches = entities.filter(
+      (e) => !f || e.name.toLowerCase().includes(f) || e.id.toLowerCase().includes(f),
+    );
+    if (matches.length === 0) {
+      listEl.appendChild(el('div', 'ha-modal__empty',
+        domains.length ? `No ${domains.join(' / ')} entities found.` : 'No entities found.'));
+      return;
+    }
+    matches.slice(0, 400).forEach((e) => {
+      const row = el('button', 'ha-modal__row');
+      row.type = 'button';
+      row.innerHTML = `
+        <span class="ha-modal__row-name">${escapeHtml(e.name)}</span>
+        <span class="ha-modal__row-id">${escapeHtml(e.id)}</span>
+        <span class="ha-modal__row-state">${escapeHtml(e.state)}${e.unit ? ' ' + escapeHtml(e.unit) : ''}</span>
+      `;
+      row.addEventListener('click', () => { close(); onSelect(e.id); });
+      listEl.appendChild(row);
+    });
   }
 
-  return `
-    <div class="form-group">
-      <label class="form-label" for="config-${f.id}">${dot}${f.label}</label>
-      ${control}
-      ${ f.description ? `<small class="form-hint form-hint--field">${f.description}</small>` : '' }
-    </div>
-  `;
+  modal.querySelector('.ha-modal__close').addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  searchEl.addEventListener('input', () => draw(searchEl.value));
+  draw('');
+  setTimeout(() => searchEl.focus(), 30);
 }
+
+// Unified entity selector — one consistent design across the whole config UI.
+// The configured entity is shown as a chip; a single "Choose…/Change…" button
+// opens the searchable picker. Removing the chip clears the entity (saved as
+// an empty string so the backend actually unsets it).
+function entitySelectorField(root, hass, obj, key, label, domains, { hint = '', emptyText } = {}) {
+  const group = el('div', 'form-group form-group--full');
+  group.innerHTML = `
+    <div class="config-list-editor__head">
+      <span class="form-label">${label}</span>
+      <button class="btn-secondary btn-sm" type="button" data-role="add"></button>
+    </div>
+    <div class="entity-chips" data-role="chips"></div>
+    <span class="form-hint">${hint}</span>
+  `;
+  const chips = group.querySelector('[data-role="chips"]');
+  const addBtn = group.querySelector('[data-role="add"]');
+  const placeholder = emptyText || 'No entity selected.';
+
+  function draw() {
+    const id = obj[key];
+    addBtn.textContent = id ? 'Change…' : 'Choose…';
+    chips.innerHTML = '';
+    if (!id) {
+      chips.appendChild(el('div', 'config-empty config-empty--inline', placeholder));
+      return;
+    }
+    const chip = el('span', 'entity-chip');
+    chip.innerHTML = `<span class="entity-chip__label" title="${escapeAttr(id)}">${escapeHtml(entityFriendlyName(hass, id))}</span>`;
+    const rm = el('button', 'entity-chip__remove', '×');
+    rm.type = 'button';
+    rm.title = 'Remove';
+    rm.addEventListener('click', () => { obj[key] = ''; draw(); });
+    chip.appendChild(rm);
+    chips.appendChild(chip);
+  }
+  addBtn.addEventListener('click', () => {
+    openEntityPicker(root, hass, {
+      title: `Select ${label}`,
+      domains,
+      onSelect: (id) => { obj[key] = id; draw(); },
+    });
+  });
+  draw();
+  return group;
+}
+
+// ---------------------------------------------------------------------------
+// Advisory-mode banner (shared by landing + sensors pages)
+// ---------------------------------------------------------------------------
 
 function buildAdvisoryCard(state, config) {
   if (!state.advisory_mode) return '';
 
   const entities = [
-    { label: 'Charger Entity',        configured: state.has_charger_entity,       value: config.charger_entity },
-    { label: 'SoC Sensor',            configured: state.has_soc_sensor,           value: config.soc_sensor },
-    { label: 'Car Plugged-In Sensor', configured: state.has_car_connected_sensor, value: config.car_connected_sensor },
+    { label: 'Charger entity', configured: state.has_charger_entity, value: config.charger_entity },
+    { label: 'SoC sensor', configured: state.has_soc_sensor, value: config.soc_sensor },
+    { label: 'Plugged-in sensor', configured: state.has_car_connected_sensor, value: config.car_connected_sensor },
   ];
-
   const missing = entities.filter(e => !e.configured).map(e => e.label);
 
   return `
@@ -160,192 +359,570 @@ function buildAdvisoryCard(state, config) {
           <span class="banner-advisory__title" style="font-weight:700;font-size:12px;letter-spacing:0.08em;">ADVISORY MODE</span>
         </div>
         <p style="font-size:12px;line-height:1.6;margin-bottom:10px;">
-          Smart charging is running in advisory mode — the system computes the optimal schedule
+          Smart charging is running in advisory mode &mdash; the system computes the optimal schedule
           but cannot control charging hardware.
-          ${ missing.length ? `<strong style="color:var(--text-primary);">Missing: ${missing.join(', ')}.</strong>` : '' }
-          Configure the missing entities right here on this page (Sensors &amp; entities below) to enable automatic control.
+          ${missing.length ? `<strong style="color:var(--text-primary);">Missing: ${missing.join(', ')}.</strong>` : ''}
+          Configure the missing entities under <strong style="color:var(--text-primary);">Sensors &amp; Entities</strong>
+          to enable automatic control.
         </p>
         <div style="display:flex;flex-direction:column;gap:6px;">
-          ${ entities.map(e => `
+          ${entities.map(e => `
             <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
               <span class="${e.configured ? 'text-accent' : 'text-red'}" style="font-size:14px;flex-shrink:0;">
-                ${ e.configured ? '&#10003;' : '&#10007;' }
+                ${e.configured ? '&#10003;' : '&#10007;'}
               </span>
-              <span style="color:${ e.configured ? 'var(--text-primary)' : 'var(--text-secondary)' };">${e.label}</span>
-              ${ e.configured && e.value ? `<span class="text-dim" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.value}</span>` : '' }
-            </div>`).join('') }
+              <span style="color:${e.configured ? 'var(--text-primary)' : 'var(--text-secondary)'};">${e.label}</span>
+              ${e.configured && e.value ? `<span class="text-dim" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(e.value)}</span>` : ''}
+            </div>`).join('')}
         </div>
       </div>
     </div>
   `;
 }
 
-function buildSmartChargingSectionHtml(state, conn) {
-  return `
-    <p class="toggle-sublabel" style="margin-bottom:12px;">
-      Automatically compute optimal schedule from price forecast
-    </p>
-    ${buildSmartChargingControl(state, conn)}
-    ${ state.advisory_mode ? `
-    <p style="font-size:11px;color:var(--warning);margin-top:10px;">
-      Advisory mode &mdash; schedule only, no charger control
-    </p>` : '' }
-  `;
+// ---------------------------------------------------------------------------
+// Save helper — shared "Apply Changes" behaviour for every editor page.
+// Sends `updates` via conn.updateConfig and reports progress in the actions
+// bar; the fresh backend state keeps the panel's cached state in sync.
+// ---------------------------------------------------------------------------
+
+function wireApply(actions, conn, buildUpdates, { onSaved } = {}) {
+  const statusEl = actions.querySelector('[data-role="status"]');
+  actions.querySelector('[data-role="save"]').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    let updates;
+    try {
+      updates = buildUpdates();
+    } catch (err) {
+      setStatus(statusEl, String(err.message || err), 'error');
+      return;
+    }
+    if (!updates || Object.keys(updates).length === 0) {
+      setStatus(statusEl, 'Nothing to apply.', '');
+      return;
+    }
+    btn.disabled = true;
+    setStatus(statusEl, 'Applying…', 'running');
+    try {
+      const result = await conn.updateConfig(updates);
+      if (result == null) throw new Error('update_config failed');
+      setStatus(statusEl, 'Applied.', 'success');
+      if (onSaved) onSaved(updates);
+    } catch (err) {
+      setStatus(statusEl, 'Error: ' + (err.message || err), 'error');
+    }
+    btn.disabled = false;
+  });
+  return statusEl;
 }
 
-export async function renderConfiguration(container, state, conn) {
-  container.innerHTML = `<div class="loading">Loading configuration...</div>`;
-
-  let config = {};
-  try {
-    config = (await conn.getConfig()) || {};
-  } catch (e) {
-    console.warn('[configuration] getConfig failed:', e);
-  }
-
-  const sectionsHtml = FIELD_SECTIONS.map(sec => `
-    <div style="margin-bottom:6px;">
-      <div style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#6b7280;margin:6px 0 10px;">${sec.title}</div>
-      ${ sec.fields.map(f => fieldHtml(f, config, state)).join('') }
-    </div>
-  `).join('');
-
-  container.innerHTML = `
-    <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 20px;">EV Configuration</h2>
-
-    <div id="config-advisory-section">${buildAdvisoryCard(state, config)}</div>
-
-    <div style="display:flex;flex-direction:column;gap:16px;">
-
-      <div class="card">
-        <div class="card-header"><span class="card-title">Vehicle &amp; Integration</span></div>
-        <div class="card-body">
-          <form id="config-form" autocomplete="off">
-            ${sectionsHtml}
-            <p style="font-size:11px;color:#6b7280;margin:4px 0 14px;line-height:1.6;">
-              The plugged-in sensor reports cable connection only &mdash; OFF means not plugged in, not that the car left home.
-              Price forecasts and charging schedules are still computed while unplugged.
-              Controller/MPC parameters (horizon, update interval, departure penalty, grid limit) live on the
-              <strong style="color:#9aa0a8;">Tuning</strong> page.
-            </p>
-            <button type="submit" class="btn-primary" id="btn-save-config">Save</button>
-          </form>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><span class="card-title">Smart Charging</span></div>
-        <div class="card-body" id="config-smart-charging-section">
-          ${buildSmartChargingSectionHtml(state, conn)}
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><span class="card-title">Session</span></div>
-        <div class="card-body">
-          <p style="font-size:12px;color:#9aa0a8;margin-bottom:14px;">
-            Resets the session energy and cost counters.
-            ${ state.advisory_mode ? 'In advisory mode these track the estimated values from the optimal schedule.' : '' }
-          </p>
-          <button class="btn-danger" id="btn-reset-session">&#9888; Reset Session</button>
-        </div>
-      </div>
-    </div>
-  `;
-
-  // ── Patch state-derived read-only panels without touching the form ────────
-  // Background state refreshes (poll / hass updates) call this instead of a
-  // full re-render so an in-progress edit in the form above is never reset.
-  function updateReadOnlyPanels(newState) {
-    state = newState;
-
-    const advisorySection = container.querySelector('#config-advisory-section');
-    if (advisorySection) advisorySection.innerHTML = buildAdvisoryCard(state, config);
-
-    const smartChargingSection = container.querySelector('#config-smart-charging-section');
-    if (smartChargingSection) {
-      smartChargingSection.innerHTML = buildSmartChargingSectionHtml(state, conn);
-      wireSmartChargingButton();
+// Collect numeric working values into an updates dict. Missing/deleted keys
+// are skipped (= leave unchanged in the backend).
+function numberUpdates(working, keys) {
+  const updates = {};
+  for (const key of keys) {
+    if (working[key] != null && !isNaN(Number(working[key]))) {
+      updates[key] = Number(working[key]);
     }
   }
+  return updates;
+}
 
-  function wireSmartChargingButton() {
-    const powerBtn = container.querySelector('#smart-charging-power-btn');
+// ---------------------------------------------------------------------------
+// Entry point / router
+// ---------------------------------------------------------------------------
+
+export function renderConfiguration(container, state, conn, hass, slug) {
+  const parts = (slug || '').split('/').filter(Boolean);
+  const page = parts[0] || '';
+
+  if (page === 'vehicle') return renderVehicle(container, conn);
+  if (page === 'sensors') return renderSensors(container, state, conn, hass);
+  if (page === 'price') return renderPrice(container, conn, hass);
+  if (page === 'targets') return renderTargets(container, conn);
+  if (page === 'display') return renderDisplay(container, conn);
+  if (page === 'system') return renderSystem(container, state, conn);
+  return renderLanding(container, state, conn);
+}
+
+// ---------------------------------------------------------------------------
+// Landing page — cards linking to each configuration area
+// ---------------------------------------------------------------------------
+
+const LANDING_CARDS = [
+  {
+    hash: '#configuration/vehicle',
+    icon: ICONS.vehicle,
+    title: 'Vehicle & Charger',
+    desc: 'Battery capacity, charging power limits, efficiency and the charger connection type.',
+  },
+  {
+    hash: '#configuration/sensors',
+    icon: ICONS.sensors,
+    title: 'Sensors & Entities',
+    desc: 'The charger switch, state-of-charge sensor and plugged-in sensor the controller reads and drives.',
+  },
+  {
+    hash: '#configuration/price',
+    icon: ICONS.price,
+    title: 'Electricity Price',
+    desc: 'Spot-price entity, net tariff, surcharges and the display currency.',
+  },
+  {
+    hash: '#configuration/targets',
+    icon: ICONS.targets,
+    title: 'Charge Targets',
+    desc: 'Default departure target, minimum SoC floor and the car’s own charge limit.',
+  },
+  {
+    hash: '#configuration/display',
+    icon: ICONS.display,
+    title: 'Display & Plots',
+    desc: 'How much history and forecast the charts show. Decoupled from the controller horizon.',
+  },
+  {
+    hash: '#configuration/system',
+    icon: ICONS.system,
+    title: 'System',
+    desc: 'Enable or disable smart charging and reset the session counters.',
+  },
+];
+
+function renderLanding(container, state, conn) {
+  container.innerHTML = '';
+  container.appendChild(el('div', 'section-header', 'CONFIGURATION'));
+  container.appendChild(el(
+    'p', 'config-section__desc',
+    'Configure every part of the Charging Assistant here. Changes apply live — the schedule '
+    + 'is recomputed with the new settings on the next refresh. Controller/MPC parameters '
+    + '(horizon, update interval, departure penalty, grid limit) live on the Tuning page.',
+  ));
+
+  const advisory = el('div');
+  container.appendChild(advisory);
+
+  const grid = el('div', 'config-landing-grid');
+  for (const c of LANDING_CARDS) {
+    const card = el('div', 'card card--clickable config-landing-card');
+    card.innerHTML = `
+      <div class="config-landing-card__icon">${c.icon}</div>
+      <div class="config-landing-card__body">
+        <div class="config-landing-card__title">${c.title}</div>
+        <div class="config-landing-card__desc">${c.desc}</div>
+      </div>
+      <div class="config-landing-card__chevron">›</div>
+    `;
+    card.addEventListener('click', () => { setPanelHash(c.hash); });
+    grid.appendChild(card);
+  }
+  container.appendChild(grid);
+
+  let config = {};
+  function drawAdvisory(st) {
+    advisory.innerHTML = buildAdvisoryCard(st, config);
+  }
+  drawAdvisory(state);
+  conn.getConfig().then((cfg) => {
+    config = cfg || {};
+    drawAdvisory(state);
+  });
+
+  return {
+    update(newState) { state = newState; drawAdvisory(state); },
+    destroy() {},
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Vehicle & Charger
+// ---------------------------------------------------------------------------
+
+function renderVehicle(container, conn) {
+  const { body } = configPageShell(container, {
+    backLabel: 'CONFIGURATION',
+    backHash: '#configuration',
+    title: 'VEHICLE & CHARGER',
+    description: LANDING_CARDS.find((c) => c.hash === '#configuration/vehicle').desc,
+  });
+  body.appendChild(loadingNode());
+
+  conn.getConfig().then((cfg) => {
+    const config = cfg || {};
+    const working = {
+      ev_name: config.ev_name,
+      battery_capacity: config.battery_capacity,
+      max_charge_power: config.max_charge_power,
+      min_charge_power: config.min_charge_power,
+      charge_efficiency: config.charge_efficiency,
+      charger_type: config.charger_type,
+    };
+
+    body.innerHTML = '';
+    const actions = actionsBar('Apply Changes');
+    body.appendChild(actions);
+
+    const idCard = sectionCard('Vehicle',
+      'The display name and usable battery capacity of your EV. The capacity is the amount '
+      + 'of energy the optimizer plans with, so use the usable (net) figure, not the gross one.');
+    idCard.appendChild(paramGrid(
+      textField(working, 'ev_name', 'EV name', {
+        placeholder: 'My EV', hint: 'Display name shown across the panel.',
+      }),
+      numberField(working, 'battery_capacity', 'Battery capacity', {
+        step: 0.1, unit: 'kWh', min: 0.1,
+        hint: 'Usable battery capacity.',
+      }),
+    ));
+    body.appendChild(idCard);
+
+    const chargerCard = sectionCard('Charger',
+      'Power limits and efficiency of the charging path. The effective charging power the '
+      + 'model uses is the configured maximum, capped at the physical limit of the selected '
+      + 'connection type.');
+    const derived = el('span', 'config-derived');
+    const setDerived = () => {
+      const t = CHARGER_TYPES.find((x) => x.value === working.charger_type) || CHARGER_TYPES[0];
+      const maxP = Number(working.max_charge_power);
+      if (isNaN(maxP)) { derived.textContent = ''; return; }
+      const eff = t.maxKw != null ? Math.min(maxP, t.maxKw) : maxP;
+      derived.textContent = eff < maxP
+        ? `Effective max charging power = ${eff} kW (capped by the ${t.label} connection limit).`
+        : `Effective max charging power = ${eff} kW.`;
+    };
+    chargerCard.appendChild(paramGrid(
+      selectField(working, 'charger_type', 'Charger type', CHARGER_TYPES, {
+        def: 'ac_1ph', hint: 'Connection type of your charger.', onChange: setDerived,
+      }),
+      numberField(working, 'max_charge_power', 'Max charge power', {
+        step: 0.1, unit: 'kW', min: 0, onChange: setDerived,
+        hint: 'Maximum charging power the car/charger supports.',
+      }),
+      numberField(working, 'min_charge_power', 'Min charge power', {
+        step: 0.1, unit: 'kW', min: 0,
+        hint: 'Minimum charging power when on (0 = can turn off completely).',
+      }),
+      numberField(working, 'charge_efficiency', 'Charge efficiency', {
+        step: 0.01, min: 0, max: 1,
+        hint: 'AC→battery efficiency, e.g. 0.92 for 92%.',
+      }),
+    ));
+    chargerCard.appendChild(derived);
+    setDerived();
+    body.appendChild(chargerCard);
+
+    wireApply(actions, conn, () => {
+      const updates = numberUpdates(working,
+        ['battery_capacity', 'max_charge_power', 'min_charge_power', 'charge_efficiency']);
+      if (working.ev_name != null && String(working.ev_name).trim() !== '') {
+        updates.ev_name = String(working.ev_name).trim();
+      }
+      if (working.charger_type) updates.charger_type = working.charger_type;
+      return updates;
+    });
+  });
+
+  return { update() {}, destroy() {} };
+}
+
+// ---------------------------------------------------------------------------
+// Sensors & Entities
+// ---------------------------------------------------------------------------
+
+function renderSensors(container, state, conn, hass) {
+  const { body } = configPageShell(container, {
+    backLabel: 'CONFIGURATION',
+    backHash: '#configuration',
+    title: 'SENSORS & ENTITIES',
+    description: LANDING_CARDS.find((c) => c.hash === '#configuration/sensors').desc,
+  });
+  body.appendChild(loadingNode());
+
+  conn.getConfig().then((cfg) => {
+    const config = cfg || {};
+    const working = {
+      charger_entity: config.charger_entity || '',
+      soc_sensor: config.soc_sensor || '',
+      car_connected_sensor: config.car_connected_sensor || '',
+    };
+
+    body.innerHTML = '';
+    body.appendChild(el('div', null, buildAdvisoryCard(state, config)));
+
+    const actions = actionsBar('Apply Changes');
+    body.appendChild(actions);
+
+    const card = sectionCard('Charger & car sensors',
+      'The entities the controller reads and drives. All are optional: without a charger '
+      + 'entity the system runs in advisory mode (schedule only, no hardware control); '
+      + 'without a SoC sensor the state of charge is set manually from the Overview page. '
+      + 'Remove a chip and apply to clear an entity.');
+    card.appendChild(paramGrid(
+      entitySelectorField(container, hass, working, 'charger_entity', 'Charger entity',
+        ['switch', 'input_boolean', 'number'],
+        { hint: 'Entity the controller commands to start/stop charging. Leave empty for advisory mode.' }),
+      entitySelectorField(container, hass, working, 'soc_sensor', 'SoC sensor',
+        ['sensor'],
+        { hint: 'Sensor reporting the battery state of charge (%).' }),
+      entitySelectorField(container, hass, working, 'car_connected_sensor', 'Plugged-in sensor',
+        ['binary_sensor'],
+        { hint: 'ON = cable connected. Reports the cable only — OFF does not mean the car left home.' }),
+    ));
+    body.appendChild(card);
+
+    wireApply(actions, conn, () => ({
+      charger_entity: working.charger_entity || '',
+      soc_sensor: working.soc_sensor || '',
+      car_connected_sensor: working.car_connected_sensor || '',
+    }));
+  });
+
+  return { update() {}, destroy() {} };
+}
+
+// ---------------------------------------------------------------------------
+// Electricity Price
+// ---------------------------------------------------------------------------
+
+function renderPrice(container, conn, hass) {
+  const { body } = configPageShell(container, {
+    backLabel: 'CONFIGURATION',
+    backHash: '#configuration',
+    title: 'ELECTRICITY PRICE',
+    description: LANDING_CARDS.find((c) => c.hash === '#configuration/price').desc,
+  });
+  body.appendChild(loadingNode());
+
+  conn.getConfig().then((cfg) => {
+    const config = cfg || {};
+    const working = {
+      price_entity: config.price_entity || '',
+      price_net_tariff: config.price_net_tariff,
+      price_spot_surcharge: config.price_spot_surcharge,
+      currency: config.currency,
+    };
+
+    body.innerHTML = '';
+    const actions = actionsBar('Apply Changes');
+    body.appendChild(actions);
+
+    const entityCard = sectionCard('Price source',
+      'The sensor reporting the spot price and its forecast (e.g. a Nordpool or Energi Data '
+      + 'Service sensor). Smart charging needs this to plan the cheapest hours.');
+    entityCard.appendChild(paramGrid(
+      entitySelectorField(container, hass, working, 'price_entity', 'Electricity price entity',
+        ['sensor'],
+        { hint: 'Sensor with the spot price and forecast attributes.' }),
+    ));
+    body.appendChild(entityCard);
+
+    const costCard = sectionCard('True grid cost',
+      'Fixed adders applied on top of the raw spot price so the optimizer plans with what a '
+      + 'kWh actually costs you. Both use the same currency unit per kWh as the price entity.');
+    costCard.appendChild(paramGrid(
+      numberField(working, 'price_net_tariff', 'Net tariff adder', {
+        step: 0.001, unit: '/kWh',
+        hint: 'Fixed grid/net tariff added to the spot price.',
+      }),
+      numberField(working, 'price_spot_surcharge', 'Spot surcharge', {
+        step: 0.001, unit: '/kWh',
+        hint: 'Supplier surcharge/taxes on top of the spot price.',
+      }),
+      textField(working, 'currency', 'Currency symbol', {
+        placeholder: 'auto-detect',
+        hint: 'Display currency (e.g. kr, €, $). Leave empty to auto-detect from the price entity.',
+      }),
+    ));
+    body.appendChild(costCard);
+
+    wireApply(actions, conn, () => {
+      const updates = numberUpdates(working, ['price_net_tariff', 'price_spot_surcharge']);
+      updates.price_entity = working.price_entity || '';
+      updates.currency = working.currency != null ? String(working.currency).trim() : '';
+      return updates;
+    });
+  });
+
+  return { update() {}, destroy() {} };
+}
+
+// ---------------------------------------------------------------------------
+// Charge Targets
+// ---------------------------------------------------------------------------
+
+function renderTargets(container, conn) {
+  const { body } = configPageShell(container, {
+    backLabel: 'CONFIGURATION',
+    backHash: '#configuration',
+    title: 'CHARGE TARGETS',
+    description: LANDING_CARDS.find((c) => c.hash === '#configuration/targets').desc,
+  });
+  body.appendChild(loadingNode());
+
+  conn.getConfig().then((cfg) => {
+    const config = cfg || {};
+    const working = {
+      target_soc: config.target_soc,
+      min_soc: config.min_soc,
+      car_max_soc: config.car_max_soc,
+    };
+
+    body.innerHTML = '';
+    const actions = actionsBar('Apply Changes');
+    body.appendChild(actions);
+
+    const card = sectionCard('State-of-charge targets',
+      'Defaults used by the optimizer. One-off departures and recurring schedules on the '
+      + 'Schedule page can override the departure target per trip.');
+    card.appendChild(paramGrid(
+      numberField(working, 'target_soc', 'Target SoC at departure', {
+        step: 1, unit: '%', min: 0, max: 100,
+        hint: 'Default target when no departure-specific target is set.',
+      }),
+      numberField(working, 'min_soc', 'Minimum SoC', {
+        step: 1, unit: '%', min: 0, max: 100,
+        hint: 'The battery is never scheduled below this level.',
+      }),
+      numberField(working, 'car_max_soc', 'Car charge limit', {
+        step: 1, unit: '%', min: 0, max: 100,
+        hint: 'The charge limit set in your car/charger app. 100 if you always charge to full.',
+      }),
+    ));
+    body.appendChild(card);
+
+    wireApply(actions, conn, () => {
+      const updates = numberUpdates(working, ['target_soc', 'min_soc', 'car_max_soc']);
+      if (updates.min_soc != null) {
+        const target = updates.target_soc != null ? updates.target_soc : Number(config.target_soc);
+        if (!isNaN(target) && updates.min_soc > target) {
+          throw new Error('Minimum SoC cannot exceed the departure target.');
+        }
+      }
+      return updates;
+    });
+  });
+
+  return { update() {}, destroy() {} };
+}
+
+// ---------------------------------------------------------------------------
+// Display & Plots
+// ---------------------------------------------------------------------------
+
+function renderDisplay(container, conn) {
+  const { body } = configPageShell(container, {
+    backLabel: 'CONFIGURATION',
+    backHash: '#configuration',
+    title: 'DISPLAY & PLOTS',
+    description: LANDING_CARDS.find((c) => c.hash === '#configuration/display').desc,
+  });
+  body.appendChild(loadingNode());
+
+  conn.getConfig().then((cfg) => {
+    const config = cfg || {};
+    const working = {
+      plot_history_hours: config.plot_history_hours,
+      plot_forecast_hours: config.plot_forecast_hours,
+    };
+
+    body.innerHTML = '';
+    const actions = actionsBar('Apply Changes');
+    body.appendChild(actions);
+
+    const card = sectionCard('Chart windows',
+      'These control only the dashboard plots — never the controller. The Overview timeline '
+      + 'and the Tuning plan charts use these windows; the forecast window is additionally '
+      + 'capped by the controller horizon set on the Tuning page.');
+    card.appendChild(paramGrid(
+      numberField(working, 'plot_history_hours', 'History window', {
+        step: 1, unit: 'h', min: 1,
+        hint: 'How far back the recorded history is drawn.',
+      }),
+      numberField(working, 'plot_forecast_hours', 'Forecast window', {
+        step: 1, unit: 'h', min: 1,
+        hint: 'How far ahead the plan/forecast is drawn.',
+      }),
+    ));
+    body.appendChild(card);
+
+    wireApply(actions, conn, () =>
+      numberUpdates(working, ['plot_history_hours', 'plot_forecast_hours']));
+  });
+
+  return { update() {}, destroy() {} };
+}
+
+// ---------------------------------------------------------------------------
+// System — smart charging toggle + session reset
+// ---------------------------------------------------------------------------
+
+function renderSystem(container, state, conn) {
+  const { body } = configPageShell(container, {
+    backLabel: 'CONFIGURATION',
+    backHash: '#configuration',
+    title: 'SYSTEM',
+    description: LANDING_CARDS.find((c) => c.hash === '#configuration/system').desc,
+  });
+
+  const smartCard = sectionCard('Smart charging',
+    'Automatically computes the optimal charging schedule from the price forecast. '
+    + 'When disabled, no schedule is computed and the charger is left alone.');
+  const smartBody = el('div');
+  smartCard.appendChild(smartBody);
+  body.appendChild(smartCard);
+
+  function drawSmartCharging() {
+    smartBody.innerHTML = `
+      ${buildSmartChargingControl(state, conn)}
+      ${state.advisory_mode ? `
+      <p style="font-size:11px;color:var(--warning);margin:10px 0 0;">
+        Advisory mode &mdash; schedule only, no charger control
+      </p>` : ''}
+    `;
+    const powerBtn = smartBody.querySelector('#smart-charging-power-btn');
     powerBtn?.addEventListener('click', async () => {
-      const nowEnabled = Boolean(state.system_enabled);
-      const next       = !nowEnabled;
-
+      const next = !state.system_enabled;
       if (next && !state.has_price_entity) {
-        showToast('Configure an electricity price entity above to enable smart charging.', 'error');
+        showToast('Configure an electricity price entity first to enable smart charging.', 'error');
         return;
       }
-
       powerBtn.disabled = true;
       try {
         const result = await conn.setSmartCharging(next);
         if (result == null) throw new Error('setSmartCharging failed');
-        showToast(`Smart charging ${ next ? 'enabled' : 'disabled' }.`);
+        showToast(`Smart charging ${next ? 'enabled' : 'disabled'}.`);
         const newState = await conn.getState();
-        if (newState) updateReadOnlyPanels(newState);
+        if (newState) { state = newState; drawSmartCharging(); }
       } catch (err) {
         showToast('Failed to update smart charging.', 'error');
-        powerBtn.disabled = !nowEnabled && !state.has_price_entity;
+        powerBtn.disabled = false;
       }
     });
   }
+  drawSmartCharging();
 
-  // ── Save config form ───────────────────────────────────────────────────────
-  const form = container.querySelector('#config-form');
-  form?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = container.querySelector('#btn-save-config');
-    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
-
-    const updates = {};
-    for (const f of ALL_FIELDS) {
-      const input = container.querySelector(`#config-${f.id}`);
-      if (!input) continue;
-      const v = input.value;
-      if (v === '' || v == null) continue;          // only send non-empty fields
-      if (f.type === 'number') {
-        const num = parseFloat(v);
-        if (isNaN(num)) continue;
-        updates[f.configKey] = num;
-      } else {
-        updates[f.configKey] = String(v).trim();
-      }
-    }
-
-    try {
-      const result = await conn.updateConfig(updates);
-      if (result == null) throw new Error('updateConfig failed');
-      showToast('Configuration saved.');
-      const newState = await conn.getState();
-      renderConfiguration(container, newState, conn);
-    } catch (err) {
-      showToast('Failed to save configuration.', 'error');
-      console.error('[configuration] save failed:', err);
-      if (btn) { btn.disabled = false; btn.textContent = 'Save'; }
-    }
-  });
-
-  // ── Smart charging toggle ──────────────────────────────────────────────────
-  wireSmartChargingButton();
-
-  // ── Session reset ──────────────────────────────────────────────────────────
-  const resetBtn = container.querySelector('#btn-reset-session');
-  resetBtn?.addEventListener('click', async () => {
-    if (!confirm('Reset session energy and cost counters? This cannot be undone.')) return;
-    resetBtn.disabled = true; resetBtn.textContent = 'Resetting...';
+  const sessionCard = sectionCard('Session',
+    'Resets the session energy and cost counters.'
+    + (state.advisory_mode ? ' In advisory mode these track the estimated values from the optimal schedule.' : ''));
+  const resetBtn = el('button', 'btn-danger', '&#9888; Reset Session');
+  resetBtn.addEventListener('click', async () => {
+    if (!window.confirm('Reset session energy and cost counters? This cannot be undone.')) return;
+    resetBtn.disabled = true;
+    resetBtn.textContent = 'Resetting…';
     try {
       await conn.resetSession();
       showToast('Session reset successfully.');
     } catch (err) {
       showToast('Failed to reset session.', 'error');
     } finally {
-      resetBtn.disabled = false; resetBtn.textContent = '⚠ Reset Session';
+      resetBtn.disabled = false;
+      resetBtn.innerHTML = '&#9888; Reset Session';
     }
   });
+  sessionCard.appendChild(resetBtn);
+  body.appendChild(sessionCard);
 
-  return { update: updateReadOnlyPanels };
+  return {
+    update(newState) { state = newState; drawSmartCharging(); },
+    destroy() {},
+  };
 }

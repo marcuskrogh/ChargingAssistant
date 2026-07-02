@@ -23,7 +23,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '20';
+  return '21';
 })();
 
 const IMPORT_MAP_ID = 'charging-assistant-importmap';
@@ -313,7 +313,11 @@ class HaChargingAssistantPanel extends HTMLElement {
         },
         'price-forecast': (container) => renderPriceForecast(container, this._state, this._conn),
         tuning: (container) => renderTuning(container, this._state, this._conn),
-        configuration: (container) => renderConfiguration(container, this._state, this._conn),
+        // hass is passed for the searchable entity pickers; the sub-route slug
+        // selects the configuration sub-page (#configuration/<area>).
+        configuration: (container) => renderConfiguration(
+          container, this._state, this._conn, this._hass, this._router.getSubRoute(),
+        ),
       };
 
       this._pageFactories = pageFactories;

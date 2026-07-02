@@ -68,6 +68,15 @@ CHARGER_TYPES = (CHARGER_TYPE_AC_1PH, CHARGER_TYPE_AC_3PH, CHARGER_TYPE_DC)
 
 DEFAULT_CHARGER_TYPE = CHARGER_TYPE_AC_1PH
 
+# Physical power ceiling per connection type (kW). The effective charging
+# power used by the battery model is min(max_charge_power, this ceiling).
+# Mirrored by CHARGER_TYPES in www/js/pages/configuration.js.
+CHARGER_TYPE_MAX_POWER_KW = {
+    CHARGER_TYPE_AC_1PH: 7.4,
+    CHARGER_TYPE_AC_3PH: 22.0,
+    CHARGER_TYPE_DC: float("inf"),
+}
+
 # ---------------------------------------------------------------------------
 # Defaults
 # ---------------------------------------------------------------------------
@@ -112,7 +121,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "20"   # bump on every frontend change
+PANEL_VERSION = "21"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

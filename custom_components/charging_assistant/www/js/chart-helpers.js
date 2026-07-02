@@ -34,6 +34,21 @@ export const CHART_TICK_COLOR = 'var(--text-dim,#6b7280)';
 export const CHART_GRID_COLOR = 'var(--border,#363b44)';
 
 /**
+ * Number of forecast steps covered by the configured plot_forecast_hours
+ * display window (Configuration → Display & Plots). Returns Infinity when the
+ * window is unset/invalid so callers' Math.min() falls back to the horizon.
+ *
+ * @param {number|string|null|undefined} plotForecastHours
+ * @param {number} stepMs - forecast step length in milliseconds
+ * @returns {number}
+ */
+export function forecastCapSteps(plotForecastHours, stepMs) {
+  const hours = Number(plotForecastHours);
+  if (!(hours > 0) || !(stepMs > 0)) return Infinity;
+  return Math.max(1, Math.round((hours * 3600 * 1000) / stepMs));
+}
+
+/**
  * Shift an MPC SoC forecast so its first point matches live sensor SoC.
  * Preserves the planned charging curve shape when coordinator data is stale
  * (e.g. default 50 % before the first solve, or between update cycles).
@@ -417,7 +432,13 @@ export function buildPlanForecastCharts(state) {
   const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
   const dtSeconds     = state.update_interval_s || 1800;
 
-  const n = Math.min(horizon, Math.max(socForecast.length, priceForecast.length, 1));
+  // Same display window as the overview timeline: horizon AND the configured
+  // plot_forecast_hours cap (Configuration → Display & Plots).
+  const n = Math.min(
+    horizon,
+    forecastCapSteps(state.plot_forecast_hours, dtSeconds * 1000),
+    Math.max(socForecast.length, priceForecast.length, 1),
+  );
   if (n === 0 || (socForecast.length === 0 && priceForecast.length === 0)) {
     return '<p style="color:#6b7280;font-size:12px;margin:0;">No forecast data yet. Save parameters, then Recalculate to compute a plan.</p>';
   }
@@ -971,8 +992,11 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   // → time conversions use planStartMs.
   const planStartMs   = forecastAnchorMs(state);
 
+  // Forecast window: bounded by the controller horizon AND the configured
+  // plot_forecast_hours display window (Configuration → Display & Plots).
   const nFc = Math.min(
     horizon,
+    forecastCapSteps(state.plot_forecast_hours, dtMs),
     Math.max(socForecast.length, priceForecast.length, powerForecast.length, 1),
   );
 
@@ -984,7 +1008,10 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const forecastEndMs = planStartMs + nFc * dtMs;
 
   // ── History (feature-detected) ─────────────────────────────────────────
-  const HIST_CAP_MS = 6 * 3600 * 1000;
+  // Window from the configured plot_history_hours (Configuration → Display &
+  // Plots); falls back to the previous fixed 6 h cap when unset.
+  const histHours = Number(state.plot_history_hours);
+  const HIST_CAP_MS = (histHours > 0 ? histHours : 6) * 3600 * 1000;
   let hist = Array.isArray(state.history)
     ? state.history
         .map(h => ({
