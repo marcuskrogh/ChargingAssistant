@@ -802,21 +802,27 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         Step indices are measured from ``grid_start`` (the fixed wall-clock
         grid boundary), not ``now``, so a departure lands in the same slot
         regardless of exactly when within the current interval the solve runs.
+
+        A terminal constraint at the horizon end is always included so the
+        optimizer plans toward the configured target SoC within the window,
+        even when nearer schedule constraints exist.
         """
         anchor = grid_start if grid_start is not None else now
         departures = self._resolve_departures_in_horizon(now, grid_start)
         dt_s = float(self._update_interval_s)
-        constraints: List[Tuple[int, float]] = []
+        by_step: Dict[int, float] = {}
         for dep_dt, target, _ in departures:
             delta_s = (dep_dt - anchor).total_seconds()
             if delta_s <= 0:
                 continue
             step = min(int(delta_s / dt_s), self._horizon)
             if step >= 1:
-                constraints.append((step, target))
-        if not constraints:
-            return [(self._horizon, self._target_soc_pct / 100.0)]
-        return constraints
+                by_step[step] = max(by_step.get(step, 0.0), target)
+
+        terminal_target = self._target_soc_pct / 100.0
+        by_step[self._horizon] = max(by_step.get(self._horizon, 0.0), terminal_target)
+
+        return sorted(by_step.items())
 
     def _resolve_upcoming_departures(self, now: datetime) -> List[Dict[str, Any]]:
         """Departures within the next 7 days for panel display."""
