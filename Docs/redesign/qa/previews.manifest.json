@@ -2,31 +2,31 @@
   {
     "name": "plugged-charging",
     "ok": true,
-    "len": 23594,
+    "len": 22745,
     "file": "preview-plugged-charging.html"
   },
   {
     "name": "unplugged",
     "ok": true,
-    "len": 21374,
+    "len": 21533,
     "file": "preview-unplugged.html"
   },
   {
     "name": "advisory",
     "ok": true,
-    "len": 23601,
+    "len": 22752,
     "file": "preview-advisory.html"
   },
   {
     "name": "no-soc-sensor",
     "ok": true,
-    "len": 23517,
+    "len": 23778,
     "file": "preview-no-soc-sensor.html"
   },
   {
     "name": "no-forecast",
     "ok": true,
-    "len": 8893,
+    "len": 9441,
     "file": "preview-no-forecast.html"
   }
 ]

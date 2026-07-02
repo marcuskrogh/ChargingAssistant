@@ -85,8 +85,10 @@ globalThis.__imp = async (spec) => {
       setPanelHash: (hash) => { window.location.hash = hash; },
       installPanelHashGuard: () => {},
       stripLeakedPanelHash: () => {},
+      isPanelHash: () => true,
     };
   }
+  if (spec.includes('/js/utils.js')) return { initToast: () => {} };
   if (spec.includes('/router.js')) {
     if (importPlan.hangRouterOnce && !importPlan._routerDone) { importPlan._routerDone = true; return new Promise(() => {}); }
     return { Router };

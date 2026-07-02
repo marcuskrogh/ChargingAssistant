@@ -1267,13 +1267,26 @@ input[type="checkbox"].toggle:checked::after {
   padding: 14px 20px 0;
 }
 
+.card-name__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
 .card-name__text {
   display: block;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--text-primary);
-  margin-bottom: 12px;
+}
+
+.card-name__meta {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
 }
 
 .card-name__rule {
@@ -1286,6 +1299,17 @@ input[type="checkbox"].toggle:checked::after {
     rgba(107, 114, 128, 0.45) 88%,
     transparent
   );
+}
+
+/* Cards that use the card-name header instead of a bordered card-header:
+   the generic .card padding is zeroed and reapplied via card-name/card-body. */
+.card--named {
+  padding: 0;
+  overflow: hidden;
+}
+
+.card--named .card-body {
+  padding: 14px 20px 20px;
 }
 
 /* ── Hero Status Card ───────────────────────────────────────────────────── */
@@ -1448,27 +1472,27 @@ input[type="checkbox"].toggle:checked::after {
 .ov-soc-bar__track {
   position: relative;
   height: 14px;
-  border-radius: 7px;
-  background: rgba(55, 65, 81, 0.35);
-  border: 1px solid var(--border);
-  overflow: hidden;
   isolation: isolate;
 }
 
+/* Zones render as stacked capsule layers anchored at the left edge — every
+   layer shares the fill's rounded shape, so each section transition shows a
+   rounded ending over the continuous bar beneath it (no marker lines, no
+   gaps: the bar reads as one piece). */
 .ov-soc-bar__zone {
   position: absolute;
   top: 0;
+  left: 0;
   height: 100%;
+  border-radius: 7px;
   pointer-events: none;
   z-index: 0;
 }
 
 .ov-soc-bar__zone--below {
-  left: 0;
   /* Sits above the fill (not behind it, like the other zones) so the
-     undesirable range stays visible as a shaded band even when the fill
-     covers it — otherwise it would be hidden and only the min-marker line
-     would show. */
+     undesirable range stays visible as a shaded capsule even when the fill
+     covers it. */
   z-index: 3;
   background: repeating-linear-gradient(
     135deg,
@@ -1477,6 +1501,7 @@ input[type="checkbox"].toggle:checked::after {
     rgba(239, 68, 68, 0.22) 5px,
     rgba(239, 68, 68, 0.22) 10px
   );
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.25);
   opacity: 0.55;
   transition: opacity 0.6s ease;
 }
@@ -1492,27 +1517,14 @@ input[type="checkbox"].toggle:checked::after {
 }
 
 .ov-soc-bar__zone--rest {
-  background: rgba(55, 65, 81, 0.2);
+  background: rgba(55, 65, 81, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
 }
 
 .ov-soc-bar__zone--range {
   z-index: 1;
-  background: rgba(0, 212, 170, 0.09);
-  box-shadow:
-    inset 1px 0 0 rgba(0, 212, 170, 0.25),
-    inset -1px 0 0 rgba(0, 212, 170, 0.3);
-}
-
-.ov-soc-bar__min-marker {
-  position: absolute;
-  top: -1px;
-  width: 2px;
-  height: calc(100% + 2px);
-  margin-left: -1px;
-  background: rgba(239, 68, 68, 0.65);
-  box-shadow: 0 0 6px rgba(239, 68, 68, 0.35);
-  z-index: 3;
-  pointer-events: none;
+  background: rgba(0, 212, 170, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(0, 212, 170, 0.22);
 }
 
 .ov-soc-bar__fill {
@@ -1520,7 +1532,7 @@ input[type="checkbox"].toggle:checked::after {
   top: 0;
   left: 0;
   height: 100%;
-  border-radius: 6px;
+  border-radius: 7px;
   background: linear-gradient(90deg, rgba(0, 212, 170, 0.85), var(--accent));
   z-index: 2;
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1539,10 +1551,6 @@ input[type="checkbox"].toggle:checked::after {
     inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
-.ov-soc-bar--above-target .ov-soc-bar__fill {
-  border-radius: 6px 0 0 6px;
-}
-
 .ov-soc-bar__fill--stale {
   opacity: 0.5;
   filter: saturate(0.6);
@@ -1552,8 +1560,8 @@ input[type="checkbox"].toggle:checked::after {
   position: absolute;
   top: 0;
   height: 100%;
+  border-radius: 7px;
   background: rgba(0, 212, 170, 0.1);
-  border-left: 1px dashed rgba(0, 212, 170, 0.35);
   z-index: 1;
   overflow: hidden;
 }
@@ -2171,15 +2179,9 @@ input[type="checkbox"].toggle:checked::after {
   color: var(--text-dim);
 }
 
-/* Timeline card — reuses the hero's card-name header pattern, so the
-   generic .card padding is zeroed and reapplied around card-name/card-body. */
-.ov-timeline-card {
-  padding: 0;
-  overflow: hidden;
-}
-
+/* Timeline card — .card--named with the plots tucked closer to the rule. */
 .ov-timeline-card .card-body {
-  padding: 4px 20px 20px;
+  padding-top: 4px;
   overflow: hidden;
 }
 

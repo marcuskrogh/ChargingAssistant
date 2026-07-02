@@ -73,7 +73,9 @@ async function testOverviewRendersChargeWindowsWithCurrency() {
     container.innerHTML.includes('charge-window'),
     'overview should render charge windows when forecast has charging blocks',
   );
-  const windowCount = (container.innerHTML.match(/class="charge-window/g) || []).length;
+  // Match the block class only ("charge-window" / "charge-window <modifier>"),
+  // not BEM children like charge-window__day.
+  const windowCount = (container.innerHTML.match(/class="charge-window[\s"]/g) || []).length;
   assert(
     windowCount === 2,
     `overview should render all charging windows (expected 2, got ${windowCount})`,
