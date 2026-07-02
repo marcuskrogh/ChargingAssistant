@@ -129,6 +129,48 @@ async function main() {
     'per-schedule skip should not affect other schedules',
   );
 
+  // ── Away schedules with a departure at the window start ───────────────
+  const awayDep = {
+    id: 'away-dep-1',
+    type: 'away',
+    enabled: true,
+    days: [weekday],
+    away_start: '09:00',
+    away_end: '17:00',
+    departure_at_start: true,
+    target_soc: 90,
+  };
+
+  const awayDepSummary = formatScheduleSummary(awayDep);
+  assert(awayDepSummary.includes('dep → 90%'), 'away summary should show departure target when flagged');
+  assert(!formatScheduleSummary(schedules[1]).includes('dep →'), 'plain away summary should not show a departure');
+
+  const awayDepOccs = expandSchedulesForRange([awayDep], today, 1, []);
+  assert(awayDepOccs.length === 1, 'flagged away schedule should expand to one occurrence');
+  assert(awayDepOccs[0].departure_at_start === true, 'away occurrence should carry departure_at_start');
+  assert(awayDepOccs[0].target_soc === 90, 'away occurrence should carry the departure target');
+  const plainAwayOccs = expandSchedulesForRange([schedules[1]], today, 1, []);
+  assert(plainAwayOccs[0].departure_at_start === false, 'plain away occurrence should not flag a departure');
+
+  const awayDepConstraints = computeTimelineConstraints(
+    { schedules: [awayDep], schedule_skips: [] },
+    domainStart,
+    domainEnd,
+  );
+  assert(
+    awayDepConstraints.departures.some((d) => d.scheduleId === 'away-dep-1'),
+    'flagged away schedule should produce a departure marker at its start',
+  );
+  const plainAwayConstraints = computeTimelineConstraints(
+    { schedules: [schedules[1]], schedule_skips: [] },
+    domainStart,
+    domainEnd,
+  );
+  assert(
+    plainAwayConstraints.departures.length === 0,
+    'plain away schedule should not produce a departure marker',
+  );
+
   const container = createContainer();
   const conn = {
     async getSchedules() {

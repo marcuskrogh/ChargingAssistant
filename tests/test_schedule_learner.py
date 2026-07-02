@@ -312,6 +312,126 @@ def test_learns_significantly_different_daily_schedules():
         assert 6 not in sugg["days"]
 
 
+# ---------------------------------------------------------------------------
+# Recognition threshold — how much evidence a window needs to enter the
+# schedule. Away 10:00–14:00 with a per-weekday occurrence count over a
+# 90-day window: Monday 1 occurrence, Tuesday 2, ... Sunday 7.
+# ---------------------------------------------------------------------------
+
+RETENTION_DAYS = 90
+AWAY_WINDOW = (10 * 60, 14 * 60)   # minutes since midnight
+
+
+def _events_with_weekly_occurrences(pick_weeks, offsets_min=None):
+    """90 days of events; day d is away 10–14 only in week indices
+    ``pick_weeks[d]`` (0 = most recent week), optionally shifted per week."""
+    def away(t):
+        week = int(((NOW - t).total_seconds() / 86400.0) // 7)
+        if week not in pick_weeks.get(t.weekday(), set()):
+            return False
+        offset = 0
+        if offsets_min:
+            offset = offsets_min[week % len(offsets_min)]
+        minute = t.hour * 60 + t.minute
+        return AWAY_WINDOW[0] + offset <= minute < AWAY_WINDOW[1] + offset
+
+    return _events_from_pattern(NOW, RETENTION_DAYS, away)
+
+
+def _hm(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def _away_windows_for_day(suggestions, day):
+    return [
+        (_hm(s["away_start"]), _hm(s["away_end"]))
+        for s in suggestions
+        if s["type"] == "away" and day in s["days"]
+    ]
+
+
+def _mean_window_p(model, day):
+    p = np.asarray(model["p_away"])
+    start = day * PRESENCE_SLOTS_PER_DAY + AWAY_WINDOW[0] // 15
+    end = day * PRESENCE_SLOTS_PER_DAY + AWAY_WINDOW[1] // 15
+    return float(p[start:end].mean())
+
+
+def _spread_weeks(n, last_week=12):
+    if n == 1:
+        return {last_week // 2}
+    return {int(round(x)) for x in np.linspace(0, last_week, n)}
+
+
+def test_recognition_threshold_occurrences_spread_over_window():
+    """Occurrences scattered over 90 days: confidence grows monotonically
+    with the count, and adoption needs roughly half the weeks (the
+    recency-weighted majority — being away 1–6 of ~13 Mondays still means
+    'usually home on Monday', so charging must not be blocked)."""
+    pick = {d: _spread_weeks(d + 1) for d in range(7)}
+    model = train_model(_events_with_weekly_occurrences(pick), NOW)
+    assert model["ready"] is True
+
+    means = [_mean_window_p(model, d) for d in range(7)]
+    for fewer, more in zip(means, means[1:]):
+        assert more > fewer   # more occurrences → strictly more confidence
+
+    suggestions = suggest_schedules(model)
+    # 1–6 scattered occurrences: still 'usually home' → not adopted.
+    for day in range(6):
+        assert _away_windows_for_day(suggestions, day) == []
+    # 7 of ~13 weeks: the (recency-weighted) majority tips — the window
+    # core is adopted, conservatively narrower than the true 10:00–14:00.
+    sunday = _away_windows_for_day(suggestions, 6)
+    assert len(sunday) == 1
+    start, end = sunday[0]
+    assert AWAY_WINDOW[0] <= start < end <= AWAY_WINDOW[1]
+
+
+def test_recognition_threshold_recent_streak():
+    """The same counts placed in the most recent consecutive weeks: recency
+    weighting adopts a new habit after ~3–4 repeats instead of ~7."""
+    pick = {d: set(range(d + 1)) for d in range(7)}
+    model = train_model(_events_with_weekly_occurrences(pick), NOW)
+    suggestions = suggest_schedules(model)
+
+    # 1–2 recent occurrences: not yet part of the schedule.
+    for day in (0, 1):
+        assert _away_windows_for_day(suggestions, day) == []
+    # 3 repeats: the window core starts to be adopted.
+    assert _away_windows_for_day(suggestions, 2)
+    # 4+ repeats: solid adoption covering most of the true window.
+    for day in range(3, 7):
+        windows = _away_windows_for_day(suggestions, day)
+        assert len(windows) == 1
+        start, end = windows[0]
+        assert AWAY_WINDOW[0] <= start <= AWAY_WINDOW[0] + 45
+        assert AWAY_WINDOW[1] - 45 <= end <= AWAY_WINDOW[1]
+
+
+def test_recognition_of_overlapping_away_periods():
+    """Occurrences that only overlap (shifted up to ±45 min week to week):
+    the learner adopts the common core and widens it as evidence grows."""
+    offsets = [-45, -30, 0, 15, 30, 45]
+    pick = {d: set(range(4)) for d in range(7)}   # 4 most recent weeks
+    model = train_model(
+        _events_with_weekly_occurrences(pick, offsets_min=offsets), NOW,
+    )
+    suggestions = suggest_schedules(model)
+
+    for day in range(7):
+        windows = _away_windows_for_day(suggestions, day)
+        assert len(windows) == 1
+        start, end = windows[0]
+        # Inside the union of all shifted windows...
+        assert AWAY_WINDOW[0] - 45 <= start
+        assert end <= AWAY_WINDOW[1] + 45
+        # ...and covering the middle of the overlap core.
+        assert start <= _hm("11:00")
+        assert end >= _hm("12:30")
+
+
 def test_suggest_schedules_merges_small_gaps_and_drops_blips():
     p = np.zeros(PRESENCE_SLOTS_PER_WEEK)
     p[_slot(2, 8):_slot(2, 10)] = 0.9

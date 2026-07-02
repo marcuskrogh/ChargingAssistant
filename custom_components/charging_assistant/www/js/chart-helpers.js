@@ -822,6 +822,13 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
           away, day, sch, sch.away_start, sch.away_end,
           domainStartMs, domainEndMs, DAY_MS,
         );
+        if (sch.departure_at_start === true) {
+          const depMs = combineDateAndTime(day, sch.away_start || '08:00');
+          _pushDepartureMarker(
+            departures, depMs, sch.target_soc ?? 80, scheduleId,
+            domainStartMs, domainEndMs,
+          );
+        }
         continue;
       }
 

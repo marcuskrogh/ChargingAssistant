@@ -3080,6 +3080,12 @@ input[type="checkbox"].toggle:checked::after {
   cursor: pointer;
 }
 
+.sch-config__help {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: -8px 0 0;
+}
+
 .sch-config__days {
   display: flex;
   flex-wrap: wrap;

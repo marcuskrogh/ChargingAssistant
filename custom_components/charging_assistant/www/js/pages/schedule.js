@@ -87,13 +87,16 @@ export function expandSchedulesForRange(schedules, startDate, numDays, skips = [
       if (schedType === 'away') {
         const days = Array.isArray(raw.days) ? raw.days : [];
         if (!days.includes(weekday)) continue;
-        out.push({
+        const occ = {
           schedule_id: scheduleId,
           type: 'away',
           date: dateStr,
           away_start: raw.away_start || '08:00',
           away_end: raw.away_end || '16:00',
-        });
+          departure_at_start: raw.departure_at_start === true,
+        };
+        if (occ.departure_at_start) occ.target_soc = raw.target_soc ?? 80;
+        out.push(occ);
         continue;
       }
 
@@ -162,7 +165,10 @@ export function formatScheduleSummary(sched) {
 
   if (schedType === 'away') {
     const days = compressDays(sched.days || []);
-    return `${prefix}${days} · away ${sched.away_start || '08:00'}–${sched.away_end || '16:00'}`;
+    const departure = sched.departure_at_start === true
+      ? ` · dep → ${Math.round(sched.target_soc ?? 80)}%`
+      : '';
+    return `${prefix}${days} · away ${sched.away_start || '08:00'}–${sched.away_end || '16:00'}${departure}`;
   }
 
   const soc = Math.round(sched.target_soc ?? 80);
@@ -344,8 +350,20 @@ function buildTimelineHtml(schedules, skips) {
   for (const occ of occurrences) {
     const bucket = byDate.get(occ.date);
     if (!bucket) continue;
-    if (occ.type === 'away') bucket.away.push(occ);
-    else if (occ.type === 'departure') bucket.departures.push(occ);
+    if (occ.type === 'away') {
+      bucket.away.push(occ);
+      if (occ.departure_at_start) {
+        bucket.departures.push({
+          schedule_id: occ.schedule_id,
+          type: 'departure',
+          date: occ.date,
+          time: occ.away_start,
+          target_soc: occ.target_soc ?? 80,
+        });
+      }
+    } else if (occ.type === 'departure') {
+      bucket.departures.push(occ);
+    }
   }
 
   const now = new Date();
@@ -468,6 +486,7 @@ function buildConfigCardHtml(draft, isEdit) {
 
   let body = '';
   if (isAway) {
+    const depAtStart = draft.departure_at_start === true;
     body = `
       <div class="sch-config__days">${dayCheckboxesHtml('sch-config', draft.days || [])}</div>
       <div class="form-group">
@@ -477,6 +496,19 @@ function buildConfigCardHtml(draft, isEdit) {
       <div class="form-group">
         <label class="form-label">Away until</label>
         <input type="time" class="form-input sch-config-away-end" value="${draft.away_end || '16:00'}">
+      </div>
+      <label class="sch-config__toggle">
+        <input type="checkbox" class="sch-config-dep-at-start" ${depAtStart ? 'checked' : ''}>
+        <span>Departure at start</span>
+      </label>
+      <p class="sch-config__help">Checked: the car is charged to the target SoC before the away
+        period begins. Unchecked: only the minimum SoC is guaranteed when the car leaves.</p>
+      <div class="sch-config__away-target" style="display:${depAtStart ? 'block' : 'none'}">
+        <div class="form-group">
+          <label class="form-label">Target SoC %</label>
+          <input type="number" class="form-input sch-config-away-soc" min="0" max="100" step="1"
+            value="${draft.target_soc ?? 80}">
+        </div>
       </div>`;
   } else {
     const recurring = draft.recurring !== false;
@@ -544,6 +576,13 @@ function collectDraftFromCard(cardEl, draft) {
     out.days = days;
     out.away_start = cardEl.querySelector('.sch-config-away-start')?.value || '08:00';
     out.away_end = cardEl.querySelector('.sch-config-away-end')?.value || '16:00';
+    out.departure_at_start = cardEl.querySelector('.sch-config-dep-at-start')?.checked ?? false;
+    if (out.departure_at_start) {
+      const soc = parseFloat(cardEl.querySelector('.sch-config-away-soc')?.value ?? 80);
+      out.target_soc = isNaN(soc) ? 80 : soc;
+    } else {
+      delete out.target_soc;
+    }
     return out;
   }
 
@@ -574,6 +613,10 @@ function validateDraft(draft) {
   if (draft.type === 'away') {
     if (!draft.days || draft.days.length === 0) return 'Select at least one weekday.';
     if (!draft.away_start || !draft.away_end) return 'Away start and end times are required.';
+    if (draft.departure_at_start === true) {
+      const soc = draft.target_soc;
+      if (soc == null || soc < 0 || soc > 100) return 'Target SoC must be between 0 and 100.';
+    }
     return null;
   }
 
@@ -688,6 +731,14 @@ export async function renderSchedule(container, state, conn, options = {}) {
         const on = recurringToggle.checked;
         recurringFields.style.display = on ? 'block' : 'none';
         oneoffFields.style.display = on ? 'none' : 'block';
+      });
+    }
+
+    const depAtStartToggle = overlay.querySelector('.sch-config-dep-at-start');
+    const awayTargetFields = overlay.querySelector('.sch-config__away-target');
+    if (depAtStartToggle && awayTargetFields) {
+      depAtStartToggle.addEventListener('change', () => {
+        awayTargetFields.style.display = depAtStartToggle.checked ? 'block' : 'none';
       });
     }
 
