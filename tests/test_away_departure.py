@@ -176,3 +176,21 @@ def test_away_start_feeds_next_departure():
     nxt = coordinator._resolve_next_departure(NOW)
     assert nxt is not None
     assert nxt.isoformat().startswith("2024-06-15T12:00")
+
+
+def test_terminal_target_always_in_constraints():
+    """Horizon-end target SoC is always planned, even with schedule constraints."""
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
+    coordinator._min_soc_pct = 25.0
+    coordinator._target_soc_pct = 80.0
+
+    constraints = coordinator._compute_departure_constraints(NOW)
+
+    assert (coordinator._horizon, 0.80) in constraints
+    assert (8, 0.25) in constraints
+
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=True)])
+    coordinator._target_soc_pct = 90.0
+    constraints = coordinator._compute_departure_constraints(NOW)
+    assert (coordinator._horizon, 0.9) in constraints
+    assert (8, 0.9) in constraints

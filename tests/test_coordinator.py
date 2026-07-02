@@ -707,12 +707,13 @@ def test_resolve_departures_in_horizon_multi():
     assert departures[0][0].hour == 7
     assert departures[0][1] == pytest.approx(0.80)
     assert departures[1][0].hour == 18
-    assert departures[1][1] == pytest.approx(0.90)
+    assert departures[1][1] == pytest.approx(0.80)
 
     constraints = coordinator._compute_departure_constraints(now)
     assert len(constraints) >= 2
     assert constraints[0] == (1, pytest.approx(0.80))
-    assert constraints[1] == (12, pytest.approx(0.90))
+    assert constraints[1] == (12, pytest.approx(0.80))
+    assert (48, pytest.approx(0.80)) in constraints
 
 
 def test_early_return_allows_charging_during_away_when_connected():
@@ -807,7 +808,7 @@ def test_save_typed_schedules_round_trip_through_validate():
     away = next(s for s in saved if s[CONF_SCHEDULE_TYPE] == SCHEDULE_TYPE_AWAY)
     assert CONF_SCHEDULE_ID in dep
     assert dep[CONF_SCHEDULE_TIME] == "07:30"
-    assert dep[CONF_SCHEDULE_TARGET_SOC] == 85.0
+    assert CONF_SCHEDULE_TARGET_SOC not in dep
     assert away[CONF_SCHEDULE_AWAY_START] == "09:00"
     assert away[CONF_SCHEDULE_AWAY_END] == "17:00"
     coordinator._persist_runtime_state.assert_called_once()
@@ -852,7 +853,10 @@ def test_compute_departure_constraints_uses_grid_start_not_raw_now():
 
     constraints = coordinator._compute_departure_constraints(off_grid_now, grid_start)
     # Departure is exactly one hour after the grid boundary -> step 4 (4*15min).
-    assert constraints == [(4, pytest.approx(0.80))]
+    assert constraints == [
+        (4, pytest.approx(0.80)),
+        (24, pytest.approx(0.80)),
+    ]
 
     # Without the grid anchor, the raw `now` offset shifts the departure
     # into the wrong slot — this is the bug the grid anchor fixes.
