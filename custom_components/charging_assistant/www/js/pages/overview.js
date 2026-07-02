@@ -13,7 +13,6 @@ import {
   computePlanKpis,
   computeDailySavings,
   buildUnifiedTimeline,
-  buildTimelineLegend,
   cheapestWindowStartMs,
 } from '../chart-helpers.js';
 
@@ -924,10 +923,7 @@ function buildOverviewMainHtml(state, kpis, conn, plan) {
     ${buildManualSocCard(state)}
 
     <div class="card ov-timeline-card" style="margin-bottom:16px;">
-      <div class="card-header">
-        <span class="card-title">Battery &amp; charging plan</span>
-        ${buildTimelineLegend()}
-      </div>
+      ${buildCardNameHtml('Charging Plan')}
       <div class="card-body">${buildUnifiedTimeline(state, kpis, plan)}</div>
     </div>
 

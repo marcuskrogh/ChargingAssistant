@@ -55,9 +55,9 @@
   --chart-price-high: #c9a227;
 
   /* Chart zone & overlay tokens */
-  --chart-zone-cheap: rgba(0, 212, 170, 0.10);
+  --chart-zone-cheap: rgba(0, 212, 170, 0.06);
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: rgba(199, 92, 92, 0.12);
+  --chart-zone-expensive: rgba(199, 92, 92, 0.07);
   --chart-price-line: #8fb8ad;
   --chart-charging-highlight: rgba(0, 212, 170, 0.16);
   --chart-away: #3a3f48;
@@ -2171,9 +2171,15 @@ input[type="checkbox"].toggle:checked::after {
   color: var(--text-dim);
 }
 
-/* Timeline card */
+/* Timeline card — reuses the hero's card-name header pattern, so the
+   generic .card padding is zeroed and reapplied around card-name/card-body. */
+.ov-timeline-card {
+  padding: 0;
+  overflow: hidden;
+}
+
 .ov-timeline-card .card-body {
-  padding-top: 4px;
+  padding: 4px 20px 20px;
   overflow: hidden;
 }
 
@@ -2632,27 +2638,6 @@ input[type="checkbox"].toggle:checked::after {
   .ov-top-grid {
     grid-template-columns: minmax(320px, 420px) 1fr;
   }
-}
-
-/* Timeline legend swatches */
-.chart-legend__swatch--soc {
-  width: 16px;
-  height: 0;
-  border-top: 2px solid var(--chart-soc);
-}
-
-.chart-legend__swatch--price {
-  width: 14px;
-  height: 10px;
-  background: var(--chart-zone-cheap);
-  border-top: 2px solid var(--chart-price-line);
-}
-
-.chart-legend__swatch--away {
-  width: 14px;
-  height: 10px;
-  background: var(--chart-away, #3a3f48);
-  opacity: 0.65;
 }
 
 /* Reusable hints */
