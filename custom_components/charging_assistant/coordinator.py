@@ -11,7 +11,10 @@ import numpy as np
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_change,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as ha_dt
 
@@ -83,6 +86,10 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     HISTORY_BUFFER_SIZE,
+    LEARNING_MIN_COVERAGE,
+    LEARNING_MIN_DAYS,
+    LEARNING_TRAIN_HOUR,
+    LEARNING_TRAIN_MINUTE,
     UI_REFRESH_INTERVAL,
     UPDATE_INTERVAL,
     SCHEDULE_TYPE_AWAY,
@@ -92,6 +99,8 @@ from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
 from .electricity_price import build_price_forecast, extract_currency
 from .history_store import PlotHistoryStore
+from .presence_log import PresenceLog, PresenceModelStore, parse_event_ts
+from .schedule_learner import MODEL_VERSION, suggest_schedules, train_model
 from .schedule_model import (
     is_schedule_skipped,
     migrate_schedules,
@@ -206,6 +215,15 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._history_store = PlotHistoryStore(hass, entry.entry_id)
         self._unsub_price_entity: Optional[Callable[[], None]] = None
 
+        # Self-learning schedule prediction: long-horizon plugged-in log plus
+        # the nightly-trained weekly presence model.
+        self._presence_log = PresenceLog(hass, entry.entry_id)
+        self._presence_model_store = PresenceModelStore(hass, entry.entry_id)
+        self._presence_model: Optional[Dict[str, Any]] = None
+        self._unsub_presence_sensor: Optional[Callable[[], None]] = None
+        self._unsub_presence_heartbeat: Optional[Callable[[], None]] = None
+        self._unsub_nightly_training: Optional[Callable[[], None]] = None
+
         # Build battery model and MPC controller
         self._battery = self._build_battery()
         self._controller = EVChargingController(MPCConfig(
@@ -250,20 +268,35 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 last_soc = loaded[-1].get("soc")
                 if isinstance(last_soc, (int, float)):
                     self._current_soc_pct = float(last_soc)
+        await self._presence_log.async_load()
+        self._presence_model = await self._presence_model_store.async_load()
 
     async def async_save_persisted_state(self) -> None:
         """Flush plot history to HA storage (called on integration unload)."""
         await self._history_store.async_save_now(list(self._history))
+        await self._presence_log.async_save_now()
 
     async def async_setup_listeners(self) -> None:
         """Register entity listeners so late-loading integrations are picked up."""
         self._async_setup_price_entity_listener()
+        self._async_setup_presence_listener()
+        self._async_setup_presence_heartbeat()
+        self._async_setup_nightly_training()
 
     def async_shutdown_listeners(self) -> None:
         """Remove entity listeners on unload."""
         if self._unsub_price_entity:
             self._unsub_price_entity()
             self._unsub_price_entity = None
+        if self._unsub_presence_sensor:
+            self._unsub_presence_sensor()
+            self._unsub_presence_sensor = None
+        if self._unsub_presence_heartbeat:
+            self._unsub_presence_heartbeat()
+            self._unsub_presence_heartbeat = None
+        if self._unsub_nightly_training:
+            self._unsub_nightly_training()
+            self._unsub_nightly_training = None
 
     def _async_setup_price_entity_listener(self) -> None:
         """Refresh when the configured price entity becomes available or changes."""
@@ -285,6 +318,70 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self.hass,
             [self._price_entity],
             _on_price_entity_changed,
+        )
+
+    def _async_setup_presence_listener(self) -> None:
+        """Record plugged-in transitions the moment the sensor flips."""
+        if self._unsub_presence_sensor:
+            self._unsub_presence_sensor()
+            self._unsub_presence_sensor = None
+
+        if not self._car_connected_sensor:
+            return
+
+        @callback
+        def _on_plugged_changed(event) -> None:
+            new_state = event.data.get("new_state")
+            if new_state is None or new_state.state in ("unknown", "unavailable"):
+                return
+            self._presence_log.record(new_state.state == "on", ha_dt.now())
+
+        self._unsub_presence_sensor = async_track_state_change_event(
+            self.hass,
+            [self._car_connected_sensor],
+            _on_plugged_changed,
+        )
+
+    def _async_setup_presence_heartbeat(self) -> None:
+        """Sample the plugged-in state on the locked quarter-hour grid.
+
+        The heartbeat runs at exactly 00:00, 00:15, 00:30, ... wall-clock —
+        the same fixed grid the learner reconstructs and predicts on —
+        independent of the (configurable) MPC update cadence. Only real
+        sensor readings are logged, so HA-offline periods stay visible as
+        gaps instead of being extrapolated.
+        """
+        if self._unsub_presence_heartbeat:
+            return
+
+        @callback
+        def _on_presence_heartbeat(_now) -> None:
+            sample = self._read_presence_sample()
+            if sample is not None:
+                self._presence_log.record(sample, ha_dt.now())
+
+        self._unsub_presence_heartbeat = async_track_time_change(
+            self.hass,
+            _on_presence_heartbeat,
+            minute=[0, 15, 30, 45],
+            second=0,
+        )
+
+    def _async_setup_nightly_training(self) -> None:
+        """Retrain the presence model every night so it tracks schedule dynamics."""
+        if self._unsub_nightly_training:
+            return
+
+        @callback
+        def _on_nightly_training(_now) -> None:
+            self.hass.async_create_task(self.async_train_presence_model())
+
+        self._unsub_nightly_training = async_track_time_change(
+            self.hass,
+            _on_nightly_training,
+            hour=LEARNING_TRAIN_HOUR,
+            minute=LEARNING_TRAIN_MINUTE,
+            second=0,
         )
 
     async def async_schedule_price_retry(self) -> None:
@@ -512,6 +609,19 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         state = self.hass.states.get(self._car_connected_sensor)
         if state is None or state.state in ("unknown", "unavailable"):
             return self._car_connected
+        return state.state == "on"
+
+    def _read_presence_sample(self) -> Optional[bool]:
+        """Current plugged-in state for the learner, or None when unknown.
+
+        Unlike ``_read_car_connected`` this never falls back to an assumed or
+        last-known value — the presence log must only contain real readings.
+        """
+        if not self._car_connected_sensor:
+            return None
+        state = self.hass.states.get(self._car_connected_sensor)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
         return state.state == "on"
 
     async def _apply_charging_power(self, power_kw: float) -> None:
@@ -975,6 +1085,53 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if len(self._schedule_skips) != before:
             self._persist_runtime_state()
 
+    # ------------------------------------------------------------------
+    # Self-learning schedule prediction
+    # ------------------------------------------------------------------
+
+    async def async_train_presence_model_if_stale(self, max_age_hours: float = 24.0) -> None:
+        """Train at startup when the persisted model is missing or outdated."""
+        model = self._presence_model
+        if model and model.get("version") == MODEL_VERSION:
+            trained_at = parse_event_ts(model.get("trained_at"))
+            if trained_at is not None:
+                age_h = (ha_dt.now() - trained_at).total_seconds() / 3600.0
+                if age_h < max_age_hours:
+                    return
+        try:
+            await self.async_train_presence_model()
+        except Exception as exc:
+            _LOGGER.warning("Charging Assistant: startup model training failed: %s", exc)
+
+    async def async_train_presence_model(self) -> Dict[str, Any]:
+        """Retrain the weekly presence model from the event log and persist it."""
+        events = self._presence_log.events()
+        now = ha_dt.now()
+        model = await self.hass.async_add_executor_job(train_model, events, now)
+        self._presence_model = model
+        await self._presence_model_store.async_save(model)
+        _LOGGER.debug(
+            "Charging Assistant: presence model trained (status=%s, samples=%s)",
+            model.get("status"),
+            model.get("num_samples"),
+        )
+        return model
+
+    def get_learned_schedule(self) -> Dict[str, Any]:
+        """Learned-schedule payload for the panel: model status + suggestions."""
+        model = self._presence_model
+        suggestions: List[Dict[str, Any]] = []
+        if model and model.get("ready"):
+            suggestions = suggest_schedules(model, target_soc=self._target_soc_pct)
+        return {
+            "available": bool(self._car_connected_sensor),
+            "model": model,
+            "suggestions": suggestions,
+            "log": self._presence_log.stats(ha_dt.now()),
+            "min_days": LEARNING_MIN_DAYS,
+            "min_coverage": LEARNING_MIN_COVERAGE,
+        }
+
     def _persist_runtime_state(self) -> None:
         """Write schedules and skip dates back to the config entry."""
         entry = self._entry
@@ -1048,6 +1205,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         rebuild_battery = False
         reschedule_interval = False
         rebind_price_listener = False
+        rebind_presence_listener = False
         for key, value in updates.items():
             if key in mapping:
                 attr, cast = mapping[key]
@@ -1059,6 +1217,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     reschedule_interval = True
                 if key == "price_entity":
                     rebind_price_listener = True
+                if key == "car_connected_sensor":
+                    rebind_presence_listener = True
 
         # Entity-ID changes (charger/SoC/plugged-in) take effect automatically:
         # the read helpers resolve them live from the updated attributes on the
@@ -1074,6 +1234,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
         if rebind_price_listener:
             self._async_setup_price_entity_listener()
+
+        if rebind_presence_listener:
+            self._async_setup_presence_listener()
 
         self._controller.update_config(
             horizon=self._horizon,

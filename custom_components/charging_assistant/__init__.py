@@ -134,6 +134,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data[DOMAIN][entry.entry_id] = {"coordinator": coordinator}
 
+    # Refresh the learned-schedule model in the background when it is stale
+    # (nightly training keeps it fresh while HA stays up).
+    hass.async_create_task(coordinator.async_train_presence_model_if_stale())
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _register_services(hass, entry, coordinator)
     _register_websocket_api(hass)
@@ -490,6 +494,25 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "get_schedule_skips_failed", str(err))
 
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_learned_schedule"})
+    @websocket_api.async_response
+    async def ws_get_learned_schedule(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            connection.send_result(msg["id"], c.get_learned_schedule())
+        except Exception as err:
+            connection.send_error(msg["id"], "get_learned_schedule_failed", str(err))
+
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/train_schedule_model"})
+    @websocket_api.async_response
+    async def ws_train_schedule_model(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            await c.async_train_presence_model()
+            connection.send_result(msg["id"], c.get_learned_schedule())
+        except Exception as err:
+            connection.send_error(msg["id"], "train_schedule_model_failed", str(err))
+
     websocket_api.async_register_command(hass, ws_get_state)
     websocket_api.async_register_command(hass, ws_set_departure)
     websocket_api.async_register_command(hass, ws_set_smart_charging)
@@ -502,6 +525,8 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_skip_schedule_occurrence)
     websocket_api.async_register_command(hass, ws_resume_schedule_occurrence)
     websocket_api.async_register_command(hass, ws_get_schedule_skips)
+    websocket_api.async_register_command(hass, ws_get_learned_schedule)
+    websocket_api.async_register_command(hass, ws_train_schedule_model)
     websocket_api.async_register_command(hass, ws_set_soc)
     websocket_api.async_register_command(hass, ws_force_charge)
     websocket_api.async_register_command(hass, ws_cancel_force_charge)

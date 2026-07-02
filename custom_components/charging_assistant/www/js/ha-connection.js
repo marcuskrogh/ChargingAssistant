@@ -161,6 +161,26 @@ export class HAConnection {
     }
   }
 
+  async getLearnedSchedule() {
+    try {
+      const result = await this.sendCommand('charging_assistant/get_learned_schedule');
+      return (result && typeof result === 'object') ? result : null;
+    } catch (e) {
+      console.warn('[HAConnection] getLearnedSchedule failed:', e);
+      return null;
+    }
+  }
+
+  async trainScheduleModel() {
+    try {
+      const result = await this.sendCommand('charging_assistant/train_schedule_model');
+      return (result && typeof result === 'object') ? result : null;
+    } catch (e) {
+      console.warn('[HAConnection] trainScheduleModel failed:', e);
+      return null;
+    }
+  }
+
   async recalculate() {
     try {
       return await this.sendCommand('charging_assistant/recalculate');

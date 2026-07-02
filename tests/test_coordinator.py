@@ -59,6 +59,7 @@ def _install_ha_mocks() -> None:
         },
         "homeassistant.helpers.event": {
             "async_track_state_change_event": MagicMock(return_value=MagicMock()),
+            "async_track_time_change": MagicMock(return_value=MagicMock()),
         },
         "homeassistant.helpers.storage": {"Store": _MockStore},
         "homeassistant.helpers.entity_platform": {"AddEntitiesCallback": MagicMock},
@@ -131,6 +132,8 @@ def _bootstrap_charging_assistant():
     _load_package_module("controller", "controller.py")
     _load_package_module("electricity_price", "electricity_price.py")
     _load_package_module("history_store", "history_store.py")
+    _load_package_module("presence_log", "presence_log.py")
+    _load_package_module("schedule_learner", "schedule_learner.py")
     coordinator = _load_package_module("coordinator", "coordinator.py")
     return const, coordinator
 
@@ -512,8 +515,12 @@ async def test_price_entity_listener_registered_on_setup(
         "custom_components.charging_assistant.coordinator.async_track_state_change_event",
     ) as track_mock:
         await coordinator.async_setup_listeners()
-        track_mock.assert_called_once()
-        assert track_mock.call_args[0][1] == ["sensor.electricity_price"]
+        # One listener for the price entity, one for the plugged-in sensor
+        # (presence logging for the schedule learner).
+        assert track_mock.call_count == 2
+        tracked = [call[0][1] for call in track_mock.call_args_list]
+        assert ["sensor.electricity_price"] in tracked
+        assert ["binary_sensor.car_plugged_in"] in tracked
 
 
 @pytest.mark.asyncio
@@ -530,7 +537,8 @@ async def test_price_listener_triggers_refresh_when_entity_becomes_available(
     callback_holder = {}
 
     def _capture_callback(_hass, entities, callback):
-        callback_holder["fn"] = callback
+        if entities == ["sensor.electricity_price"]:
+            callback_holder["fn"] = callback
         return MagicMock()
 
     with patch(
