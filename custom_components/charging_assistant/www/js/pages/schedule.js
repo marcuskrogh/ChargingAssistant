@@ -473,7 +473,7 @@ function dayCheckboxesHtml(prefix, selectedDays) {
   ).join('');
 }
 
-function buildConfigCardHtml(draft, isEdit, defaultTargetSoc = 80) {
+function buildConfigCardHtml(draft, isEdit, defaultTargetSoc = 80, defaultMinSoc = 20) {
   const isAway = draft.type === 'away';
   const title = isEdit
     ? (isAway ? 'Edit away schedule' : 'Edit departure')
@@ -504,8 +504,8 @@ function buildConfigCardHtml(draft, isEdit, defaultTargetSoc = 80) {
       </label>
       <p class="sch-config__help">Checked: the optimizer treats the away start as a departure and
         plans charging toward your configured target SoC (${defaultTargetSoc}%) when possible.
-        Unchecked: the optimizer only aims to keep SoC above your configured minimum — it does not
-        plan specifically for the away start.</p>`;
+        Unchecked: the optimizer plans for at least your configured minimum SoC (${defaultMinSoc}%)
+        at the away start when possible.</p>`;
   } else {
     const recurring = draft.recurring !== false;
     const hasCustomTarget = draft.target_soc != null;
@@ -670,6 +670,7 @@ export async function renderSchedule(container, state, conn, options = {}) {
   let scheduleSkips = [];
   let learned = null;
   let defaultTargetSoc = 80;
+  let defaultMinSoc = 20;
 
   try {
     schedules = (await conn.getSchedules()) || [];
@@ -680,6 +681,9 @@ export async function renderSchedule(container, state, conn, options = {}) {
       }
       if (panelState.target_soc_pct != null) {
         defaultTargetSoc = panelState.target_soc_pct;
+      }
+      if (panelState.min_soc_pct != null) {
+        defaultMinSoc = panelState.min_soc_pct;
       }
     }
     if (!scheduleSkips.length && typeof conn.getScheduleSkips === 'function') {
@@ -928,7 +932,7 @@ export async function renderSchedule(container, state, conn, options = {}) {
       : '<p class="sch-section__empty">No away schedules yet.</p>';
 
     const configHtml = configOpen && configDraft
-      ? buildConfigCardHtml(configDraft, configIsEdit, defaultTargetSoc)
+      ? buildConfigCardHtml(configDraft, configIsEdit, defaultTargetSoc, defaultMinSoc)
       : '';
 
     const learnedReady = Boolean(learned?.model?.ready);

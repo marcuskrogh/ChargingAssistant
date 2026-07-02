@@ -675,28 +675,31 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 return float(raw)
         return self._target_soc_pct
 
-    def _away_departure_specs(self) -> List[Tuple[str, List[int], str]]:
-        """Recurring departure points implied by away schedules.
+    def _away_start_specs(self) -> List[Tuple[str, List[int], str, float]]:
+        """Away window starts that need an MPC SoC constraint at ``away_start``.
 
-        Away schedules with ``departure_at_start`` add an MPC departure
-        constraint at ``away_start`` using the configured target SoC. Without
-        the flag, only the standing minimum-SoC bound applies.
+        With ``departure_at_start``, the optimizer plans toward the configured
+        target SoC. Otherwise it plans for at least the configured minimum SoC
+        when the car leaves for the away period.
         """
-        specs: List[Tuple[str, List[int], str]] = []
+        specs: List[Tuple[str, List[int], str, float]] = []
         for sched in self._schedules:
             if not sched.get(CONF_SCHEDULE_ENABLED, True):
                 continue
             if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_AWAY:
                 continue
-            if not sched.get(CONF_SCHEDULE_DEPARTURE_AT_START, False):
-                continue
             time_str = sched.get(CONF_SCHEDULE_AWAY_START)
             if not time_str:
                 continue
+            if sched.get(CONF_SCHEDULE_DEPARTURE_AT_START, False):
+                target_pct = self._target_soc_pct
+            else:
+                target_pct = self._min_soc_pct
             specs.append((
                 sched.get(CONF_SCHEDULE_ID, ""),
                 sched.get(CONF_SCHEDULE_DAYS, list(range(7))),
                 str(time_str),
+                float(target_pct),
             ))
         return specs
 
@@ -768,9 +771,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     continue
                 results.append((candidate, target, schedule_id))
 
-        # Away windows that require the car charged by their start.
-        away_target = self._target_soc_pct / 100.0
-        for schedule_id, days, time_str in self._away_departure_specs():
+        # Away window starts: target SoC or minimum SoC depending on flag.
+        for schedule_id, days, time_str, target_pct in self._away_start_specs():
             parsed = self._parse_hhmm(time_str)
             if parsed is None:
                 continue
@@ -787,7 +789,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     continue
                 if self._is_schedule_skipped(schedule_id, candidate):
                     continue
-                results.append((candidate, away_target, schedule_id))
+                results.append((candidate, target_pct / 100.0, schedule_id))
 
         results.sort(key=lambda x: x[0])
         return results
@@ -886,9 +888,16 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     "recurring": True,
                 })
 
-        # Departures implied by away windows with departure_at_start.
-        away_target = self._target_soc_pct
-        for schedule_id, days, time_str in self._away_departure_specs():
+        # Away window starts within the upcoming window.
+        away_schedules = {
+            s.get(CONF_SCHEDULE_ID, ""): s
+            for s in self._schedules
+            if s.get(CONF_SCHEDULE_ENABLED, True)
+            and s.get(CONF_SCHEDULE_TYPE) == SCHEDULE_TYPE_AWAY
+        }
+        for schedule_id, days, time_str, target_pct in self._away_start_specs():
+            sched = away_schedules.get(schedule_id, {})
+            departure_at_start = bool(sched.get(CONF_SCHEDULE_DEPARTURE_AT_START, False))
             parsed = self._parse_hhmm(time_str)
             if parsed is None:
                 continue
@@ -905,13 +914,18 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     continue
                 if self._is_schedule_skipped(schedule_id, candidate):
                     continue
-                upcoming.append({
+                entry: Dict[str, Any] = {
                     "schedule_id": schedule_id,
                     "datetime": candidate.isoformat(),
-                    "target_soc": away_target,
+                    "target_soc": target_pct,
                     "recurring": True,
-                    "away_departure": True,
-                })
+                    "away_start": True,
+                }
+                if departure_at_start:
+                    entry["away_departure"] = True
+                else:
+                    entry["away_minimum"] = True
+                upcoming.append(entry)
 
         upcoming.sort(key=lambda x: x["datetime"])
         return upcoming
@@ -1083,7 +1097,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     best = candidate
                 break
 
-        for schedule_id, days, time_str in self._away_departure_specs():
+        for schedule_id, days, time_str, _target in self._away_start_specs():
             parsed = self._parse_hhmm(time_str)
             if parsed is None:
                 continue

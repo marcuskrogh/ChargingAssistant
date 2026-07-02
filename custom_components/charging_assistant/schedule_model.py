@@ -119,8 +119,9 @@ def validate_schedule(sched: dict) -> dict:
         out[CONF_SCHEDULE_DAYS] = [int(d) for d in days]
         out[CONF_SCHEDULE_AWAY_START] = str(out.get(CONF_SCHEDULE_AWAY_START, "08:00"))
         out[CONF_SCHEDULE_AWAY_END] = str(out.get(CONF_SCHEDULE_AWAY_END, "16:00"))
-        # Optional: treat away start as a departure for MPC planning. Target SoC
-        # comes from the integration's configured value, not this schedule entry.
+        # Optional: treat away start as a departure for MPC planning (target SoC).
+        # When not set, the MPC still plans for at least the configured minimum
+        # SoC at away_start.
         departure_at_start = bool(out.get(CONF_SCHEDULE_DEPARTURE_AT_START, False))
         out[CONF_SCHEDULE_DEPARTURE_AT_START] = departure_at_start
         # Away schedules always use the integration's configured target SoC.

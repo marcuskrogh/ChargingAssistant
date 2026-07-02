@@ -114,18 +114,15 @@ def test_away_departure_creates_mpc_constraint_at_window_start():
     assert (8, 0.9) in constraints
 
 
-def test_away_without_departure_leaves_only_min_soc():
-    """Unchecked: no departure constraint at away start — the MPC falls back
-    to the default end-of-horizon target and the standing min-SoC bound."""
+def test_away_without_departure_plans_minimum_at_window_start():
+    """Unchecked: MPC plans for at least min SoC at away start."""
     coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
+    coordinator._min_soc_pct = 25.0
+    coordinator._battery.soc_min = 0.25
 
     constraints = coordinator._compute_departure_constraints(NOW)
 
-    assert constraints == [
-        (coordinator._horizon, coordinator._target_soc_pct / 100.0)
-    ]
-    # The min-SoC bound is enforced by the battery model at every step.
-    assert coordinator._battery.soc_min == coordinator._min_soc_pct / 100.0
+    assert (8, 0.25) in constraints
 
 
 def test_away_departure_respects_skips():
@@ -135,6 +132,15 @@ def test_away_departure_respects_skips():
 
     constraints = coordinator._compute_departure_constraints(NOW)
     assert (8, 0.9) not in constraints
+
+
+def test_away_minimum_respects_skips():
+    coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
+    coordinator._min_soc_pct = 25.0
+    coordinator.skip_schedule_occurrence("away-1", NOW.strftime("%Y-%m-%d"))
+
+    constraints = coordinator._compute_departure_constraints(NOW)
+    assert (8, 0.25) not in constraints
 
 
 def test_away_departure_listed_in_upcoming_departures():
@@ -150,11 +156,16 @@ def test_away_departure_listed_in_upcoming_departures():
     assert away_deps[0]["datetime"].startswith("2024-06-15T12:00")
 
     coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
+    coordinator._min_soc_pct = 25.0
     upcoming = coordinator._resolve_upcoming_departures(NOW)
+    away_mins = [u for u in upcoming if u.get("away_minimum")]
+    assert away_mins
+    assert away_mins[0]["schedule_id"] == "away-1"
+    assert away_mins[0]["target_soc"] == 25.0
     assert not [u for u in upcoming if u.get("away_departure")]
 
 
-def test_away_departure_feeds_next_departure():
+def test_away_start_feeds_next_departure():
     coordinator = _make_coordinator([_away_schedule(departure_at_start=True)])
 
     nxt = coordinator._resolve_next_departure(NOW)
@@ -162,4 +173,6 @@ def test_away_departure_feeds_next_departure():
     assert nxt.isoformat().startswith("2024-06-15T12:00")
 
     coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
-    assert coordinator._resolve_next_departure(NOW) is None
+    nxt = coordinator._resolve_next_departure(NOW)
+    assert nxt is not None
+    assert nxt.isoformat().startswith("2024-06-15T12:00")
