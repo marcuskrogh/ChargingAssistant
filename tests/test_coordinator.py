@@ -927,3 +927,70 @@ async def test_on_grid_update_uses_full_interval(
     assert solve_kwargs["first_step_seconds"] == pytest.approx(1800.0)
     assert data["plan_start"] == NOW.isoformat()
     assert coordinator.update_interval == timedelta(seconds=1800)
+
+
+# ---------------------------------------------------------------------------
+# Configuration wiring (panel Configuration page)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_charger_type_caps_effective_max_charge_power(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """The battery model must never exceed the charger connection's physical limit."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    # AC single-phase caps at 7.4 kW even when a higher max power is configured.
+    coordinator.update_config({"max_charge_power": 11.0, "charger_type": "ac_1ph"})
+    assert coordinator._battery.max_charge_power_kw == pytest.approx(7.4)
+    assert coordinator.get_panel_state()["max_charge_power_kw"] == pytest.approx(7.4)
+    # The configured (uncapped) value is still what the config page edits.
+    assert coordinator.get_config()["max_charge_power"] == pytest.approx(11.0)
+
+    # Switching to three-phase lifts the cap without touching max_charge_power.
+    coordinator.update_config({"charger_type": "ac_3ph"})
+    assert coordinator._battery.max_charge_power_kw == pytest.approx(11.0)
+    assert coordinator.get_panel_state()["max_charge_power_kw"] == pytest.approx(11.0)
+
+
+@pytest.mark.asyncio
+async def test_panel_state_exposes_plot_windows(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Plot window settings must reach the panel so charts can apply them."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    coordinator.update_config({"plot_history_hours": 8, "plot_forecast_hours": 36})
+
+    state = coordinator.get_panel_state()
+    assert state["plot_history_hours"] == pytest.approx(8.0)
+    assert state["plot_forecast_hours"] == pytest.approx(36.0)
+
+
+@pytest.mark.asyncio
+async def test_update_config_clears_entities_with_empty_string(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Removing an entity chip on the config page sends '' — that must unset it."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._charger_entity = "switch.charger"
+    assert coordinator.advisory_mode is False
+
+    coordinator.update_config({"charger_entity": "", "price_entity": ""})
+
+    assert coordinator._charger_entity == ""
+    assert coordinator.advisory_mode is True
+    assert coordinator._price_entity == ""
+    state = coordinator.get_panel_state()
+    assert state["has_charger_entity"] is False
+    assert state["has_price_entity"] is False

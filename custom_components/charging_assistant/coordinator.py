@@ -28,6 +28,7 @@ from .const import (
     ATTR_SYSTEM_ENABLED,
     CONF_BATTERY_CAPACITY,
     CONF_CAR_CONNECTED_SENSOR,
+    CHARGER_TYPE_MAX_POWER_KW,
     CONF_CHARGE_EFFICIENCY,
     CONF_CHARGER_ENTITY,
     CONF_CHARGER_TYPE,
@@ -306,6 +307,12 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     # Build helpers
     # ------------------------------------------------------------------
 
+    def _effective_max_charge_power(self) -> float:
+        """Configured max charging power, capped at the physical limit of the
+        selected charger connection type (AC 1-phase / 3-phase / DC)."""
+        cap = CHARGER_TYPE_MAX_POWER_KW.get(self._charger_type, float("inf"))
+        return min(self._max_charge_power, cap)
+
     def _build_battery(self) -> BatteryModel:
         return BatteryModel(
             capacity_kwh=self._battery_capacity,
@@ -313,7 +320,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             dt=float(self._update_interval_s),
             soc_min=self._min_soc_pct / 100.0,
             soc_max=self._car_max_soc_pct / 100.0,
-            max_charge_power_kw=self._max_charge_power,
+            max_charge_power_kw=self._effective_max_charge_power(),
             min_charge_power_kw=self._min_charge_power,
             soc=self._current_soc_pct / 100.0,
         )
@@ -1032,9 +1039,11 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "charger_type": ("_charger_type", str),
         }
         # Fields that require a fresh battery model when changed
+        # (charger_type caps the effective max charging power)
         battery_keys = {
             "battery_capacity", "max_charge_power", "min_charge_power",
             "charge_efficiency", "min_soc", "car_max_soc", "update_interval",
+            "charger_type",
         }
         rebuild_battery = False
         reschedule_interval = False
@@ -1176,8 +1185,12 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "plan_start": data.get("plan_start"),
             "update_interval_s": self._update_interval_s,
             "horizon": self._horizon,
+            "plot_history_hours": self._plot_history_hours,
+            "plot_forecast_hours": self._plot_forecast_hours,
             "battery_capacity_kwh": self._battery_capacity,
-            "max_charge_power_kw": self._max_charge_power,
+            # Effective power (configured max capped by the charger connection
+            # type) — what the optimizer actually plans with.
+            "max_charge_power_kw": self._effective_max_charge_power(),
             "ev_name": self._ev_name,
             # Advisory mode flags
             "advisory_mode": self.advisory_mode,
