@@ -478,7 +478,116 @@
           "mockup": "configuration-vehicle.html"
         }
       ]
+    },
+    {
+      "id": "revision-g",
+      "label": "Production-parity SoC bar, dusted palette",
+      "date": "2026-07-03",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-g/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-g/overview-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-g/overview-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-g/overview-idle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-g/overview-idle-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-g/overview-unplugged-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-g/overview-unplugged-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-advisory",
+          "file": "revision-g/overview-advisory-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-advisory.html"
+        },
+        {
+          "page": "overview-no-forecast",
+          "file": "revision-g/overview-no-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-no-forecast.html"
+        },
+        {
+          "page": "overview-manual-soc",
+          "file": "revision-g/overview-manual-soc-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-manual-soc.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-g/price-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-g/price-forecast-mobile.png",
+          "viewport": "mobile",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-g/schedule-desktop.png",
+          "viewport": "desktop",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-g/schedule-mobile.png",
+          "viewport": "mobile",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "tuning",
+          "file": "revision-g/tuning-desktop.png",
+          "viewport": "desktop",
+          "mockup": "tuning.html"
+        },
+        {
+          "page": "configuration",
+          "file": "revision-g/configuration-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration.html"
+        },
+        {
+          "page": "configuration-vehicle",
+          "file": "revision-g/configuration-vehicle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration-vehicle.html"
+        }
+      ]
     }
   ],
-  "latest": "revision-f"
+  "latest": "revision-g"
 }
