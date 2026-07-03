@@ -586,3 +586,90 @@ class TestFirstStepSeconds:
             first_step_seconds=dt_full,
         )
         assert sol_default.soc_trajectory == sol_explicit.soc_trajectory
+
+    def test_partial_first_step_is_price_neutral_on_flat_prices(self):
+        """A shortened step 0 must not look more expensive per kWh.
+
+        The objective coefficient of step 0 is weighted by the same duration
+        fraction as its SoC gain. Without that weighting, energy in the
+        partial step costs lambda/first_frac per kWh in the LP, so even one
+        second of scheduling latency past the grid boundary made 'now' look
+        pricier than identical later prices — the LP deferred charging out
+        of step 0 on every solve and the plan receded one step per update
+        while the charger never switched on."""
+        N = 32
+        dt_full = 900.0
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(dt=dt_full, soc=0.3, max_charge_power_kw=11.0)
+        prices = uniform_prices(N, 2.50)  # flat plateau, slack in the window
+
+        for first_step in (dt_full - 1.0, dt_full / 2.0, dt_full / 10.0):
+            sol = ctrl.solve(
+                soc_current=0.3, battery_model=bat,
+                prices=prices, availability=None,
+                departure_step=None, target_soc=0.8,
+                first_step_seconds=first_step,
+            )
+            assert sol.optimal_power_kw[0] > 0.0, (
+                f"step 0 deferred at first_step_seconds={first_step}"
+            )
+            assert contiguous_from_start(sol.optimal_power_kw, tol=1e-3)
+
+    def test_partial_first_step_still_defers_to_strictly_cheaper_step(self):
+        """Duration weighting must not over-anchor: a genuinely cheaper
+        later price still wins over the current (partial) step."""
+        N = 16
+        dt_full = 900.0
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(dt=dt_full, soc=0.3, max_charge_power_kw=11.0)
+        prices = [0.11] + [0.10] * (N - 1)
+
+        sol = ctrl.solve(
+            soc_current=0.3, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.35,
+            first_step_seconds=dt_full / 2.0,
+        )
+        assert sol.optimal_power_kw[0] < 1e-3
+
+    def test_receding_horizon_plan_does_not_slide_on_flat_prices(self):
+        """Closed-loop regression: iterating solve -> apply -> advance on a
+        flat-price window must charge from the first iteration instead of
+        pushing the whole block one step later each solve."""
+        N = 32
+        dt_full = 900.0
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(dt=dt_full, soc=0.3, max_charge_power_kw=11.0)
+        prices = uniform_prices(N, 2.50)
+
+        soc = 0.3
+        for _ in range(6):
+            sol = ctrl.solve(
+                soc_current=soc, battery_model=bat,
+                prices=prices, availability=None,
+                departure_step=None, target_soc=0.8,
+                first_step_seconds=dt_full - 1.0,  # normal scheduling latency
+            )
+            p0 = sol.optimal_power_kw[0]
+            assert p0 > 0.0
+            soc = min(1.0, soc + bat.input_gain * p0)
+        assert soc > 0.3 + 5 * bat.input_gain * 11.0 * 0.99
+
+    def test_total_cost_weights_partial_first_step(self):
+        """Reported cost must count only the energy the partial step buys."""
+        N = 16
+        dt_full = 900.0
+        price = 2.50
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(dt=dt_full, soc=0.3, max_charge_power_kw=11.0)
+
+        sol = ctrl.solve(
+            soc_current=0.3, battery_model=bat,
+            prices=uniform_prices(N, price), availability=None,
+            departure_step=None, target_soc=0.6,
+            first_step_seconds=dt_full / 2.0,
+        )
+        expected = price * (
+            0.5 * sol.optimal_power_kw[0] + sum(sol.optimal_power_kw[1:])
+        )
+        assert math.isclose(sol.total_cost, expected, rel_tol=1e-9)
