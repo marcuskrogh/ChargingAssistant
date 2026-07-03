@@ -8,9 +8,17 @@ Problem formulation
 Decision variables: u = [P_c(0), …, P_c(N-1), slack]  (length N+1)
 
 Minimise:
-    sum_{k=0}^{N-1} (lambda(k) + eps * t_k) * P_c(k) * dt/3600  +  rho * slack
+    sum_{k=0}^{N-1} (lambda(k) + eps * t_k) * P_c(k) * dt_k/3600  +  rho * slack
 
-where t_k = k * dt/3600 is the time offset of step k [hours] and eps is a
+where dt_k is the actual duration of step k (dt for every step except a
+possibly shortened step 0, see ``first_step_seconds``). Weighting each
+coefficient by the step's true duration prices *energy*, not power: a
+partial first step must cost proportionally less per unit of power, or the
+LP would see the current step as more expensive per kWh than identical
+later prices and perpetually defer charging out of it — the plan would
+recede one step per solve and the charger would never switch on.
+
+t_k = k * dt/3600 is the time offset of step k [hours] and eps is a
 small time penalty (currency/kWh per hour of delay).  The penalty is orders
 of magnitude below any real price difference, so it never changes *where*
 charging is cheapest — it only breaks ties.  Over a stretch of constant
@@ -271,6 +279,11 @@ class EVChargingController:
             eps = _MAX_TIME_PENALTY_TOTAL / t_max_hours
         penalty_vec = [eps * k * dt_full / 3600.0 for k in range(N)]
 
+        # Per-step duration fractions: objective coefficients are weighted by
+        # these so cost is proportional to energy, keeping a shortened step 0
+        # price-neutral per kWh against later steps (see module docstring).
+        step_frac = [first_frac] + [1.0] * (N - 1) if N > 0 else []
+
         try:
             sol = self._solve_highs(
                 N=N,
@@ -282,6 +295,7 @@ class EVChargingController:
                 s_max=float(s_max),
                 lambda_vec=lambda_vec,
                 penalty_vec=penalty_vec,
+                step_frac=step_frac,
                 avail=avail,
                 departure_constraints=effective_constraints,
                 rho=float(rho),
@@ -324,6 +338,7 @@ class EVChargingController:
         s_max: float,
         lambda_vec: List[float],
         penalty_vec: List[float],
+        step_frac: List[float],
         avail: List[bool],
         departure_constraints: List[Tuple[int, float]],
         rho: float,
@@ -346,8 +361,15 @@ class EVChargingController:
         for i, (step, target) in enumerate(departure_constraints):
             constraint_at_step.setdefault(step, []).append((target, N + i))
 
-        # Objective: minimise cost + time tie-break + rho * sum(slack_i)
-        costs = [lam + pen for lam, pen in zip(lambda_vec, penalty_vec)] + [rho] * n_constraints
+        # Objective: minimise cost + time tie-break + rho * sum(slack_i).
+        # Coefficients are weighted by each step's duration fraction so the
+        # LP prices energy, not power — a shortened step 0 costs
+        # proportionally less per unit of power, matching its reduced gain
+        # in the dynamics (B_vec), and stays price-neutral per kWh.
+        costs = [
+            (lam + pen) * frac
+            for lam, pen, frac in zip(lambda_vec, penalty_vec, step_frac)
+        ] + [rho] * n_constraints
 
         for k in range(N):
             ub = P_max if avail[k] else 0.0
@@ -379,7 +401,7 @@ class EVChargingController:
         primal_status = info[1] if info else None
         model_status = h.getModelStatus()
         status_str = _format_solver_status(model_status, primal_status)
-        is_optimal = str(model_status) in ("kOptimal", "ModelStatus.kOptimal", "Optimal")
+        is_optimal = status_str == "optimal"
 
         if not is_optimal:
             _LOGGER.warning("Charging Assistant LP status: %s — using feasibility solution", status_str)
@@ -405,8 +427,11 @@ class EVChargingController:
             soc = float(np.clip(soc + B_vec[i] * p, s_min, s_max))
             soc_traj.append(soc)
 
-        # Compute actual electricity cost
-        total_cost = sum(lambda_vec[k] * power_schedule[k] for k in range(N))
+        # Compute actual electricity cost (step 0 delivers only its
+        # duration fraction of a full step's energy)
+        total_cost = sum(
+            lambda_vec[k] * power_schedule[k] * step_frac[k] for k in range(N)
+        )
 
         return MPCSolution(
             optimal_power_kw=power_schedule,
