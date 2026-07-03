@@ -3,8 +3,9 @@
  * See Docs/design-language/VECTOR.md. This file is the visual contract:
  * tokens (§3), components (§4), chart rules (§5).
  *
- * Revision B: dusted pastel palette, heavier line weights, and sections as
- * flat hairline-bordered panels on the page background.
+ * Revision H: warm minimalism — a quiet two-hue palette (caramel + terracotta
+ * on warm greige neutrals), soft rounded geometry, and one large focal element
+ * per panel. Nothing vibrant, nothing glowing; warmth comes from the neutrals.
  *
  * VECTOR is dark-only by decree (§2 rule 9). There is no light theme.
  */
@@ -12,51 +13,52 @@
 /* ── Tokens (§3) ─────────────────────────────────────────────────────────── */
 
 :root {
-  /* Colour — dark (primary) */
-  --bg: #15191c;
-  --surface: #1d2327;
-  --field: #272e33;
-  --hairline: #313a40;
-  --hairline-strong: #4a555c;
-  --text: #e9edec;
-  --text-2: #a4aeb1;
-  --text-3: #717d82;
-  /* Revision F — calmer dusted pastels (lower saturation than revision B/E) */
-  --accent: #9eb5ae;
-  --accent-band: rgba(158, 181, 174, 0.10);
-  --on-accent: #1a2421;
-  --data: #8da4b0;
-  --amber: #c4b49a;
-  --red: #c4a8a4;
-  --now-marker: #b5a38f;
+  /* Colour — warm greige neutrals (brown undertone, never blue) */
+  --bg: #171411;
+  --surface: #1e1a16;
+  --field: #29241f;
+  --hairline: #342e27;
+  --hairline-strong: #4e463c;
+  --text: #ede7dd;
+  --text-2: #a89f92;
+  --text-3: #776e61;
+  /* Two hue families only: caramel (energy/action/goal) + terracotta (limits) */
+  --accent: #c9a47c;
+  --accent-band: rgba(201, 164, 124, 0.12);
+  --on-accent: #211a11;
+  --data: #d9cfbf;
+  --amber: #b9905e;
+  --red: #c08272;
+  --now-marker: #a18b72;
 
   /* Chart aliases — mirror production industrial.css token names */
   --text-dim: var(--text-3);
   --chart-zone-cheap: var(--accent-band);
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: rgba(196, 168, 164, 0.09);
+  --chart-zone-expensive: rgba(192, 130, 114, 0.09);
   --chart-now-line: var(--now-marker);
   --chart-price-line: var(--data);
   --chart-soc: var(--data);
   --chart-grid-major: var(--hairline);
   --chart-grid-minor: rgba(255, 255, 255, 0.035);
 
-  /* SoC bar — derived from dusted accent/red (mirrors production ov-soc-bar) */
-  --soc-zone-rest: rgba(55, 65, 81, 0.30);
+  /* SoC bar — derived from caramel/terracotta (mirrors production ov-soc-bar).
+     Glow tokens are transparent by rule: flat light, no halos. */
+  --soc-zone-rest: rgba(78, 70, 60, 0.30);
   --soc-zone-rest-border: rgba(255, 255, 255, 0.05);
-  --soc-zone-range: rgba(158, 181, 174, 0.10);
-  --soc-zone-range-border: rgba(158, 181, 174, 0.22);
-  --soc-below-stripe-a: rgba(100, 70, 70, 0.45);
-  --soc-below-stripe-b: rgba(196, 168, 164, 0.22);
-  --soc-below-border: rgba(196, 168, 164, 0.25);
-  --soc-fill-from: rgba(158, 181, 174, 0.85);
-  --soc-fill-glow: rgba(158, 181, 174, 0.25);
-  --soc-fill-above-to: rgba(168, 192, 184, 1);
-  --soc-fill-above-glow: rgba(158, 181, 174, 0.35);
-  --soc-fill-below-from: rgba(196, 168, 164, 0.70);
-  --soc-fill-below-glow: rgba(196, 168, 164, 0.20);
-  --soc-ext-bg: rgba(158, 181, 174, 0.10);
-  --soc-flow-mid: rgba(158, 181, 174, 0.35);
+  --soc-zone-range: rgba(201, 164, 124, 0.10);
+  --soc-zone-range-border: rgba(201, 164, 124, 0.22);
+  --soc-below-stripe-a: rgba(97, 64, 54, 0.45);
+  --soc-below-stripe-b: rgba(192, 130, 114, 0.22);
+  --soc-below-border: rgba(192, 130, 114, 0.25);
+  --soc-fill-from: rgba(201, 164, 124, 0.85);
+  --soc-fill-glow: transparent;
+  --soc-fill-above-to: rgba(214, 180, 143, 1);
+  --soc-fill-above-glow: transparent;
+  --soc-fill-below-from: rgba(192, 130, 114, 0.70);
+  --soc-fill-below-glow: transparent;
+  --soc-ext-bg: rgba(201, 164, 124, 0.10);
+  --soc-flow-mid: rgba(201, 164, 124, 0.35);
 
   /* Type */
   --font: 'Roboto Flex', 'Roboto', system-ui, sans-serif;
@@ -182,8 +184,8 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .page__title {
-  font-size: 20px;
-  font-weight: 500;
+  font-size: 22px;
+  font-weight: 600;
   margin-bottom: 8px;
 }
 
@@ -211,7 +213,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   margin-left: auto;
   background: none;
   border: 1.5px solid var(--hairline-strong);
-  border-radius: 4px;
+  border-radius: 10px;
   color: var(--text-2);
   font-family: var(--font);
   font-size: 12px;
@@ -252,12 +254,12 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── Section panel (§4.2) ────────────────────────────────────────────────── */
 /* A section is a flat panel: solid surface one step off the page background,
-   a single hairline border, 6px radius. No shadow, no gradient, no hover. */
+   a single hairline border, softly rounded. No shadow, no gradient, no hover. */
 
 .section {
   background: var(--surface);
   border: 1px solid var(--hairline);
-  border-radius: 6px;
+  border-radius: 16px;
   padding: 22px 26px 26px;
   margin-bottom: 20px;
 }
@@ -271,10 +273,10 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .section__label {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-2);
+  color: var(--text-3);
   white-space: nowrap;
 }
 
@@ -282,7 +284,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .section__rule {
   flex: 1;
-  height: 2px;
+  height: 1px;
   background: var(--hairline);
   align-self: center;
   border-radius: 1px;
@@ -327,7 +329,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .hero__value {
-  font-size: 64px;
+  font-size: 76px;
   font-weight: 300;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -518,7 +520,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .hero-soc-row__power {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 300;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
@@ -572,14 +574,8 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .chart-svg text[data-mono] { font-family: var(--font-mono); }
 
-/* Hero SoC — match production scale when charging (power competes for space) */
-.hero-soc-row--charging .hero__value {
-  font-size: 32px;
-  font-weight: 700;
-  font-family: var(--font-mono);
-}
-
-.hero-soc-row--charging .hero__unit { font-size: 0.45em; }
+/* Hero SoC stays the focal point while charging — never shrunk, never mono.
+   The power readout sits beside it one step down the scale. */
 
 /* ── Meter (§4.5) ────────────────────────────────────────────────────────── */
 
@@ -587,14 +583,14 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   position: relative;
   height: 8px;
   background: var(--field);
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 .meter__fill {
   position: absolute;
   inset: 0 auto 0 0;
   background: var(--accent);
-  border-radius: 3px;
+  border-radius: 4px;
   transition: width var(--t-meter);
 }
 
@@ -605,7 +601,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   top: 0;
   height: 100%;
   background: var(--accent-band);
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 4px 4px 0;
 }
 
 .meter__tick {
@@ -657,7 +653,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .stat__value {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -681,7 +677,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   justify-content: center;
   gap: 6px;
   padding: 10px 18px;
-  border-radius: 4px;
+  border-radius: 10px;
   font-family: var(--font);
   font-size: 14px;
   font-weight: 500;
@@ -715,7 +711,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   -webkit-appearance: none;
   width: 42px;
   height: 24px;
-  border-radius: 4px;
+  border-radius: 999px;
   background: var(--field);
   border: 1.5px solid var(--hairline-strong);
   position: relative;
@@ -731,7 +727,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   left: 3px;
   width: 15px;
   height: 15px;
-  border-radius: 3px;
+  border-radius: 50%;
   background: var(--text-3);
   transition: left var(--t-state), background var(--t-state);
 }
@@ -778,7 +774,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   padding: 9px 12px;
   background: var(--field);
   border: 1.5px solid var(--hairline);
-  border-radius: 4px;
+  border-radius: 10px;
   color: var(--text);
   font-family: var(--font);
   font-size: 14px;
@@ -904,7 +900,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   appearance: none;
   -webkit-appearance: none;
   background: var(--field);
-  border-radius: 3px;
+  border-radius: 4px;
   outline: none;
 }
 
@@ -912,7 +908,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   appearance: none;
   width: 16px;
   height: 16px;
-  border-radius: 3px;
+  border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--on-accent);
   cursor: pointer;
@@ -921,7 +917,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .manual-soc__slider::-moz-range-thumb {
   width: 16px;
   height: 16px;
-  border-radius: 3px;
+  border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--on-accent);
   cursor: pointer;
@@ -980,7 +976,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   padding: 16px 18px;
   background: var(--surface);
   border: 1px solid var(--hairline);
-  border-radius: 6px;
+  border-radius: 16px;
   color: var(--text);
   text-decoration: none;
   transition: border-color var(--t-state);
@@ -1045,6 +1041,6 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   padding: 12px 16px;
   background: var(--field);
   border: 1.5px solid var(--hairline-strong);
-  border-radius: 4px;
+  border-radius: 12px;
   font-size: 14px;
 }

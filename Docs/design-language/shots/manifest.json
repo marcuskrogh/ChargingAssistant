@@ -2,7 +2,7 @@
   "iterations": [
     {
       "id": "revision-c",
-      "label": "Revision C \u2014 state variants, setup pages, component gaps",
+      "label": "Revision C — state variants, setup pages, component gaps",
       "date": "2026-07-03",
       "shots": [
         {
@@ -111,7 +111,7 @@
     },
     {
       "id": "revision-b",
-      "label": "Revision B \u2014 dusted pastels, panel sections, dark-only",
+      "label": "Revision B — dusted pastels, panel sections, dark-only",
       "date": "2026-07-03",
       "shots": [
         {
@@ -154,7 +154,7 @@
     },
     {
       "id": "revision-d",
-      "label": "Revision D \u2014 status grid, three-zone SoC bar, stacked plots",
+      "label": "Revision D — status grid, three-zone SoC bar, stacked plots",
       "date": "2026-07-03",
       "shots": [
         {
@@ -587,7 +587,116 @@
           "mockup": "configuration-vehicle.html"
         }
       ]
+    },
+    {
+      "id": "revision-h",
+      "label": "Revision H — warm minimalism: caramel palette, rounded, focal",
+      "date": "2026-07-03",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-h/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-h/overview-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-h/overview-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-h/overview-idle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-h/overview-idle-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-h/overview-unplugged-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-h/overview-unplugged-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-advisory",
+          "file": "revision-h/overview-advisory-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-advisory.html"
+        },
+        {
+          "page": "overview-no-forecast",
+          "file": "revision-h/overview-no-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-no-forecast.html"
+        },
+        {
+          "page": "overview-manual-soc",
+          "file": "revision-h/overview-manual-soc-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-manual-soc.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-h/price-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-h/price-forecast-mobile.png",
+          "viewport": "mobile",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-h/schedule-desktop.png",
+          "viewport": "desktop",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-h/schedule-mobile.png",
+          "viewport": "mobile",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "tuning",
+          "file": "revision-h/tuning-desktop.png",
+          "viewport": "desktop",
+          "mockup": "tuning.html"
+        },
+        {
+          "page": "configuration",
+          "file": "revision-h/configuration-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration.html"
+        },
+        {
+          "page": "configuration-vehicle",
+          "file": "revision-h/configuration-vehicle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration-vehicle.html"
+        }
+      ]
     }
   ],
-  "latest": "revision-g"
+  "latest": "revision-h"
 }

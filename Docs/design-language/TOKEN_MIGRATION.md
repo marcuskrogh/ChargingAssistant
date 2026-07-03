@@ -15,23 +15,23 @@
 
 | `industrial.css` (legacy) | VECTOR (canonical) | Notes |
 |---|---|---|
-| `--bg-primary` | `--bg` | `#1a1d23` → `#15191C` — slightly cooler, flatter |
-| `--bg-card` | `--surface` | `#22262e` → `#1D2327` — panel fill only |
-| `--bg-elevated` | `--field` | `#2a2f38` → `#272E33` — inputs, meter tracks |
-| `--border` | `--hairline` | `#363b44` → `#313A40` |
-| *(none)* | `--hairline-strong` | `#4A555C` — NOW marker, ghost buttons, table heads |
-| `--text-primary` | `--text` | `#e8eaed` → `#E9EDEC` |
-| `--text-secondary` | `--text-2` | `#9aa0a8` → `#A4AEB1` |
-| `--text-dim` | `--text-3` | `#6b7280` → `#717D82` |
-| `--accent` | `--accent` | `#00d4aa` → `#8AD3BE` — dusted mint, not neon |
+| `--bg-primary` | `--bg` | `#1a1d23` → `#171411` — warm greige, flatter |
+| `--bg-card` | `--surface` | `#22262e` → `#1E1A16` — panel fill only |
+| `--bg-elevated` | `--field` | `#2a2f38` → `#29241F` — inputs, meter tracks |
+| `--border` | `--hairline` | `#363b44` → `#342E27` |
+| *(none)* | `--hairline-strong` | `#4E463C` — ghost buttons, table heads |
+| `--text-primary` | `--text` | `#e8eaed` → `#EDE7DD` — warm ivory |
+| `--text-secondary` | `--text-2` | `#9aa0a8` → `#A89F92` |
+| `--text-dim` | `--text-3` | `#6b7280` → `#776E61` |
+| `--accent` | `--accent` | `#00d4aa` → `#C9A47C` — caramel, warm and quiet |
 | `--accent-dim` | *(delete)* | Tinted backgrounds abolished — use `--accent-band` in charts only |
 | `--accent-hover` | *(delete)* | Hover = border/text shift, not accent wash |
-| `--on-accent` | `--on-accent` | *(new)* `#14211D` — text on accent button |
+| `--on-accent` | `--on-accent` | *(new)* `#211A11` — text on accent button |
 | `--good` / `--status-green` | *(delete for UI)* | Status = dot/rule/text only |
-| `--warning` / `--status-amber` | `--amber` | `#c9a227` → `#D9BE8C` — dusted sand |
-| `--alarm` / `--status-red` | `--red` | `#c75c5c` → `#D99A94` — dusted rose |
+| `--warning` / `--status-amber` | `--amber` | `#c9a227` → `#B9905E` — deep caramel (accent's darker step) |
+| `--alarm` / `--status-red` | `--red` | `#c75c5c` → `#C08272` — terracotta |
 | `--good-bg`, `--warning-bg`, `--alarm-bg` | *(delete)* | No tinted status panels |
-| `--chart-soc` | `--data` | `#4fc3f7` → `#93BFDE` — measured SoC line |
+| `--chart-soc` | `--data` | `#4fc3f7` → `#D9CFBF` — warm parchment SoC line |
 | `--chart-power` | `--accent` | Power/plan uses accent hue |
 | `--chart-price-line` | `--text-3` | Faint step line |
 | `--chart-zone-cheap` | `--accent-band` | Zone tints → single plan band |

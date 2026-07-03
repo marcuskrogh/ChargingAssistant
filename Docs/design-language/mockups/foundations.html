@@ -8,7 +8,7 @@
 <style>
   .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px 24px; }
   .swatch { display: flex; gap: 12px; align-items: flex-start; }
-  .swatch__chip { width: 44px; height: 44px; border: 1px solid var(--hairline); border-radius: 2px; flex-shrink: 0; }
+  .swatch__chip { width: 44px; height: 44px; border: 1px solid var(--hairline); border-radius: 10px; flex-shrink: 0; }
   .swatch__name { font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
   .swatch__use { font-size: 11px; color: var(--text-3); margin-top: 2px; line-height: 1.4; }
   .type-row { display: flex; align-items: baseline; gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
@@ -42,35 +42,35 @@
     <header class="section__head">
       <span class="section__label"><span class="idx">01</span>Colour</span>
       <span class="section__rule"></span>
-      <span class="section__meta">dusted pastels · one accent · three signals · flat</span>
+      <span class="section__meta">warm neutrals · caramel + terracotta · flat</span>
     </header>
     <div class="swatches">
       <div class="swatch"><span class="swatch__chip" style="background:var(--bg)"></span>
-        <div><div class="swatch__name">--bg · #15191C</div><div class="swatch__use">Page background</div></div></div>
+        <div><div class="swatch__name">--bg · #171411</div><div class="swatch__use">Page background</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--surface)"></span>
-        <div><div class="swatch__name">--surface · #1D2327</div><div class="swatch__use">Section panels, app bar</div></div></div>
+        <div><div class="swatch__name">--surface · #1E1A16</div><div class="swatch__use">Section panels, app bar</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--field)"></span>
-        <div><div class="swatch__name">--field · #272E33</div><div class="swatch__use">Form fields, meter tracks, overlays</div></div></div>
+        <div><div class="swatch__name">--field · #29241F</div><div class="swatch__use">Form fields, meter tracks, overlays</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--hairline)"></span>
-        <div><div class="swatch__name">--hairline · #313A40</div><div class="swatch__use">1px structural rules, panel borders</div></div></div>
+        <div><div class="swatch__name">--hairline · #342E27</div><div class="swatch__use">1px structural rules, panel borders</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--hairline-strong)"></span>
-        <div><div class="swatch__name">--hairline-strong · #4A555C</div><div class="swatch__use">Emphasised rules, NOW marker</div></div></div>
+        <div><div class="swatch__name">--hairline-strong · #4E463C</div><div class="swatch__use">Emphasised rules, NOW marker</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--text)"></span>
-        <div><div class="swatch__name">--text · #E9EDEC</div><div class="swatch__use">Primary text, hero numerals</div></div></div>
+        <div><div class="swatch__name">--text · #EDE7DD</div><div class="swatch__use">Primary text, hero numerals</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--text-2)"></span>
-        <div><div class="swatch__name">--text-2 · #A4AEB1</div><div class="swatch__use">Secondary text, units</div></div></div>
+        <div><div class="swatch__name">--text-2 · #A89F92</div><div class="swatch__use">Secondary text, units</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--text-3)"></span>
-        <div><div class="swatch__name">--text-3 · #717D82</div><div class="swatch__use">Labels, axes, de-emphasis</div></div></div>
+        <div><div class="swatch__name">--text-3 · #776E61</div><div class="swatch__use">Labels, axes, de-emphasis</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--accent)"></span>
-        <div><div class="swatch__name">--accent · #8AD3BE</div><div class="swatch__use">Dusted mint — energy, plan, primary action. Text, dots, ticks, rules — never panel fills</div></div></div>
+        <div><div class="swatch__name">--accent · #C9A47C</div><div class="swatch__use">Caramel — energy, plan, primary action. Text, dots, ticks, rules — never panel fills</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--data)"></span>
-        <div><div class="swatch__name">--data · #93BFDE</div><div class="swatch__use">Dusty blue — measured series in charts</div></div></div>
+        <div><div class="swatch__name">--data · #D9CFBF</div><div class="swatch__use">Warm parchment — measured series in charts; the brightest stroke on screen</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--amber)"></span>
-        <div><div class="swatch__name">--amber · #D9BE8C</div><div class="swatch__use">Dusted sand — target marks, advisories</div></div></div>
+        <div><div class="swatch__name">--amber · #B9905E</div><div class="swatch__use">Deep caramel — target marks, advisories (same family as accent)</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--red)"></span>
-        <div><div class="swatch__name">--red · #D99A94</div><div class="swatch__use">Dusted rose — limit violated, error. Rare</div></div></div>
+        <div><div class="swatch__name">--red · #C08272</div><div class="swatch__use">Terracotta — limit violated, error. Rare</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--accent-band)"></span>
-        <div><div class="swatch__name">--accent-band · 16%</div><div class="swatch__use">Chart plan band — the only accent fill besides the primary button</div></div></div>
+        <div><div class="swatch__name">--accent-band · 12%</div><div class="swatch__use">Chart plan band — the only accent fill besides the primary button</div></div></div>
     </div>
   </section>
 
@@ -82,16 +82,16 @@
       <span class="section__meta">Roboto Flex · tabular numerals · no monospace</span>
     </header>
     <div class="type-row">
-      <span class="type-row__spec">Hero numeral · 64 / 300 · tabular</span>
+      <span class="type-row__spec">Hero numeral · 76 / 300 · tabular</span>
       <span class="hero"><span class="hero__value">80</span><span class="hero__unit">%</span></span>
     </div>
     <div class="type-row">
-      <span class="type-row__spec">Key value · 22 / 400 · tabular</span>
+      <span class="type-row__spec">Key value · 24 / 400 · tabular</span>
       <span class="kv num" style="font-size:22px">11:14 · 0.85 kr</span>
     </div>
     <div class="type-row">
-      <span class="type-row__spec">Page title · 20 / 500 · sentence</span>
-      <span style="font-size:20px;font-weight:500">Controller tuning</span>
+      <span class="type-row__spec">Page title · 22 / 600 · sentence</span>
+      <span style="font-size:22px;font-weight:600">Controller tuning</span>
     </div>
     <div class="type-row">
       <span class="type-row__spec">Body · 14 / 400 · sentence</span>
@@ -186,7 +186,7 @@
           <li>Shadowed, tinted, hover-bordered cards</li>
           <li>Tracked caps below section-label level</li>
           <li>Monospace numerals in the UI layer</li>
-          <li>Pills, capsules, radii above 6px</li>
+          <li>Sharp corners — geometry is softly rounded (16 / 10 px)</li>
           <li>Status hues as background fills</li>
           <li>A light theme — VECTOR is always dark</li>
         </ul>
@@ -199,7 +199,7 @@
           <li>Hierarchy from type scale and weight</li>
           <li>Tabular numerals, light weight when large</li>
           <li>Confident 2.5px data strokes — the boldest marks on screen</li>
-          <li>One accent; amber and red as marks only</li>
+          <li>Two warm hue families — caramel and terracotta — as marks only</li>
           <li>8px rhythm, 1040px column, aligned edges</li>
           <li>Sentence case, written like a person</li>
         </ul>

@@ -50,6 +50,7 @@ ITERATION_LABELS = {
   "revision-e": "Revision E — plot colours, zone fix, chart typography",
   "revision-f": "Revision F — calm pastels, variant parity, chart grid",
   "revision-g": "Revision G — production-parity SoC bar, dusted palette",
+  "revision-h": "Revision H — warm minimalism: caramel palette, rounded, focal",
 }
 
 
@@ -97,8 +98,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Render VECTOR mockup screenshots")
     parser.add_argument(
         "--revision",
-        default="revision-c",
-        help="Iteration folder name under shots/ (default: revision-c)",
+        default="revision-h",
+        help="Iteration folder name under shots/ (default: revision-h)",
     )
     parser.add_argument(
         "--label",

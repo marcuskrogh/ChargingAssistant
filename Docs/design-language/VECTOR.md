@@ -1,8 +1,8 @@
 # VECTOR — A Design Language for the Assistant Family
 
-> **Status:** Design revision plan — revision C (state variants, setup mockups,
-> migration map, component gaps) building on revision B (dusted pastels, heavier
-> weights, panel sections, dark-only).
+> **Status:** Design revision plan — revision H (**warm minimalism**: quiet
+> two-hue caramel/terracotta palette on warm greige, soft rounded geometry,
+> one large focal element per panel), building on revisions B–G.
 > **Scope:** Charging Assistant panel UI first; written to be applied unchanged to
 > Heating Assistant and any future Assistant apps and integrations.
 > **Deliverables in this folder:** this document, a reference stylesheet
@@ -42,6 +42,9 @@ classic design frameworks. It is *not* synthwave, not neon, not chrome. The
 panels, mission control, vector-phosphor displays — luminous lines and precise
 typography on a dark field, with nothing decorative. Revision B softens the
 phosphor into **dusted pastels**: the same discipline, a calmer voice.
+Revision H goes one step further and makes the instrument **warm**: the
+neutrals take a brown undertone, the palette collapses to two quiet hue
+families, corners soften, and every panel gets one large focal element.
 
 What we take from each source:
 
@@ -54,9 +57,9 @@ What we take from each source:
 | **80s instrument / vector-CRT displays** (mission control, avionics, *2001*/*Alien* panel graphics) | Dark field, confident luminous strokes, sparse annotation, phosphor-green data accent, dotted projections for the future | Scanlines, glow bloom, CRT skeuomorphism, beeping-console kitsch |
 | **Snow White design language (frog/Apple, 1984)** | Precision, fine grooves as separators | Plastic texture, vents |
 
-**One sentence:** *a flat, panel-structured, typographically-driven
-instrument in dusted pastels on a dark field, where the only vivid things on
-screen are the data and the one action that matters.*
+**One sentence:** *a warm, flat, panel-structured instrument — caramel and
+terracotta on dark greige, softly rounded — where each panel has exactly one
+large thing to look at, and that thing is the answer.*
 
 ---
 
@@ -92,21 +95,27 @@ pass all ten.
    wordmark. Everything else — buttons, table headers, form labels, statuses —
    is sentence case.
 
-6. **Numerals are the heroes.** Large values are set light (300–350 weight),
-   large (32–64px), with `font-variant-numeric: tabular-nums`, in the text
-   colour. Units and currencies are set small and quiet next to them.
+6. **Numerals are the heroes — one focal element per panel.** Large values
+   are set light (300–350 weight), large (24–76px), with
+   `font-variant-numeric: tabular-nums`, in the text colour. Units and
+   currencies are set small and quiet next to them. Every panel has exactly
+   one large point of interest; if two elements compete, demote one. Labels
+   and chrome recede (`--text-3`) so the eye lands on the answer unaided.
    Monospace is retired from the UI layer; it may survive only in raw-log or
    debug views.
 
-7. **One accent, three signals, one meaning each.**
-   - `--accent` (dusted mint) = *energy flowing / plan / primary action*.
-   - `--amber` = *needs attention* (target markers, advisories).
-   - `--red` = *limit violated / error* — rare by design.
-   - `--data` (dusty blue) = *measured battery data* in charts.
-   A status hue may colour text, a dot, a tick or a 1.5–3px rule. It may
-   never fill a panel. Accent fills exist in exactly two places: the primary
-   button and the plan band in charts (at 12–16% opacity). All four hues live
-   in the same dusted-pastel band — desaturated and lifted, never neon.
+7. **Two hue families, one meaning each.** The palette is deliberately not
+   rich: warm neutrals plus exactly two quiet hues.
+   - `--accent` (caramel `#C9A47C`) = *energy / plan / primary action*;
+     `--amber` (deep caramel) is its darker step for target markers and
+     advisories — same family, one meaning: *the goal*.
+   - `--red` (terracotta `#C08272`) = *limit violated / error* — rare by design.
+   - `--data` (warm parchment) is a **neutral**, not a hue: the measured
+     series is simply the brightest stroke on screen.
+   A hue may colour text, a dot, a tick or a 1.5–3px rule. It may never fill
+   a panel. Accent fills exist in exactly two places: the primary button and
+   the plan band in charts (at ~12% opacity). Nothing vibrant, nothing cool:
+   every colour sits in the warm band (§3.1).
 
 8. **The grid is felt, not drawn.** 8px spacing scale (4 for micro-alignment).
    A single content column, max-width 1040px, 32px side padding (16px mobile).
@@ -133,34 +142,40 @@ apps; only `--accent` (and its derivatives) may vary per app (§7).
 
 ### 3.1 Colour
 
-VECTOR is **dark-only** (§2 rule 9). The palette is a deep slate field with
-**dusted pastels** on top: every hue is desaturated and lifted — pastel
-brightness with the dust of a matte print, never neon, never candy.
+VECTOR is **dark-only** (§2 rule 9) and, from revision H, **warm**. The
+field is a dark greige with a brown undertone — never blue, never slate —
+and the palette is deliberately poor: warm neutrals plus two quiet hue
+families (caramel, terracotta). Warmth comes from the neutrals; the hues
+stay muted, matte, and sparse.
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#15191C` | Page background |
-| `--surface` | `#1D2327` | Section panels, app bar |
-| `--field` | `#272E33` | Form fields, meter tracks, overlays |
-| `--hairline` | `#313A40` | 1px structural rules, panel borders |
-| `--hairline-strong` | `#4A555C` | Emphasised rules (table heads, NOW marker, ghost-button borders) |
-| `--text` | `#E9EDEC` | Primary text and hero numerals |
-| `--text-2` | `#A4AEB1` | Secondary text, units |
-| `--text-3` | `#717D82` | Labels, axes, de-emphasis |
-| `--accent` | `#8AD3BE` | Dusted mint — energy / plan / primary action |
-| `--accent-band` | `rgba(138,211,190,.16)` | Chart plan band — the only accent fill besides the primary button |
-| `--on-accent` | `#14211D` | Text on accent fills |
-| `--data` | `#93BFDE` | Dusty blue — measured series (SoC line) |
-| `--amber` | `#D9BE8C` | Dusted sand — attention: target markers, advisories |
-| `--red` | `#D99A94` | Dusted rose — violation / error |
+| `--bg` | `#171411` | Page background |
+| `--surface` | `#1E1A16` | Section panels, app bar |
+| `--field` | `#29241F` | Form fields, meter tracks, overlays |
+| `--hairline` | `#342E27` | 1px structural rules, panel borders |
+| `--hairline-strong` | `#4E463C` | Emphasised rules (table heads, ghost-button borders) |
+| `--text` | `#EDE7DD` | Warm ivory — primary text and hero numerals |
+| `--text-2` | `#A89F92` | Secondary text, units |
+| `--text-3` | `#776E61` | Labels, axes, de-emphasis |
+| `--accent` | `#C9A47C` | Caramel — energy / plan / primary action |
+| `--accent-band` | `rgba(201,164,124,.12)` | Chart plan band — the only accent fill besides the primary button |
+| `--on-accent` | `#211A11` | Text on accent fills |
+| `--data` | `#D9CFBF` | Warm parchment — measured series; a neutral, the brightest stroke on screen |
+| `--amber` | `#B9905E` | Deep caramel — target markers, advisories (accent's darker step) |
+| `--red` | `#C08272` | Terracotta — violation / error |
+| `--now-marker` | `#A18B72` | Warm tan — NOW rules in charts |
 
 Usage rules:
 
-- Status hues (`--accent`, `--amber`, `--red`) colour **text, dots, ticks and
-  rules only** — never backgrounds. (Chart bands via `--accent-band` are the
-  one sanctioned fill.)
-- New hues must stay inside the pastel band: roughly 25–45% saturation,
-  60–80% lightness (HSL), so nothing on screen out-shouts the data.
+- Hues (`--accent`, `--amber`, `--red`) colour **text, dots, ticks and rules
+  only** — never backgrounds. (Chart bands via `--accent-band` are the one
+  sanctioned fill.)
+- New hues must stay inside the **warm band**: hue 15–45°, saturation
+  30–45%, lightness 55–70% (HSL). Nothing vibrant, nothing cool, nothing
+  candy — if a colour draws the eye harder than the hero numeral, mute it.
+- The glow tokens (`--soc-*-glow`) are **transparent by rule** — they exist
+  only for production markup parity.
 - Contrast: all text tokens meet WCAG AA on both `--bg` and `--surface`;
   `--text-3` is reserved for ≥10px labels.
 - No component may hardcode a hex — tokens only.
@@ -179,9 +194,9 @@ The complete scale (no other sizes are permitted):
 
 | Role | Size / weight / case | Notes |
 |---|---|---|
-| Hero numeral | 64px / 300 / — | One per page maximum. Unit at 16px `--text-2` |
-| Key value | 22px / 400 | KPI values, departure time |
-| Page title | 20px / 500 / sentence | One per page |
+| Hero numeral | 76px / 300 / — | One per page maximum. Unit at 16px `--text-2` |
+| Key value | 24–26px / 400 | KPI values, departure time |
+| Page title | 22px / 600 / sentence | One per page |
 | Body / control | 14px / 400–500 / sentence | Buttons, inputs, rows, status line |
 | Small | 12px / 400 / sentence | Meta, table cells, chart annotations |
 | **Section label** | 11px / 600 / **UPPERCASE**, tracking 0.16em | The *only* tracked-caps level: `01 — STATUS`. Also the wordmark and nav items |
@@ -199,8 +214,10 @@ Line-height: 1.45 body, 1.0 numerals/display.
 
 ### 3.4 Shape, line weight and depth
 
-- **Radius:** `6px` on panels, `4px` on buttons/inputs/toggles, `3px` on
-  meters, `1–2px` on chart marks. Nothing rounder — no pills, no capsules.
+- **Radius — soft, friendly, consistent:** `16px` on panels, `10px` on
+  buttons/inputs, full pill on toggles, `4px` capsule on meters/sliders,
+  `1–2px` on chart marks. One radius per element class; never mix on
+  siblings.
 - **Line-weight ladder** (be deliberate — one weight per job):
   - `1px` — structural hairlines: panel borders, row separators, gridlines
   - `1.5px` — interactive borders (ghost buttons, inputs, toggles) and
@@ -249,16 +266,17 @@ pill family. Mobile: items collapse behind a plain "Menu" text button.
 ### 4.2 Section panel (replaces `.card`)
 
 ```
-<section>                              ← flat --surface, 1px hairline, 6px radius
+<section>                              ← flat --surface, 1px hairline, 16px radius
   <header>  NN — LABEL ══════════════════ [optional meta / action]
   <content>
 </section>
 ```
 
 A section **is** a panel: flat `--surface` fill, single 1px `--hairline`
-border, 6px radius, 22–26px padding — so each block of the page is a clearly
+border, 16px radius, 22–26px padding — so each block of the page is a clearly
 separate unit against `--bg`. Header = index number + tracked-caps label
-(`--text-2`, index in accent), then a **2px** rule flexing to fill the row;
+(`--text-3`, index in accent — wayfinding recedes, content leads), then a
+1px rule flexing to fill the row;
 optional right-aligned meta in Small size. No shadow, no gradient, no hover
 border, no nesting panels inside panels. 20px of page background to the next
 panel.
@@ -273,7 +291,8 @@ plain-text action link.
 
 ### 4.4 Hero numeral
 
-One per page. 64px/300 tabular numeral + small unit. Optional one-word note
+One per page. 76px/300 tabular numeral + small unit — the page's focal
+element, never shrunk or set in mono while charging. Optional one-word note
 (`last reading`) in Micro label under it. Stale data = `--text-2` numeral, no
 opacity tricks.
 
@@ -287,7 +306,7 @@ production, vs 8px in revision C's simple meter).
 
 VECTOR styling changes only:
 - Flat `--accent` fill (no gradient glow or box-shadow)
-- Zones: `--field` / `--accent-band` / dusted `--red` hatch (no pulse animation)
+- Zones: `--field` / `--accent-band` / terracotta `--red` hatch (no pulse animation)
 - Static `--accent-band` charge-ahead extension when charging (no shimmer)
 - Min/target labels beneath (`Min 20`, `Target 80`) in `--red` / `--amber`
 - Stale unplugged fill uses `--text-3`, not opacity tricks
@@ -316,7 +335,7 @@ clickable-looking.
 
 ### 4.7 Buttons
 
-- **Primary** — solid `--accent`, `--on-accent` text, 4px radius, 14px/600
+- **Primary** — solid `--accent`, `--on-accent` text, 10px radius, 14px/600
   sentence case, 10×18px padding. One per view.
 - **Ghost** — transparent, 1.5px `--hairline-strong` border, `--text`; hover:
   border `--text-3` (not accent).
@@ -327,14 +346,14 @@ clickable-looking.
 
 ### 4.8 Toggle
 
-Rectangular 42×24px, 4px radius: off = `--field` + 1.5px `--hairline-strong`
+Pill, 42×24px, round thumb: off = `--field` + 1.5px `--hairline-strong`
 border, thumb `--text-3`; on = flat `--accent`, thumb `--on-accent`. No
 pulsing halo. Label to the left in
 Body, state is evident from the control — never write `ON` next to it.
 
 ### 4.9 Forms
 
-Micro label above; field = `--field` bg, 1.5px hairline border, 4px radius,
+Micro label above; field = `--field` bg, 1.5px hairline border, 10px radius,
 14px text, 9×12px padding. Focus = 1.5px `--accent` border (no glow ring). Help text
 Small `--text-3` below. Fields align to the column grid in 2–3 column rows
 desktop, 1 column mobile.
@@ -349,7 +368,7 @@ element: content + hairline, actions as Text buttons on the right.
 
 ### 4.11 Toast
 
-Bottom-right, `--field` bg, hairline, 2px radius, Body text with a leading
+Bottom-right, `--field` bg, hairline, 12px radius, Body text with a leading
 status dot. No coloured fills.
 
 ### 4.12 Page notices (`.notices`)
@@ -400,11 +419,12 @@ Stylistic changes only:
    `--now-marker` / sand), below-min shade on SoC plot, target dashed line,
    history solid + forecast dashed SoC polylines, separate `Price` and
    `Battery level` mini-headers.
-2. **Colours:** series strokes use `--data` (2.5px); zones use
-   `--accent-band` / transparent / dusted rose; charging bands match plan band.
+2. **Colours:** series strokes use `--data` — warm parchment, the brightest
+   stroke on screen (2.5–3px); zones use `--accent-band` / transparent /
+   terracotta at 9%; charging bands match the plan band.
 3. **Typography:** mini-headers use VECTOR micro-label style (11px uppercase
    `--text-3`); axis ticks tabular grotesque, not monospace.
-4. **No glow, no neon orange** — NOW marker is dusted sand `#c9a88a`.
+4. **No glow, no neon orange** — NOW marker is warm tan `--now-marker` (`#A18B72`).
 5. **Price forecast page** bar instrument unchanged (§5.9). **Schedule** week
    instrument unchanged (§6.2).
 
@@ -515,8 +535,8 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 1. **Shared token sheet.** `vector.css` §"tokens" is the canonical block; copy
    it verbatim (or extract to `vector-tokens.css`) into each app's panel.
 2. **Per-app accent.** Apps are distinguished by accent hue only:
-   Charging = dusted mint `#8AD3BE`; Heating = dusted apricot `#E8B294`
-   (suggested); future apps pick one hue **inside the pastel band** (§3.1)
+   Charging = caramel `#C9A47C`; Heating = clay `#C98F6B` (suggested);
+   future apps pick one hue **inside the warm band** (§3.1)
    and derive `--accent-band` at ~16% alpha. Every other token is shared,
    and every app is dark-only.
 3. **Wordmark discipline.** `HEATING ASSISTANT`, `CHARGING ASSISTANT` — same
@@ -536,17 +556,18 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 |---|---|
 | Tinted mode strip `CHARGING` + glow | Accent dot + "Charging at 3.6 kW — full by 08:44" |
 | KPI boxes with borders and shadows | Label-over-value stats separated by 2px dividers |
-| Cards with tint + border + shadow + hover accent | One flat panel per section: surface, hairline, radius — nothing else |
+| Cards with tint + border + shadow + hover accent | One flat panel per section: surface, hairline, soft radius — nothing else |
 | Sections blending into one another | Panels on the page background with 20px gaps |
-| Saturated neon accents (`#00D4AA`) | Dusted pastels (`#8AD3BE`, `#93BFDE`, `#D9BE8C`, `#D99A94`) |
+| Vibrant or cool accents (`#00D4AA`, mint, blue) | Two warm quiet hues: caramel `#C9A47C`, terracotta `#C08272` on warm greige |
 | Monospace for every number | Grotesque with tabular numerals, light weight when large |
 | Uppercase tracking on every label | Tracked caps at exactly one level (section labels) |
 | Pulsing toggles, sweeping nav, flowing bars | One breathing live dot; 160ms state fades |
 | Capsule SoC bar with zones + hatching | 8px meter, 2px min/target ticks |
-| Hairline-thin data strokes | 2.5px data lines — the boldest marks on screen |
+| Hairline-thin data strokes | 2.5–3px data lines — the boldest marks on screen |
+| Uniformly quiet pages where nothing leads | One large focal element per panel; labels recede |
 | Tri-zone price tinting (cheap/normal/expensive) | One accent plan band; price encodes itself by height |
 | `border-color: var(--accent)` on hover everywhere | Hover raises text colour only |
-| Pills, 12px+ radii, badges | 4–6px radius rectangles, plain-text states |
+| Sharp corners, mixed radii, badge chips | Soft consistent rounding: 16px panels, 10px controls, pill toggles |
 | A light theme | Always dark |
 | `EST. COST` / `READY BY` | `Estimated cost` / `Ready by` |
 
@@ -559,7 +580,7 @@ Phased so the panel stays shippable at every step:
 1. **Phase 0 — Tokens (1 PR).** Introduce `vector.css` tokens alongside
    `industrial.css`; map old token names to new values where 1:1
    (`--bg-primary→--bg`, `--bg-card→--surface`, `--border→--hairline`,
-   accent/status hues → the pastel set, text scale). Shadows → none.
+   accent/status hues → the warm caramel/terracotta set, text scale). Shadows → none.
    This alone removes most of the industrial feel.
 2. **Phase 1 — Chrome & primitives (1–2 PRs).** App bar, section header,
    buttons, forms, toggle, stat, status line, meter. Delete all keyframes
@@ -639,3 +660,5 @@ Never end a design iteration without showing the user the new screenshots.
 | B | Dusted pastels, heavier line ladder, section panels, dark-only (review feedback) |
 | C | State-variant mockups, setup pages, notices/disclosure/manual-soc components, token migration map, mockup gallery |
 | D | Status grid in §01, production three-zone SoC bar (thicker), two-plot chart-stack retained |
+| E–G | Plot colour/zone fixes, calmer pastels, variant parity, production-parity SoC bar |
+| H | Warm minimalism: two-hue caramel/terracotta palette on warm greige, 16/10px rounding, pill toggles, 76px hero, one focal element per panel, glow tokens zeroed (review feedback) |
