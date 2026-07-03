@@ -17,6 +17,16 @@ charging is cheapest — it only breaks ties.  Over a stretch of constant
 price the LP would otherwise be free to scatter charging anywhere in the
 stretch; the penalty makes it plan one coherent block at the start.
 
+Prices are typically quantised to 2 decimal places, i.e. the smallest real
+price difference is 0.01 currency/kWh.  eps * t_k grows with the horizon
+length and the update interval, so left unchecked a long horizon or a coarse
+update interval could accumulate a total penalty that rivals or exceeds that
+quantisation step and start overriding real price differences instead of
+just breaking ties among equal ones.  eps is therefore rescaled per solve so
+the cumulative penalty at the last horizon step never exceeds
+``_MAX_TIME_PENALTY_TOTAL`` (one order of magnitude below the 0.01
+quantisation step), independent of horizon or update interval.
+
 Subject to:
     SoC(k+1) = SoC(k) + B * P_c(k)     battery dynamics
     0 <= P_c(k) <= P_max * avail(k)     charger limits + availability
@@ -48,6 +58,14 @@ from typing import List, Optional, Tuple
 import numpy as np
 
 _LOGGER = logging.getLogger(__name__)
+
+# Prices are conventionally quantised to 2 decimal places, so the smallest
+# real price difference is 0.01 currency/kWh. The cumulative time penalty
+# (eps * t_k at the last horizon step) is capped an order of magnitude below
+# that, so it can only ever break ties between equal prices and can never be
+# mistaken for — or override — a genuine price difference.
+_PRICE_QUANTIZATION = 0.01
+_MAX_TIME_PENALTY_TOTAL = _PRICE_QUANTIZATION / 10.0
 
 _PRIMAL_STATUS_LABELS = {
     0: "none",
@@ -102,7 +120,9 @@ class MPCConfig:
     departure_penalty: float = 10000.0   # rho: cost per unit of missed SoC at departure
     grid_limit_kw: float = 0.0          # max grid import [kW]; 0 = unlimited
     fallback_price: float = 0.10        # price [currency/kWh] used when forecast unavailable
-    time_penalty: float = 1e-5          # eps: tie-break cost [currency/kWh per hour of delay]
+    time_penalty: float = 1e-5          # eps: tie-break cost [currency/kWh per hour of delay];
+                                         # cumulative effect is capped at solve time, see
+                                         # _MAX_TIME_PENALTY_TOTAL
 
 
 class EVChargingController:
@@ -242,7 +262,13 @@ class EVChargingController:
         # Time penalty: eps * t_k added to each price coefficient so that,
         # when prices tie, charging is planned as one coherent block as early
         # as possible instead of scattered across the equal-price stretch.
+        # eps is rescaled so the cumulative penalty at the last step never
+        # exceeds _MAX_TIME_PENALTY_TOTAL, regardless of horizon or update
+        # interval (see module docstring).
         eps = max(0.0, float(self._config.time_penalty))
+        t_max_hours = (N - 1) * dt_full / 3600.0 if N > 1 else 0.0
+        if t_max_hours > 0.0 and eps * t_max_hours > _MAX_TIME_PENALTY_TOTAL:
+            eps = _MAX_TIME_PENALTY_TOTAL / t_max_hours
         penalty_vec = [eps * k * dt_full / 3600.0 for k in range(N)]
 
         try:

@@ -18,6 +18,8 @@ from custom_components.charging_assistant.controller import (
     EVChargingController,
     MPCConfig,
     MPCSolution,
+    _MAX_TIME_PENALTY_TOTAL,
+    _PRICE_QUANTIZATION,
 )
 
 try:
@@ -465,6 +467,43 @@ class TestTimePenalty:
         )
         assert sol.optimal_power_kw[0] > 0.0
         assert contiguous_from_start(sol.optimal_power_kw, tol=1e-3)
+
+    def test_cap_is_an_order_of_magnitude_below_price_quantization(self):
+        """The hard ceiling on the cumulative penalty must sit at least one
+        order of magnitude below the 2-decimal price quantization step."""
+        assert _MAX_TIME_PENALTY_TOTAL <= _PRICE_QUANTIZATION / 10.0
+
+    def test_long_horizon_never_exceeds_penalty_cap(self):
+        """A long, coarse-step horizon with an aggressively configured eps
+        would, without the cap, accumulate a penalty of 1e-3 * 499 = 0.499
+        currency/kWh at the last step — far above the 0.01 price-quantization
+        step. The cap must keep a real 0.01 price gap decisive regardless."""
+        N = 500
+        ctrl = EVChargingController(MPCConfig(horizon=N, time_penalty=1e-3))
+        bat = make_battery(dt=3600.0, soc=0.2, max_charge_power_kw=11.0)
+        prices_with_gap = [0.11] * 250 + [0.10] * 250
+        sol_gap = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices_with_gap, availability=None,
+            departure_step=None, target_soc=0.21,
+        )
+        assert sum(sol_gap.optimal_power_kw[:250]) < 1e-3
+        assert sum(sol_gap.optimal_power_kw[250:]) > 0.0
+
+    def test_huge_configured_eps_still_respects_cap(self):
+        """Even a wildly misconfigured eps must be rescaled so a real 0.01
+        price difference always wins over the earliness tie-break."""
+        N = 48
+        ctrl = EVChargingController(MPCConfig(horizon=N, time_penalty=10.0))
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        prices = [0.11] * 24 + [0.10] * 24
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.21,
+        )
+        assert sum(sol.optimal_power_kw[:24]) < 1e-3
+        assert sum(sol.optimal_power_kw[24:]) > 0.0
 
 
 # ---------------------------------------------------------------------------
