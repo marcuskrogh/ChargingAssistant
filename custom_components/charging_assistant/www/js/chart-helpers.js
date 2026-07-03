@@ -122,24 +122,28 @@ export function trimLeadingSocOutliers(hist, liveSocPct, maxDelta = 15) {
 }
 
 /**
- * Reusable "NOW" marker — a dashed vertical line plus a small centered "NOW"
- * label above the plot, matching Heating's nowLinePlugin (setLineDash([4,4]),
- * stroke rgba(108,122,137,0.6), 9px label rgba(108,122,137,0.8)).
+ * Reusable "NOW" marker — a solid vertical line in the shared now-line colour
+ * (--chart-now-line, the same orange as the Schedule page's now indicator)
+ * plus a small centered "NOW" label above the plot. Drawn solid and tinted so
+ * it stands apart from the grey dashed departure markers and the dashed
+ * min/target reference lines, which it was previously easy to confuse with.
  *
  * Returns '' when nowX is null/undefined or falls outside [xMin, xMax] so a
  * now-time beyond the visible horizon draws nothing. Draw this BEFORE the data
  * series so the line sits behind them; the label sits above the plot top.
  */
+export const CHART_NOW_COLOR = 'var(--chart-now-line,#ff7a59)';
+
 export function buildNowMarker({ nowX, yTop, yBottom, xMin = -Infinity, xMax = Infinity, showLabel = true }) {
   if (nowX == null || isNaN(nowX) || nowX < xMin || nowX > xMax) return '';
   const x = nowX.toFixed(1);
   const label = showLabel
     ? `<text x="${x}" y="${(yTop - 3).toFixed(1)}" font-size="${CHART_FONT.now}"
-          fill="rgba(108,122,137,0.8)" text-anchor="middle">NOW</text>`
+          fill="${CHART_NOW_COLOR}" font-weight="600" letter-spacing="0.5" text-anchor="middle">NOW</text>`
     : '';
   return `
     <line x1="${x}" y1="${yTop.toFixed(1)}" x2="${x}" y2="${yBottom.toFixed(1)}"
-          stroke="rgba(108,122,137,0.6)" stroke-width="1" stroke-dasharray="4,4"/>${label}`;
+          stroke="${CHART_NOW_COLOR}" stroke-width="1.5" stroke-opacity="0.9"/>${label}`;
 }
 
 /**
@@ -1132,8 +1136,10 @@ export function buildUnifiedTimeline(state, kpis, plan) {
          stroke="var(--text-secondary,#9aa0a8)" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>`
     : '';
 
+  // Label only on the top plot; the SoC plot below shares the same x position
+  // so repeating "NOW" there would be noise (and sPadT leaves no headroom).
   const priceNowMarker = buildNowMarker({
-    nowX, yTop: pPadT, yBottom: pPlotB, xMin: plotL, xMax: plotR, showLabel: false,
+    nowX, yTop: pPadT, yBottom: pPlotB, xMin: plotL, xMax: plotR,
   });
   const priceDepMarkers = _timelineDepartureMarkers(
     constraints, xOf, plotL, plotR, pPadT, pPlotB,

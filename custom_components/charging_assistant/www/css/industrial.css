@@ -61,6 +61,7 @@
   --chart-price-line: #8fb8ad;
   --chart-charging-highlight: rgba(0, 212, 170, 0.16);
   --chart-away: #3a3f48;
+  --chart-now-line: #ff7a59;
 
   /* Schedule timeline (Gantt) tokens */
   --sch-away-fill-top: rgba(118, 146, 214, 0.42);
@@ -70,7 +71,7 @@
   --sch-dep-line: var(--accent);
   --sch-grid-minor: rgba(255, 255, 255, 0.035);
   --sch-grid-major: rgba(255, 255, 255, 0.08);
-  --sch-now-line: #ff7a59;
+  --sch-now-line: var(--chart-now-line);
 
   /* Geometry */
   --radius: 8px;
