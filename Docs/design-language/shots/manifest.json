@@ -1,0 +1,484 @@
+{
+  "iterations": [
+    {
+      "id": "revision-c",
+      "label": "Revision C \u2014 state variants, setup pages, component gaps",
+      "date": "2026-07-03",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-c/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-c/overview-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-c/overview-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-c/overview-idle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-c/overview-idle-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-c/overview-unplugged-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-c/overview-unplugged-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-advisory",
+          "file": "revision-c/overview-advisory-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-advisory.html"
+        },
+        {
+          "page": "overview-no-forecast",
+          "file": "revision-c/overview-no-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-no-forecast.html"
+        },
+        {
+          "page": "overview-manual-soc",
+          "file": "revision-c/overview-manual-soc-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-manual-soc.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-c/price-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-c/price-forecast-mobile.png",
+          "viewport": "mobile",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-c/schedule-desktop.png",
+          "viewport": "desktop",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-c/schedule-mobile.png",
+          "viewport": "mobile",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "tuning",
+          "file": "revision-c/tuning-desktop.png",
+          "viewport": "desktop",
+          "mockup": "tuning.html"
+        },
+        {
+          "page": "configuration",
+          "file": "revision-c/configuration-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration.html"
+        },
+        {
+          "page": "configuration-vehicle",
+          "file": "revision-c/configuration-vehicle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration-vehicle.html"
+        }
+      ]
+    },
+    {
+      "id": "revision-b",
+      "label": "Revision B \u2014 dusted pastels, panel sections, dark-only",
+      "date": "2026-07-03",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-b/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-b/overview-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-b/overview-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-b/price-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-b/schedule-desktop.png",
+          "viewport": "desktop",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "tuning",
+          "file": "revision-b/tuning-desktop.png",
+          "viewport": "desktop",
+          "mockup": "tuning.html"
+        }
+      ]
+    },
+    {
+      "id": "revision-d",
+      "label": "Revision D \u2014 status grid, three-zone SoC bar, stacked plots",
+      "date": "2026-07-03",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-d/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-d/overview-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-d/overview-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-d/overview-idle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-d/overview-idle-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-d/overview-unplugged-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-d/overview-unplugged-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-advisory",
+          "file": "revision-d/overview-advisory-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-advisory.html"
+        },
+        {
+          "page": "overview-no-forecast",
+          "file": "revision-d/overview-no-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-no-forecast.html"
+        },
+        {
+          "page": "overview-manual-soc",
+          "file": "revision-d/overview-manual-soc-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-manual-soc.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-d/price-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-d/price-forecast-mobile.png",
+          "viewport": "mobile",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-d/schedule-desktop.png",
+          "viewport": "desktop",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-d/schedule-mobile.png",
+          "viewport": "mobile",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "tuning",
+          "file": "revision-d/tuning-desktop.png",
+          "viewport": "desktop",
+          "mockup": "tuning.html"
+        },
+        {
+          "page": "configuration",
+          "file": "revision-d/configuration-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration.html"
+        },
+        {
+          "page": "configuration-vehicle",
+          "file": "revision-d/configuration-vehicle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration-vehicle.html"
+        }
+      ]
+    },
+    {
+      "id": "revision-e",
+      "label": "Plot colours, zone fix, chart typography",
+      "date": "2026-07-03",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-e/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-e/overview-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-e/overview-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-e/overview-idle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-e/overview-idle-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-e/overview-unplugged-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-e/overview-unplugged-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-advisory",
+          "file": "revision-e/overview-advisory-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-advisory.html"
+        },
+        {
+          "page": "overview-no-forecast",
+          "file": "revision-e/overview-no-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-no-forecast.html"
+        },
+        {
+          "page": "overview-manual-soc",
+          "file": "revision-e/overview-manual-soc-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-manual-soc.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-e/price-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-e/price-forecast-mobile.png",
+          "viewport": "mobile",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-e/schedule-desktop.png",
+          "viewport": "desktop",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-e/schedule-mobile.png",
+          "viewport": "mobile",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "tuning",
+          "file": "revision-e/tuning-desktop.png",
+          "viewport": "desktop",
+          "mockup": "tuning.html"
+        },
+        {
+          "page": "configuration",
+          "file": "revision-e/configuration-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration.html"
+        },
+        {
+          "page": "configuration-vehicle",
+          "file": "revision-e/configuration-vehicle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration-vehicle.html"
+        }
+      ]
+    },
+    {
+      "id": "revision-f",
+      "label": "Calm pastels, variant parity, chart grid",
+      "date": "2026-07-03",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-f/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-f/overview-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-f/overview-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-f/overview-idle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-f/overview-idle-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-f/overview-unplugged-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-f/overview-unplugged-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-advisory",
+          "file": "revision-f/overview-advisory-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-advisory.html"
+        },
+        {
+          "page": "overview-no-forecast",
+          "file": "revision-f/overview-no-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-no-forecast.html"
+        },
+        {
+          "page": "overview-manual-soc",
+          "file": "revision-f/overview-manual-soc-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-manual-soc.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-f/price-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-f/price-forecast-mobile.png",
+          "viewport": "mobile",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-f/schedule-desktop.png",
+          "viewport": "desktop",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-f/schedule-mobile.png",
+          "viewport": "mobile",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "tuning",
+          "file": "revision-f/tuning-desktop.png",
+          "viewport": "desktop",
+          "mockup": "tuning.html"
+        },
+        {
+          "page": "configuration",
+          "file": "revision-f/configuration-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration.html"
+        },
+        {
+          "page": "configuration-vehicle",
+          "file": "revision-f/configuration-vehicle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration-vehicle.html"
+        }
+      ]
+    }
+  ],
+  "latest": "revision-f"
+}

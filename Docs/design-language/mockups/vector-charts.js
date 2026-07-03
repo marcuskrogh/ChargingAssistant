@@ -1,11 +1,16 @@
 /*
  * vector-charts.js — chart renderers for the VECTOR mockups.
- * Implements the §5 "charts as instruments" rules of Docs/design-language/VECTOR.md:
- * confident 2–3px data strokes, dotted forecasts, one accent plan band,
- * margin labels, no glow. Colours come from the CSS custom properties.
+ * Revision D+: stacked price + SoC plots mirror production chart-stack layout;
+ * stylistic tokens only (VECTOR pastels, typography).
  */
 
 const SVG = 'http://www.w3.org/2000/svg';
+
+/** ViewBox font sizes — tick labels match production; NOW kept smaller than ticks. */
+const CHART_FONT = { tick: 11, now: 8 };
+const CHART_TICK_COLOR = 'var(--text-3)';
+const CHART_GRID_MAJOR = 'var(--chart-grid-major, var(--hairline))';
+const CHART_GRID_MINOR = 'var(--chart-grid-minor, var(--hairline))';
 
 function el(name, attrs = {}, style = {}) {
   const node = document.createElementNS(SVG, name);
@@ -14,14 +19,240 @@ function el(name, attrs = {}, style = {}) {
   return node;
 }
 
-function text(x, y, str, { cls = 'axis-label', anchor = 'start', fill = null } = {}) {
-  const t = el('text', { x, y, class: cls, 'text-anchor': anchor });
-  if (fill) t.style.fill = fill;
+function chartText(x, y, str, {
+  anchor = 'start', size = CHART_FONT.tick, fill = CHART_TICK_COLOR,
+  weight = null, mono = false, baseline = null, letterSpacing = null,
+} = {}) {
+  const attrs = { x, y, 'text-anchor': anchor, 'font-size': String(size) };
+  if (mono) attrs['data-mono'] = '';
+  if (baseline) attrs['dominant-baseline'] = baseline;
+  if (letterSpacing) attrs['letter-spacing'] = letterSpacing;
+  if (weight) attrs['font-weight'] = String(weight);
+  const t = el('text', attrs, { fill });
   t.textContent = str;
   return t;
 }
 
-/* ── Unified timeline (Overview §6.1 / Tuning §6.4) ──────────────────────── */
+/** Legacy helper for unified-timeline mockups (`.chart` parent supplies CSS). */
+function text(x, y, str, { cls = 'axis-label', anchor = 'start', fill = null, weight = null } = {}) {
+  const t = el('text', { x, y, class: cls, 'text-anchor': anchor });
+  if (fill) t.setAttribute('fill', fill);
+  if (weight) t.setAttribute('font-weight', weight);
+  t.textContent = str;
+  return t;
+}
+
+/** Same min–max percentile bands as production priceZoneThresholds(). */
+function priceZones(prices) {
+  const valid = prices.filter((p) => !isNaN(p));
+  if (!valid.length) return { lo: 0, hi: 0, max: 0.5, avg: 0 };
+  const minPrice = Math.min(...valid);
+  const maxPrice = Math.max(...valid);
+  const range = maxPrice - minPrice || 1;
+  const lo = minPrice + range * 0.33;
+  const hi = minPrice + range * 0.66;
+  const max = maxPrice * 1.08 || 0.5;
+  const avg = valid.reduce((a, b) => a + b, 0) / valid.length;
+  return { lo, hi, max, avg };
+}
+
+/** Horizontal y-axis grid: minor lines between labelled major ticks. */
+function appendYGrid(svg, plotL, plotR, yAt, { majorCount, minorCount, maxVal, formatLabel }) {
+  for (let i = 0; i <= minorCount; i++) {
+    const val = (i / minorCount) * maxVal;
+    const y = yAt(val);
+    const isMajor = i % (minorCount / majorCount) === 0;
+    svg.append(el('line', { x1: plotL, x2: plotR, y1: y, y2: y }, {
+      stroke: isMajor ? CHART_GRID_MAJOR : CHART_GRID_MINOR,
+      strokeWidth: 1,
+      opacity: isMajor ? 0.18 : 0.07,
+    }));
+    if (isMajor) {
+      svg.append(chartText(plotL - 6, y, formatLabel(val), {
+        anchor: 'end', mono: true, baseline: 'middle',
+      }));
+    }
+  }
+}
+
+/** Expensive band above hi, cheap band below lo; middle band unshaded. */
+function appendPriceZoneBackground(svg, plotL, plotR, pPadT, pChartH, priceY, lo, hi) {
+  const yLo = priceY(lo);
+  const yHi = priceY(hi);
+  const yBottom = pPadT + pChartH;
+  const w = plotR - plotL;
+  svg.append(el('rect', {
+    x: plotL, y: pPadT, width: w, height: yHi - pPadT,
+  }, { fill: 'var(--chart-zone-expensive)' }));
+  svg.append(el('rect', {
+    x: plotL, y: yLo, width: w, height: yBottom - yLo,
+  }, { fill: 'var(--chart-zone-cheap)' }));
+}
+
+function chargingBandRects(bands, xOf, yTop, yBottom) {
+  const frag = document.createDocumentFragment();
+  for (const b of bands ?? []) {
+    frag.append(el('rect', {
+      x: xOf(b.t0), y: yTop, width: xOf(b.t1) - xOf(b.t0), height: yBottom - yTop,
+    }, { fill: 'var(--accent-band)' }));
+  }
+  return frag;
+}
+
+function nowMarker(nowX, yTop, yBottom, plotL, plotR, showLabel = true) {
+  if (nowX < plotL || nowX > plotR) return document.createDocumentFragment();
+  const frag = document.createDocumentFragment();
+  frag.append(el('line', {
+    x1: nowX, x2: nowX, y1: yTop, y2: yBottom,
+  }, { stroke: 'var(--chart-now-line)', strokeWidth: 1.5, strokeOpacity: 0.9 }));
+  if (showLabel) {
+    frag.append(chartText(nowX, yTop - 2, 'now', {
+      anchor: 'middle', size: CHART_FONT.now, fill: 'var(--chart-now-line)',
+      weight: '500', letterSpacing: '0.04em',
+    }));
+  }
+  return frag;
+}
+
+/* ── Stacked plots (production chart-stack — Overview / Tuning) ─────────── */
+
+export function renderStackedPlots(container, cfg) {
+  const W = cfg.w ?? 620;
+  const padL = 44, padR = 14;
+  const plotL = padL, plotR = W - padR;
+  const span = (cfg.tMax - cfg.tMin) || 1;
+  const xOf = (t) => plotL + ((t - cfg.tMin) / span) * (plotR - plotL);
+  const nowX = xOf(cfg.now);
+
+  const prices = (cfg.price ?? []).map(([, , p]) => p);
+  const zones = priceZones(prices);
+  const pMax = cfg.priceMax ?? zones.max;
+
+  // ── Chart 1: Price (top) ─────────────────────────────────────────────
+  const PH = cfg.priceH ?? 154, pPadT = 14, pPadB = 10;
+  const pChartH = PH - pPadT - pPadB;
+  const pPlotB = pPadT + pChartH;
+  const priceY = (p) => pPadT + pChartH - (Math.max(0, p) / pMax) * pChartH;
+
+  const priceSvg = el('svg', {
+    class: 'chart-svg chart-svg--price',
+    viewBox: `0 0 ${W} ${PH}`,
+  });
+
+  // Price zone backdrop — expensive top, cheap bottom; middle unshaded
+  appendPriceZoneBackground(priceSvg, plotL, plotR, pPadT, pChartH, priceY, zones.lo, zones.hi);
+  priceSvg.append(chargingBandRects(cfg.bands, xOf, pPadT, pPlotB));
+
+  // Y grid + tick labels (major every 20%, minor every 10%)
+  appendYGrid(priceSvg, plotL, plotR, priceY, {
+    majorCount: 5, minorCount: 10, maxVal: pMax,
+    formatLabel: (v) => v.toFixed(2),
+  });
+
+  // Avg line
+  const avgY = priceY(zones.avg);
+  priceSvg.append(el('line', { x1: plotL, x2: plotR, y1: avgY, y2: avgY }, {
+    stroke: 'var(--text-2)', strokeWidth: 1, strokeDasharray: '3,3', opacity: 0.5,
+  }));
+
+  // Price step line
+  if (cfg.price?.length) {
+    let d = '';
+    cfg.price.forEach(([t0, t1, p], i) => {
+      d += `${i ? 'L' : 'M'}${xOf(t0)},${priceY(p)} L${xOf(t1)},${priceY(p)} `;
+    });
+    priceSvg.append(el('path', { d }, {
+      fill: 'none', stroke: 'var(--chart-price-line)', strokeWidth: 2.5, strokeLinecap: 'round',
+    }));
+  }
+
+  priceSvg.append(nowMarker(nowX, pPadT, pPlotB, plotL, plotR, true));
+
+  // ── Chart 2: SoC (bottom) ────────────────────────────────────────────
+  const SH = cfg.socH ?? 192, sPadT = 4, sPadB = 20;
+  const sChartH = SH - sPadT - sPadB;
+  const sPlotB = sPadT + sChartH;
+  const socY = (pct) => sPadT + sChartH - (Math.max(0, Math.min(100, pct)) / 100) * sChartH;
+
+  const socSvg = el('svg', {
+    class: 'chart-svg chart-svg--soc',
+    viewBox: `0 0 ${W} ${SH}`,
+  });
+
+  // Below-min shade (same token as price expensive zone)
+  const minY = socY(cfg.min ?? 20);
+  socSvg.append(el('rect', {
+    x: plotL, y: minY, width: plotR - plotL, height: sPlotB - minY,
+  }, { fill: 'var(--chart-zone-expensive)' }));
+
+  socSvg.append(chargingBandRects(cfg.bands, xOf, sPadT, sPlotB));
+
+  // Y grid: major every 10%, minor every 5%
+  appendYGrid(socSvg, plotL, plotR, socY, {
+    majorCount: 10, minorCount: 20, maxVal: 100,
+    formatLabel: (v) => String(Math.round(v)),
+  });
+
+  // Target reference line
+  const tgtY = socY(cfg.target ?? 80);
+  socSvg.append(el('line', { x1: plotL, x2: plotR, y1: tgtY, y2: tgtY }, {
+    stroke: 'var(--accent)', strokeWidth: 1.75, strokeDasharray: '5,4', opacity: 0.9,
+  }));
+
+  socSvg.append(nowMarker(nowX, sPadT, sPlotB, plotL, plotR, false));
+
+  const poly = (pts) => pts.map(([t, s], i) => `${i ? 'L' : 'M'}${xOf(t)},${socY(s)}`).join(' ');
+  if (cfg.socHist?.length >= 2) {
+    socSvg.append(el('path', { d: poly(cfg.socHist) }, {
+      fill: 'none', stroke: 'var(--chart-soc)', strokeWidth: 3,
+      strokeLinejoin: 'round', strokeLinecap: 'round',
+    }));
+  }
+  if (cfg.socFc?.length >= 2) {
+    const path = el('path', { d: poly(cfg.socFc) });
+    path.style.fill = 'none';
+    path.style.stroke = 'var(--chart-soc)';
+    path.style.strokeWidth = '3';
+    path.style.strokeLinejoin = 'round';
+    path.style.strokeLinecap = 'round';
+    if (cfg.socHist?.length >= 2) {
+      path.style.strokeDasharray = '2,3';
+      path.style.strokeOpacity = '0.85';
+    }
+    socSvg.append(path);
+  }
+
+  // X-axis on SoC plot only
+  for (const [t, lbl] of cfg.xTicks ?? []) {
+    socSvg.append(chartText(xOf(t), sPlotB + 14, lbl, { anchor: 'middle' }));
+  }
+
+  const stack = document.createElement('div');
+  stack.className = 'chart-stack';
+
+  const pricePanel = document.createElement('div');
+  pricePanel.className = 'chart-mini';
+  pricePanel.innerHTML = `
+    <div class="chart-mini__header">
+      <span class="chart-mini__title">Price</span>
+      <span class="chart-mini__subtitle">${cfg.currency ?? 'kr'}/kWh</span>
+    </div>`;
+  pricePanel.append(priceSvg);
+
+  const socPanel = document.createElement('div');
+  socPanel.className = 'chart-mini';
+  socPanel.innerHTML = `
+    <div class="chart-mini__header chart-mini__header--soc">
+      <span class="chart-mini__title">Battery level</span>
+      <span class="chart-mini__subtitle">% SoC</span>
+    </div>`;
+  socPanel.append(socSvg);
+
+  stack.append(pricePanel, socPanel);
+  container.replaceChildren(stack);
+}
+
+/* ── Unified timeline (legacy mockup — superseded by renderStackedPlots) ── */
 
 export function renderTimeline(container, cfg) {
   const W = cfg.w ?? 976;

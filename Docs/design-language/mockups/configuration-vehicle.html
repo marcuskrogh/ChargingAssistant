@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VECTOR mockup — Setup · vehicle</title>
+<link rel="stylesheet" href="vector.css">
+<style>
+  .form-actions { display: flex; gap: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <span class="appbar__wordmark">Charging Assistant</span>
+  <nav class="appbar__nav">
+    <a class="appbar__item" href="overview.html"><span class="idx">01</span>Overview</a>
+    <a class="appbar__item" href="schedule.html"><span class="idx">02</span>Schedule</a>
+    <a class="appbar__item" href="price-forecast.html"><span class="idx">03</span>Prices</a>
+    <a class="appbar__item" href="tuning.html"><span class="idx">04</span>Tuning</a>
+    <a class="appbar__item appbar__item--active" href="configuration.html"><span class="idx">05</span>Setup</a>
+  </nav>
+</header>
+
+<main class="page">
+  <button type="button" class="nav-back" onclick="location.href='configuration.html'">← Setup</button>
+  <h1 class="page__title">Vehicle &amp; charger</h1>
+  <p class="page__meta">Physical limits the optimiser respects</p>
+
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">01</span>Vehicle</span>
+      <span class="section__rule"></span>
+    </header>
+
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="fieldset">
+        <label class="fieldset__label" for="name">Vehicle name</label>
+        <input class="input" id="name" value="Tesla Model 3">
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="capacity">Battery capacity · kWh</label>
+        <input class="input" id="capacity" value="75">
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="maxsoc">Car maximum SoC · %</label>
+        <input class="input" id="maxsoc" value="100">
+        <span class="fieldset__help">Hard limit reported by the car</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">02</span>Charger</span>
+      <span class="section__rule"></span>
+    </header>
+
+    <div class="form-grid">
+      <div class="fieldset">
+        <label class="fieldset__label" for="type">Charger type</label>
+        <select class="select" id="type">
+          <option>AC three-phase (~22 kW)</option>
+          <option>AC single-phase (~7.4 kW)</option>
+          <option>DC fast charging</option>
+        </select>
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="maxkw">Max charging power · kW</label>
+        <input class="input" id="maxkw" value="11">
+        <span class="fieldset__help">Capped by charger type and grid limit</span>
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="eff">Charging efficiency</label>
+        <input class="input" id="eff" value="0.92">
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--primary">Save</button>
+      <button class="btn btn--ghost">Cancel</button>
+    </div>
+  </section>
+
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">03</span>Current values</span>
+      <span class="section__rule"></span>
+    </header>
+    <div class="def"><span class="def__term">Effective max power</span><span class="def__value">11.0 kW</span></div>
+    <div class="def"><span class="def__term">Usable capacity</span><span class="def__value">69.0 kWh</span></div>
+    <div class="def"><span class="def__term">Last saved</span><span class="def__value">2 July 2026, 14:22</span></div>
+  </section>
+</main>
+</body>
+</html>

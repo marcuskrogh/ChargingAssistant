@@ -28,42 +28,57 @@
   --text-secondary: #9aa0a8;
   --text-dim: #6b7280;
 
-  /* Accent */
-  --accent: #00d4aa;
-  --accent-dim: rgba(0, 212, 170, 0.15);
-  --accent-hover: rgba(0, 212, 170, 0.25);
+  /* Accent — VECTOR dusted sage-mint (was vibrant teal #00d4aa) */
+  --accent: #9eb5ae;
+  --accent-dim: rgba(158, 181, 174, 0.12);
+  --accent-hover: rgba(158, 181, 174, 0.20);
 
   /* Status colours — muted industrial variants */
-  --status-green: #6b9e7a;
-  --status-amber: #c9a227;
-  --status-red: #c75c5c;
+  --status-green: #8a9e94;
+  --status-amber: #c4b49a;
+  --status-red: #c4a8a4;
 
   /* Semantic aliases (used in JS components) */
-  --good: #6b9e7a;
-  --warning: #c9a227;
-  --alarm: #c75c5c;
+  --good: #8a9e94;
+  --warning: #c4b49a;
+  --alarm: #c4a8a4;
 
   /* Status tinted backgrounds */
-  --good-bg: rgba(107, 158, 122, 0.15);
-  --warning-bg: rgba(201, 162, 39, 0.10);
-  --alarm-bg: rgba(199, 92, 92, 0.12);
+  --good-bg: rgba(138, 158, 148, 0.12);
+  --warning-bg: rgba(196, 180, 154, 0.10);
+  --alarm-bg: rgba(196, 168, 164, 0.10);
 
-  /* Chart series colours */
-  --chart-soc: #4fc3f7;
-  --chart-power: #00d4aa;
-  --chart-price: #81c784;
-  --chart-price-high: #c9a227;
+  /* Chart series colours — dusty blue-grey (was bright cyan/teal) */
+  --chart-soc: #8da4b0;
+  --chart-power: #9eb5ae;
+  --chart-price: #8da4b0;
+  --chart-price-high: #c4b49a;
 
   /* Chart zone & overlay tokens */
-  --chart-zone-cheap: rgba(0, 212, 170, 0.06);
+  --chart-zone-cheap: rgba(158, 181, 174, 0.08);
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: rgba(199, 92, 92, 0.07);
-  /* Price curve — same hue the overview timeline draws (matches --chart-soc)
-     so the curve, legend swatch and every page stay in sync. */
-  --chart-price-line: #4fc3f7;
-  --chart-charging-highlight: rgba(0, 212, 170, 0.16);
+  --chart-zone-expensive: rgba(196, 168, 164, 0.09);
+  --chart-price-line: #8da4b0;
+  --chart-charging-highlight: rgba(158, 181, 174, 0.10);
   --chart-away: #3a3f48;
-  --chart-now-line: #ff7a59;
+  --chart-now-line: #b5a38f;
+
+  /* SoC bar — dusted pastels (mirrors vector.css / production structure) */
+  --soc-zone-rest: rgba(55, 65, 81, 0.30);
+  --soc-zone-rest-border: rgba(255, 255, 255, 0.05);
+  --soc-zone-range: rgba(158, 181, 174, 0.10);
+  --soc-zone-range-border: rgba(158, 181, 174, 0.22);
+  --soc-below-stripe-a: rgba(100, 70, 70, 0.45);
+  --soc-below-stripe-b: rgba(196, 168, 164, 0.22);
+  --soc-below-border: rgba(196, 168, 164, 0.25);
+  --soc-fill-from: rgba(158, 181, 174, 0.85);
+  --soc-fill-glow: rgba(158, 181, 174, 0.25);
+  --soc-fill-above-to: rgba(168, 192, 184, 1);
+  --soc-fill-above-glow: rgba(158, 181, 174, 0.35);
+  --soc-fill-below-from: rgba(196, 168, 164, 0.70);
+  --soc-fill-below-glow: rgba(196, 168, 164, 0.20);
+  --soc-ext-bg: rgba(158, 181, 174, 0.10);
+  --soc-flow-mid: rgba(158, 181, 174, 0.35);
 
   /* Schedule timeline (Gantt) tokens */
   --sch-away-fill-top: rgba(118, 146, 214, 0.42);
@@ -1498,12 +1513,12 @@ input[type="checkbox"].toggle:checked::after {
   z-index: 3;
   background: repeating-linear-gradient(
     135deg,
-    rgba(127, 29, 29, 0.55) 0px,
-    rgba(127, 29, 29, 0.55) 5px,
-    rgba(239, 68, 68, 0.22) 5px,
-    rgba(239, 68, 68, 0.22) 10px
+    var(--soc-below-stripe-a) 0px,
+    var(--soc-below-stripe-a) 5px,
+    var(--soc-below-stripe-b) 5px,
+    var(--soc-below-stripe-b) 10px
   );
-  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.25);
+  box-shadow: inset 0 0 0 1px var(--soc-below-border);
   opacity: 0.55;
   transition: opacity 0.6s ease;
 }
@@ -1519,14 +1534,14 @@ input[type="checkbox"].toggle:checked::after {
 }
 
 .ov-soc-bar__zone--rest {
-  background: rgba(55, 65, 81, 0.3);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  background: var(--soc-zone-rest);
+  box-shadow: inset 0 0 0 1px var(--soc-zone-rest-border);
 }
 
 .ov-soc-bar__zone--range {
   z-index: 1;
-  background: rgba(0, 212, 170, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(0, 212, 170, 0.22);
+  background: var(--soc-zone-range);
+  box-shadow: inset 0 0 0 1px var(--soc-zone-range-border);
 }
 
 .ov-soc-bar__fill {
@@ -1535,21 +1550,21 @@ input[type="checkbox"].toggle:checked::after {
   left: 0;
   height: 100%;
   border-radius: 7px;
-  background: linear-gradient(90deg, rgba(0, 212, 170, 0.85), var(--accent));
+  background: linear-gradient(90deg, var(--soc-fill-from), var(--accent));
   z-index: 2;
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 0 0 10px rgba(0, 212, 170, 0.25);
+  box-shadow: 0 0 10px var(--soc-fill-glow);
 }
 
 .ov-soc-bar__fill--below {
-  background: linear-gradient(90deg, rgba(239, 68, 68, 0.7), var(--status-red));
-  box-shadow: 0 0 8px rgba(239, 68, 68, 0.2);
+  background: linear-gradient(90deg, var(--soc-fill-below-from), var(--status-red));
+  box-shadow: 0 0 8px var(--soc-fill-below-glow);
 }
 
 .ov-soc-bar__fill--above {
-  background: linear-gradient(90deg, rgba(0, 212, 170, 0.95), rgba(52, 211, 153, 1));
+  background: linear-gradient(90deg, rgba(158, 181, 174, 0.95), var(--soc-fill-above-to));
   box-shadow:
-    0 0 12px rgba(0, 212, 170, 0.35),
+    0 0 12px var(--soc-fill-above-glow),
     inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
@@ -1563,7 +1578,7 @@ input[type="checkbox"].toggle:checked::after {
   top: 0;
   height: 100%;
   border-radius: 7px;
-  background: rgba(0, 212, 170, 0.1);
+  background: var(--soc-ext-bg);
   z-index: 1;
   overflow: hidden;
 }
@@ -1577,7 +1592,7 @@ input[type="checkbox"].toggle:checked::after {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(0, 212, 170, 0.35),
+    var(--soc-flow-mid),
     transparent
   );
   animation: ov-soc-charge-flow 1.6s ease-in-out infinite;

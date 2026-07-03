@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VECTOR design review</title>
+<style>
+  :root {
+    --bg: #0e1114;
+    --surface: #181c20;
+    --hairline: #2a3238;
+    --text: #e9edec;
+    --text-2: #a4aeb1;
+    --text-3: #717d82;
+    --accent: #8ad3be;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    padding: 32px 24px 64px;
+  }
+  h1 { font-size: 22px; font-weight: 500; margin-bottom: 6px; }
+  .meta { color: var(--text-3); font-size: 13px; margin-bottom: 28px; }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  label { color: var(--text-2); font-size: 13px; }
+  select {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 14px;
+  }
+  .iteration-head {
+    margin: 32px 0 16px;
+    padding-top: 8px;
+    border-top: 1px solid var(--hairline);
+  }
+  .iteration-head h2 {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+  .iteration-head p { font-size: 12px; color: var(--text-3); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 20px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .card__head {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .card__title { font-weight: 500; font-size: 14px; }
+  .card__tag {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-3);
+  }
+  .card__img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #15191c;
+    cursor: zoom-in;
+  }
+  .card__foot {
+    padding: 8px 14px;
+    font-size: 11px;
+    color: var(--text-3);
+  }
+  .empty { color: var(--text-3); padding: 24px 0; }
+  dialog {
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    padding: 0;
+    background: var(--surface);
+    max-width: 96vw;
+    max-height: 96vh;
+  }
+  dialog::backdrop { background: rgba(0,0,0,.75); }
+  dialog img { display: block; max-width: 96vw; max-height: 92vh; }
+  dialog button {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: var(--bg);
+    border: 1px solid var(--hairline);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<h1>VECTOR design review</h1>
+<p class="meta">Compare page mockups across redesign iterations — regenerate with <code>python Docs/design-language/build_screenshots.py</code></p>
+
+<div class="toolbar">
+  <label for="iteration">Iteration</label>
+  <select id="iteration"></select>
+  <label for="viewport">Viewport</label>
+  <select id="viewport">
+    <option value="all">All</option>
+    <option value="desktop">Desktop only</option>
+    <option value="mobile">Mobile only</option>
+  </select>
+</div>
+
+<div id="gallery"></div>
+
+<dialog id="lightbox">
+  <button type="button" id="close-lb">Close</button>
+  <img id="lightbox-img" alt="">
+</dialog>
+
+<script>
+const PAGE_ORDER = [
+  'foundations', 'overview', 'overview-idle', 'overview-unplugged',
+  'overview-advisory', 'overview-no-forecast', 'overview-manual-soc',
+  'price-forecast', 'schedule', 'tuning', 'configuration', 'configuration-vehicle',
+];
+const PAGE_LABELS = {
+  foundations: 'Foundations',
+  overview: 'Overview · charging',
+  'overview-idle': 'Overview · smart idle',
+  'overview-unplugged': 'Overview · unplugged',
+  'overview-advisory': 'Overview · advisory',
+  'overview-no-forecast': 'Overview · no forecast',
+  'overview-manual-soc': 'Overview · manual SoC',
+  'price-forecast': 'Price forecast',
+  schedule: 'Schedule',
+  tuning: 'Tuning',
+  configuration: 'Setup · index',
+  'configuration-vehicle': 'Setup · vehicle',
+};
+
+let manifest = { iterations: [] };
+
+async function load() {
+  try {
+    const r = await fetch('shots/manifest.json');
+    manifest = await r.json();
+  } catch {
+    document.getElementById('gallery').innerHTML =
+      '<p class="empty">No manifest yet — run build_screenshots.py first.</p>';
+    return;
+  }
+  const sel = document.getElementById('iteration');
+  sel.innerHTML = manifest.iterations.map(i =>
+    `<option value="${i.id}">${i.label} (${i.date})</option>`
+  ).join('');
+  if (manifest.latest) sel.value = manifest.latest;
+  sel.addEventListener('change', render);
+  document.getElementById('viewport').addEventListener('change', render);
+  render();
+}
+
+function render() {
+  const id = document.getElementById('iteration').value;
+  const vp = document.getElementById('viewport').value;
+  const iter = manifest.iterations.find(i => i.id === id);
+  const root = document.getElementById('gallery');
+  if (!iter) {
+    root.innerHTML = '<p class="empty">Iteration not found.</p>';
+    return;
+  }
+
+  let shots = iter.shots.filter(s => vp === 'all' || s.viewport === vp);
+  shots.sort((a, b) => {
+    const ai = PAGE_ORDER.indexOf(a.page);
+    const bi = PAGE_ORDER.indexOf(b.page);
+    if (ai !== bi) return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+    return a.viewport.localeCompare(b.viewport);
+  });
+
+  root.innerHTML = `
+    <div class="iteration-head">
+      <h2>${iter.label}</h2>
+      <p>${iter.date} · ${shots.length} screenshot(s)</p>
+    </div>
+    <div class="grid">${shots.map(s => `
+      <article class="card">
+        <div class="card__head">
+          <span class="card__title">${PAGE_LABELS[s.page] || s.page}</span>
+          <span class="card__tag">${s.viewport}</span>
+        </div>
+        <img class="card__img" src="shots/${s.file}" alt="${s.page}" loading="lazy"
+             data-full="shots/${s.file}">
+        <div class="card__foot">${s.mockup}</div>
+      </article>
+    `).join('')}</div>`;
+
+  root.querySelectorAll('.card__img').forEach(img => {
+    img.addEventListener('click', () => {
+      const lb = document.getElementById('lightbox');
+      document.getElementById('lightbox-img').src = img.dataset.full;
+      lb.showModal();
+    });
+  });
+}
+
+document.getElementById('close-lb').addEventListener('click', () =>
+  document.getElementById('lightbox').close());
+load();
+</script>
+</body>
+</html>

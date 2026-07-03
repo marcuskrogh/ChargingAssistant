@@ -3,14 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VECTOR mockup — Overview</title>
+<title>VECTOR mockup — Overview (revision D)</title>
 <link rel="stylesheet" href="vector.css">
 <style>
-  /* Page-local layout only — everything visual comes from vector.css */
-  .ov-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 16px; }
+  .ov-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 4px; }
   .ov-toggle { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--text-2); padding-top: 10px; }
-  .ov-status-line { margin: 20px 0 24px; }
-  .ov-stats { margin-top: 28px; }
+  .ov-stats { margin-top: 24px; }
   .plan-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 14px; font-size: 12px; color: var(--text-2); }
   .plan-total .num { color: var(--text); }
   .foot { border-top: 1px solid var(--hairline); padding-top: 12px; }
@@ -25,11 +23,12 @@
   <span class="appbar__wordmark">Charging Assistant</span>
   <nav class="appbar__nav">
     <a class="appbar__item appbar__item--active" href="#"><span class="idx">01</span>Overview</a>
-    <a class="appbar__item" href="#"><span class="idx">02</span>Schedule</a>
-    <a class="appbar__item" href="#"><span class="idx">03</span>Prices</a>
-    <a class="appbar__item" href="#"><span class="idx">04</span>Tuning</a>
-    <a class="appbar__item" href="#"><span class="idx">05</span>Setup</a>
+    <a class="appbar__item" href="schedule.html"><span class="idx">02</span>Schedule</a>
+    <a class="appbar__item" href="price-forecast.html"><span class="idx">03</span>Prices</a>
+    <a class="appbar__item" href="tuning.html"><span class="idx">04</span>Tuning</a>
+    <a class="appbar__item" href="configuration.html"><span class="idx">05</span>Setup</a>
   </nav>
+  <button type="button" class="appbar__menu">Menu</button>
   <span class="appbar__status"><span class="dot dot--accent dot--live"></span>Optimising</span>
 </header>
 
@@ -37,35 +36,53 @@
   <h1 class="page__title">Tesla Model 3</h1>
   <p class="page__meta">Thursday 3 July · updated 06:32</p>
 
-  <!-- 01 — STATUS -->
+  <!-- 01 — STATUS (comprehensive: production status-bar folded in) -->
   <section class="section">
     <header class="section__head">
       <span class="section__label"><span class="idx">01</span>Status</span>
       <span class="section__rule"></span>
     </header>
 
-    <div class="ov-top">
-      <div class="hero">
-        <span class="hero__value">55</span>
-        <span class="hero__unit">%</span>
+    <div class="ov-head">
+      <div class="hero-soc-row hero-soc-row--charging">
+        <div class="hero">
+          <span class="hero__value">55</span>
+          <span class="hero__unit">%</span>
+        </div>
+        <span class="hero-soc-row__power">3.6<span class="hero-soc-row__unit"> kW</span></span>
       </div>
       <label class="ov-toggle">Smart charging <input type="checkbox" class="toggle" checked></label>
     </div>
 
-    <div class="status ov-status-line">
-      <span class="dot dot--accent dot--live"></span>
-      <span>Charging at 3.6&nbsp;kW <span class="detail">— full by 08:44</span></span>
+    <div class="status-grid" role="status" aria-label="System status">
+      <div class="status-chip">
+        <span class="dot dot--accent"></span>
+        <span><span class="status-chip__label">Plugged in</span><span class="status-chip__detail">Cable connected</span></span>
+      </div>
+      <div class="status-chip">
+        <span class="dot dot--accent"></span>
+        <span><span class="status-chip__label">At charger</span><span class="status-chip__detail">Home charger</span></span>
+      </div>
+      <div class="status-chip">
+        <span class="dot dot--accent"></span>
+        <span><span class="status-chip__label">Car online</span><span class="status-chip__detail">Telemetry active</span></span>
+      </div>
+      <div class="status-chip">
+        <span class="dot dot--accent dot--live"></span>
+        <span><span class="status-chip__label">Charging</span><span class="status-chip__detail">3.6 kW · full by 08:44</span></span>
+      </div>
     </div>
 
-    <div class="meter" aria-label="State of charge 55%, minimum 20%, target 80%">
-      <div class="meter__track">
-        <div class="meter__fill" style="width:55%"></div>
-        <div class="meter__plan" style="left:55%; width:25%"></div>
-        <div class="meter__tick meter__tick--min" style="left:20%"></div>
-        <div class="meter__tick meter__tick--target" style="left:80%"></div>
+    <div class="ov-soc-bar ov-soc-bar--charging" aria-label="State of charge 55%, minimum 20%, target 80%">
+      <div class="ov-soc-bar__track">
+        <div class="ov-soc-bar__zone ov-soc-bar__zone--rest" style="width:100%"></div>
+        <div class="ov-soc-bar__zone ov-soc-bar__zone--range" style="width:80%"></div>
+        <div class="ov-soc-bar__zone ov-soc-bar__zone--below" style="width:20%"></div>
+        <div class="ov-soc-bar__fill" style="width:55%"></div>
+        <div class="ov-soc-bar__charge-ext" style="left:55%;width:25%">
+          <span class="ov-soc-bar__charge-flow" aria-hidden="true"></span>
+        </div>
       </div>
-      <span class="meter__ticklabel" style="left:20%">Min 20</span>
-      <span class="meter__ticklabel" style="left:80%">Target 80</span>
     </div>
 
     <div class="stats ov-stats">
@@ -88,21 +105,14 @@
     </div>
   </section>
 
-  <!-- 02 — BATTERY & PLAN -->
+  <!-- 02 — CHARGING PLAN (two stacked plots — production structure) -->
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">02</span>Battery &amp; plan</span>
+      <span class="section__label"><span class="idx">02</span>Charging plan</span>
       <span class="section__rule"></span>
       <span class="section__meta">history 4 h · plan 6 h</span>
     </header>
-
-    <div class="chart-legend">
-      <span><b style="color:var(--data)">━</b> battery</span>
-      <span><b style="color:var(--data)">┄</b> forecast</span>
-      <span><b style="color:var(--accent)">▮</b> charging plan</span>
-      <span><b>⎯</b> price</span>
-    </div>
-    <div id="timeline"></div>
+    <div id="plots"></div>
   </section>
 
   <!-- 03 — CHARGE WINDOWS -->
@@ -112,7 +122,6 @@
       <span class="section__rule"></span>
       <span class="section__meta">2 planned</span>
     </header>
-
     <div class="row">
       <div class="row__main">
         <div class="row__title">07:14 – 08:44</div>
@@ -127,14 +136,12 @@
       </div>
       <div class="row__meta">3.6 kWh · 0.08 kr/kWh</div>
     </div>
-
     <div class="plan-total">
       <span>Planned <span class="num">9.0 kWh</span> ≈ <span class="num">0.85 kr</span></span>
       <a href="price-forecast.html">Full price forecast →</a>
     </div>
   </section>
 
-  <!-- 04 / 05 — DEPARTURE & SESSION -->
   <div class="cols-2">
     <section class="section">
       <header class="section__head">
@@ -148,7 +155,6 @@
         <button class="btn btn--text">Skip this one</button>
       </div>
     </section>
-
     <section class="section">
       <header class="section__head">
         <span class="section__label"><span class="idx">05</span>Session</span>
@@ -176,28 +182,22 @@
 </main>
 
 <script type="module">
-  import { renderTimeline } from './vector-charts.js';
+  import { renderStackedPlots } from './vector-charts.js';
 
   const prices = [0.24,0.22,0.20,0.19,0.18,0.17,0.16,0.18,0.14,
                   0.10,0.09,0.11, 0.22,0.28,0.24, 0.08,0.09, 0.10,0.12];
-  const t0 = 2.733; // 02:44
+  const t0 = 2.733;
   const priceSteps = prices.map((p, i) => [t0 + i * 0.5, t0 + (i + 1) * 0.5, p]);
 
-  renderTimeline(document.getElementById('timeline'), {
-    tMin: t0, tMax: 12.233,
-    now: 6.533, dep: 11.233, depLabel: 'DEP 11:14',
-    target: 80, min: 20,
-    priceMax: 0.35,
+  renderStackedPlots(document.getElementById('plots'), {
+    tMin: t0, tMax: 12.233, now: 6.533,
+    target: 80, min: 20, priceMax: 0.35, currency: 'kr',
     price: priceSteps,
     socHist: [[2.733,42],[4.0,44],[5.0,46],[5.75,49],[6.533,55]],
-    socFc:   [[6.533,55],[7.233,55],[8.733,80],[10.233,80],[11.233,92],[12.233,92]],
-    bands: [
-      { t0: 7.233,  t1: 8.733 },
-      { t0: 10.233, t1: 11.233, label: 'CHEAPEST' },
-    ],
+    socFc: [[6.533,55],[7.233,55],[8.733,80],[10.233,80],[11.233,92],[12.233,92]],
+    bands: [{ t0: 7.233, t1: 8.733 }, { t0: 10.233, t1: 11.233 }],
     xTicks: [[4,'04:00'],[6,'06:00'],[8,'08:00'],[10,'10:00'],[12,'12:00']],
   });
 </script>
-
 </body>
 </html>

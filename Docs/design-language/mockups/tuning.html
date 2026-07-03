@@ -104,18 +104,15 @@
 </main>
 
 <script type="module">
-  import { renderTimeline } from './vector-charts.js';
+  import { renderStackedPlots } from './vector-charts.js';
 
   const prices = [0.16,0.18,0.14,0.10,0.09,0.11,0.22,0.28,0.24,0.08,0.09,0.10];
   const t0 = 6.533;
   const priceSteps = prices.map((p, i) => [t0 + i * 0.5, t0 + (i + 1) * 0.5, p]);
 
-  renderTimeline(document.getElementById('plan-preview'), {
-    h: 200,
-    tMin: t0, tMax: 12.533,
-    dep: 11.233, depLabel: 'DEP 11:14',
-    target: 80, min: 20,
-    priceMax: 0.35,
+  renderStackedPlots(document.getElementById('plan-preview'), {
+    tMin: t0, tMax: 12.533, now: t0,
+    target: 80, min: 20, priceMax: 0.35, currency: 'kr',
     price: priceSteps,
     socFc: [[6.533,55],[7.233,55],[8.733,80],[10.233,80],[11.233,92],[12.533,92]],
     bands: [{ t0: 7.233, t1: 8.733 }, { t0: 10.233, t1: 11.233 }],

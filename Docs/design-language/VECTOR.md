@@ -1,7 +1,8 @@
 # VECTOR — A Design Language for the Assistant Family
 
-> **Status:** Design revision plan — revision B (dusted pastels, heavier
-> weights, panel sections, dark-only) after first review.
+> **Status:** Design revision plan — revision C (state variants, setup mockups,
+> migration map, component gaps) building on revision B (dusted pastels, heavier
+> weights, panel sections, dark-only).
 > **Scope:** Charging Assistant panel UI first; written to be applied unchanged to
 > Heating Assistant and any future Assistant apps and integrations.
 > **Deliverables in this folder:** this document, a reference stylesheet
@@ -276,14 +277,34 @@ One per page. 64px/300 tabular numeral + small unit. Optional one-word note
 (`last reading`) in Micro label under it. Stale data = `--text-2` numeral, no
 opacity tricks.
 
-### 4.5 Meter (replaces `.soc-bar` / `.ov-soc-bar` capsule stack)
+### 4.5 SoC bar (`.ov-soc-bar`) — replaces simple `.meter` on Overview
 
-An **8px** track (`--field`, 3px radius), flat fill in `--accent` (or `--red`
-below min). Min and target are **2px vertical ticks** extending ~5px above and
-below the track — min tick `--red`, target tick `--amber` — each with a Micro
-label beneath (`MIN 20`, `TARGET 80`). The planned charge ahead of the fill
-may show as an `--accent-band` segment from fill to target. No zones, no
-hatching, no gradients, no capsule layer stack, no charge-flow shimmer.
+Port the **production three-zone capsule stack** (`ov-soc-bar` in
+`overview.js` / `industrial.css`): stacked layers (`rest` → `range` →
+`below`) anchored at the left edge so each section shows **rounded cutoffs**
+on one continuous bar. Revision D makes it **thicker** (20px track vs 14px
+production, vs 8px in revision C's simple meter).
+
+VECTOR styling changes only:
+- Flat `--accent` fill (no gradient glow or box-shadow)
+- Zones: `--field` / `--accent-band` / dusted `--red` hatch (no pulse animation)
+- Static `--accent-band` charge-ahead extension when charging (no shimmer)
+- Min/target labels beneath (`Min 20`, `Target 80`) in `--red` / `--amber`
+- Stale unplugged fill uses `--text-3`, not opacity tricks
+
+The simple `.meter` with ticks remains in `foundations.html` as a retired
+reference only; **Overview mockups use `.ov-soc-bar`.**
+
+### 4.5b Status grid (`.status-grid`) — inside §01 Status
+
+Fold the production **top-of-page status bar** (`ov-status-bar` with plug /
+location / car / activity chips) into the Status section panel. Four
+`.status-chip` cells: dot + label + detail, no tinted strip, no sweep
+animation. This is the comprehensive status surface — the app bar right
+status is reduced to one word (`Optimising` / `Idle`).
+
+Optional page-level `.notices` above §01 remain for advisory / missing-entity
+prompts only (not duplicate status data).
 
 ### 4.6 Stat (replaces `.kpi-card`)
 
@@ -331,11 +352,63 @@ element: content + hairline, actions as Text buttons on the right.
 Bottom-right, `--field` bg, hairline, 2px radius, Body text with a leading
 status dot. No coloured fills.
 
+### 4.12 Page notices (`.notices`)
+
+Stack of `.status` rows **above** the first numbered section, directly on the
+page background — never inside a panel, never with a tinted background.
+Use for advisory mode, missing entities, and manual-SoC prompts. Maximum two
+notices visible; merge if more conditions apply.
+
+### 4.13 Disclosure (`.disclosure__panel`)
+
+Expandable detail behind a `.btn--text` trigger (`Details`, `Show more`).
+Panel reveals with a top hairline; contents use `.stat` grids or definition
+rows. Toggle `is-open` class; add `aria-expanded` in implementation. Used for
+session breakdown, force-charge action slot.
+
+### 4.14 Manual SoC (`.manual-soc`)
+
+When `!has_soc_sensor`: a dedicated numbered section (`02 — Manual charge
+level` or renumber downstream sections) with an 8px range track matching
+`.meter` styling, a narrow number field, and one primary `Set level` button.
+Badge `manual` in `--amber` Micro label beside the hero unit. No card tint.
+
+### 4.15 Mobile navigation
+
+Below 768px: `.appbar__nav` hidden; `.appbar__menu` ghost button opens
+`.appbar__drawer` (stacked `.appbar__item` links). Status dot stays visible.
+No hamburger icon required — the word "Menu" is enough.
+
+### 4.16 Configuration index (`.config-index`)
+
+Replace landing **cards** with `.row` links: title + subtitle left, current
+value summary right. Sub-pages use `.nav-back` + numbered `.section` panels.
+Entity IDs in `.entity-id` (Small `--text-2`, tabular).
+
 ---
 
 ## 5. Data visualisation — charts as instruments
 
-The chart is the soul of this app; it gets its own rules.
+**Revision D:** keep the **production two-plot stack** (`chart-stack`: Price
+SVG on top, Battery level SVG below, shared x-axis, time labels on the SoC
+plot). Do **not** merge into a single unified timeline for Overview/Tuning.
+Stylistic changes only:
+
+1. **Structure preserved from production:** tri-zone price backdrop (cheap /
+   normal / expensive), average price dashed line, price step line, charging
+   highlight bands on **both** plots, NOW marker on price plot (dusted
+   `--now-marker` / sand), below-min shade on SoC plot, target dashed line,
+   history solid + forecast dashed SoC polylines, separate `Price` and
+   `Battery level` mini-headers.
+2. **Colours:** series strokes use `--data` (2.5px); zones use
+   `--accent-band` / transparent / dusted rose; charging bands match plan band.
+3. **Typography:** mini-headers use VECTOR micro-label style (11px uppercase
+   `--text-3`); axis ticks tabular grotesque, not monospace.
+4. **No glow, no neon orange** — NOW marker is dusted sand `#c9a88a`.
+5. **Price forecast page** bar instrument unchanged (§5.9). **Schedule** week
+   instrument unchanged (§6.2).
+
+Legacy §5 unified-timeline rules below are **withdrawn** for Overview/Tuning.
 
 1. **Data-ink first.** Delete every gridline that a margin label can replace.
    Keep at most 3 horizontal gridlines in `--hairline` at 50% opacity; no
@@ -409,11 +482,31 @@ the KPI boxes and the boxed status card.
 
 ### 6.5 Configuration
 
-`01 — Vehicle` definition rows (name, capacity, max power, charger type);
-`02 — Entities` rows with entity ids in Small `--text-2` (mono not required);
-`03 — System` toggle rows + ghost `Reset session`, destructive `Remove`
-pattern per §4.7; version footer per Overview footer. No landing cards —
-a single settings page with numbered sections.
+`01 — Configuration areas` row-based index (`.config-index`) linking to hash
+sub-pages; each sub-page uses `.nav-back` + numbered sections.
+`01 — Vehicle` definition rows + form fields; `02 — Entities` rows with entity
+ids in Small `--text-2`; `03 — System` toggle rows + ghost `Reset session`,
+destructive `Remove` pattern per §4.7; version footer per Overview footer.
+**No landing cards** — rows on the page field replace the icon-card grid.
+Mockups: `configuration.html` (index), `configuration-vehicle.html` (sub-page).
+
+### 6.6 Overview state variants
+
+The happy-path mockup (`overview.html`) is not sufficient for implementation QA.
+Each row below has a dedicated mockup under `mockups/`; screenshots belong in
+`shots/` with the suffix `-desktop` / `-mobile`.
+
+| State | Mockup file | Visual differentiators |
+|---|---|---|
+| Plugged · charging | `overview.html` | Accent live dot, 4 KPIs incl. saving, history+forecast timeline |
+| Plugged · smart idle | `overview-idle.html` | Idle sentence, cheap-window band ahead, session disclosure |
+| Unplugged | `overview-unplugged.html` | Stale SoC (`--text-2`), grey fill, cheapest-window KPI, NOW at left |
+| Advisory mode | `overview-advisory.html` | `.notices` amber row, no saving KPI, toggle disabled |
+| No forecast | `overview-no-forecast.html` | Dashed empty chart, placeholder window row |
+| Manual SoC | `overview-manual-soc.html` | Notice + manual section + slider, `manual` badge |
+
+Cross-reference `Docs/redesign/DESIGN_SPEC.md` §G for the full state matrix and
+harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 
 ---
 
@@ -488,12 +581,61 @@ screenshots, desktop + 390px mobile, `prefers-reduced-motion` verified.
 
 ## 10. Mockup index
 
+Open `mockups/index.html` in a browser for the full gallery.
+
 | File | Shows |
 |---|---|
+| `mockups/index.html` | Gallery hub linking all mockups |
 | `mockups/foundations.html` | Tokens, type scale, components — the visual contract |
-| `mockups/overview.html` | Overview page |
+| `mockups/overview.html` | Overview — plugged, charging (happy path) |
+| `mockups/overview-idle.html` | Overview — smart idle |
+| `mockups/overview-unplugged.html` | Overview — unplugged |
+| `mockups/overview-advisory.html` | Overview — advisory mode |
+| `mockups/overview-no-forecast.html` | Overview — empty forecast |
+| `mockups/overview-manual-soc.html` | Overview — manual SoC input |
 | `mockups/price-forecast.html` | Stat strip, bar instrument, windows, breakdown table |
 | `mockups/schedule.html` | Week instrument, departure/away rows, learned schedule |
 | `mockups/tuning.html` | Form grid, solver definition rows |
+| `mockups/configuration.html` | Setup index (row-based) |
+| `mockups/configuration-vehicle.html` | Setup vehicle sub-page |
 
-Screenshots of each are committed under `shots/`.
+Supporting files: `mockups/vector.css`, `mockups/vector-charts.js`.
+Migration reference: `TOKEN_MIGRATION.md`.
+Implementation IA (Overview): `Docs/redesign/DESIGN_SPEC.md`.
+
+Screenshots of primary pages are committed under `shots/<revision>/`. Regenerate after
+every design change:
+
+```bash
+python Docs/design-language/build_screenshots.py --revision revision-c
+```
+
+Browse all iterations in the review gallery (requires a local server):
+
+```bash
+cd Docs/design-language && python -m http.server 8787
+# open http://localhost:8787/review.html
+```
+
+Each iteration is stored in `shots/manifest.json` so you can compare revisions
+in the gallery dropdown. Use `--revision revision-d --label "…"` for the next
+iteration.
+
+**Mandatory workflow:** after every design iteration, the agent MUST:
+1. Run `python Docs/design-language/build_screenshots.py --revision <id>`
+2. Embed the key screenshots (at minimum Overview desktop + mobile, plus any
+   pages changed) in the response to the user
+3. Point to `review.html` for the full gallery
+
+Never end a design iteration without showing the user the new screenshots.
+
+---
+
+## 11. Revision history
+
+| Rev | Summary |
+|---|---|
+| A | Initial VECTOR plan: flat hairlines, 80s instrument aesthetic, dark+light |
+| B | Dusted pastels, heavier line ladder, section panels, dark-only (review feedback) |
+| C | State-variant mockups, setup pages, notices/disclosure/manual-soc components, token migration map, mockup gallery |
+| D | Status grid in §01, production three-zone SoC bar (thicker), two-plot chart-stack retained |

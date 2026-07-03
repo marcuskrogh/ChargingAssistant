@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VECTOR mockup — Setup</title>
+<link rel="stylesheet" href="vector.css">
+</head>
+<body>
+
+<header class="appbar">
+  <span class="appbar__wordmark">Charging Assistant</span>
+  <nav class="appbar__nav">
+    <a class="appbar__item" href="overview.html"><span class="idx">01</span>Overview</a>
+    <a class="appbar__item" href="schedule.html"><span class="idx">02</span>Schedule</a>
+    <a class="appbar__item" href="price-forecast.html"><span class="idx">03</span>Prices</a>
+    <a class="appbar__item" href="tuning.html"><span class="idx">04</span>Tuning</a>
+    <a class="appbar__item appbar__item--active" href="#"><span class="idx">05</span>Setup</a>
+  </nav>
+  <span class="appbar__status"><span class="dot dot--accent"></span>Configured</span>
+</header>
+
+<main class="page">
+  <h1 class="page__title">Setup</h1>
+  <p class="page__meta">Vehicle, entities, tariffs and system options</p>
+
+  <section class="section config-index">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">01</span>Configuration areas</span>
+      <span class="section__rule"></span>
+    </header>
+
+    <a class="row" href="configuration-vehicle.html" style="text-decoration:none;color:inherit">
+      <div class="row__main">
+        <div class="row__title">Vehicle &amp; charger</div>
+        <div class="row__sub">Name, battery capacity, max power, charger type</div>
+      </div>
+      <span class="row__meta">Tesla Model 3 · 75 kWh</span>
+    </a>
+    <a class="row" href="#" style="text-decoration:none;color:inherit">
+      <div class="row__main">
+        <div class="row__title">Sensors &amp; entities</div>
+        <div class="row__sub">Charger, SoC, plugged-in and car-connected entities</div>
+      </div>
+      <span class="row__meta">3 linked</span>
+    </a>
+    <a class="row" href="#" style="text-decoration:none;color:inherit">
+      <div class="row__main">
+        <div class="row__title">Electricity price</div>
+        <div class="row__sub">Price entity, grid tariff, currency</div>
+      </div>
+      <span class="row__meta">Nord Pool DK2</span>
+    </a>
+    <a class="row" href="#" style="text-decoration:none;color:inherit">
+      <div class="row__main">
+        <div class="row__title">SoC targets</div>
+        <div class="row__sub">Minimum, target and car maximum charge levels</div>
+      </div>
+      <span class="row__meta">20 – 80%</span>
+    </a>
+    <a class="row" href="#" style="text-decoration:none;color:inherit">
+      <div class="row__main">
+        <div class="row__title">Display</div>
+        <div class="row__sub">Chart history window and plot preferences</div>
+      </div>
+      <span class="row__meta">6 h history</span>
+    </a>
+    <a class="row" href="#" style="text-decoration:none;color:inherit">
+      <div class="row__main">
+        <div class="row__title">System</div>
+        <div class="row__sub">Smart charging, session reset, remove integration</div>
+      </div>
+      <span class="row__meta"><span class="dot dot--accent" style="display:inline-block"></span> Smart on</span>
+    </a>
+  </section>
+
+  <p class="footline" style="border-top:1px solid var(--hairline);padding-top:12px">
+    Charging Assistant v0.4.2 · integration entry 3f8a…c21
+  </p>
+</main>
+</body>
+</html>

@@ -21,15 +21,46 @@
   --text: #e9edec;
   --text-2: #a4aeb1;
   --text-3: #717d82;
-  --accent: #8ad3be;
-  --accent-band: rgba(138, 211, 190, 0.16);
-  --on-accent: #14211d;
-  --data: #93bfde;
-  --amber: #d9be8c;
-  --red: #d99a94;
+  /* Revision F — calmer dusted pastels (lower saturation than revision B/E) */
+  --accent: #9eb5ae;
+  --accent-band: rgba(158, 181, 174, 0.10);
+  --on-accent: #1a2421;
+  --data: #8da4b0;
+  --amber: #c4b49a;
+  --red: #c4a8a4;
+  --now-marker: #b5a38f;
+
+  /* Chart aliases — mirror production industrial.css token names */
+  --text-dim: var(--text-3);
+  --chart-zone-cheap: var(--accent-band);
+  --chart-zone-normal: transparent;
+  --chart-zone-expensive: rgba(196, 168, 164, 0.09);
+  --chart-now-line: var(--now-marker);
+  --chart-price-line: var(--data);
+  --chart-soc: var(--data);
+  --chart-grid-major: var(--hairline);
+  --chart-grid-minor: rgba(255, 255, 255, 0.035);
+
+  /* SoC bar — derived from dusted accent/red (mirrors production ov-soc-bar) */
+  --soc-zone-rest: rgba(55, 65, 81, 0.30);
+  --soc-zone-rest-border: rgba(255, 255, 255, 0.05);
+  --soc-zone-range: rgba(158, 181, 174, 0.10);
+  --soc-zone-range-border: rgba(158, 181, 174, 0.22);
+  --soc-below-stripe-a: rgba(100, 70, 70, 0.45);
+  --soc-below-stripe-b: rgba(196, 168, 164, 0.22);
+  --soc-below-border: rgba(196, 168, 164, 0.25);
+  --soc-fill-from: rgba(158, 181, 174, 0.85);
+  --soc-fill-glow: rgba(158, 181, 174, 0.25);
+  --soc-fill-above-to: rgba(168, 192, 184, 1);
+  --soc-fill-above-glow: rgba(158, 181, 174, 0.35);
+  --soc-fill-below-from: rgba(196, 168, 164, 0.70);
+  --soc-fill-below-glow: rgba(196, 168, 164, 0.20);
+  --soc-ext-bg: rgba(158, 181, 174, 0.10);
+  --soc-flow-mid: rgba(158, 181, 174, 0.35);
 
   /* Type */
   --font: 'Roboto Flex', 'Roboto', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
 
   /* Motion */
   --t-state: 160ms ease-out;
@@ -172,11 +203,51 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cols-2 > .section { margin-bottom: 0; }
 .cols-2 { margin-bottom: 20px; }
 
+.appbar__menu {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  margin-left: auto;
+  background: none;
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: 4px;
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.appbar__menu:hover { border-color: var(--text-3); color: var(--text); }
+
+.appbar__drawer {
+  display: none;
+  flex-direction: column;
+  gap: 0;
+  padding: 12px 16px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.appbar__drawer.is-open { display: flex; }
+
+.appbar__drawer .appbar__item {
+  height: auto;
+  padding: 12px 0;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
 @media (max-width: 768px) {
-  .appbar { padding: 0 16px; gap: 16px; }
+  .appbar { padding: 0 16px; gap: 16px; flex-wrap: wrap; }
   .appbar__nav { display: none; }
+  .appbar__menu { display: inline-flex; }
+  .appbar__status { margin-left: 0; }
   .page { padding: 20px 16px 40px; }
   .cols-2 { grid-template-columns: 1fr; }
+  .ov-top { flex-direction: column; align-items: stretch !important; }
+  .ov-toggle { padding-top: 0 !important; }
 }
 
 /* ── Section panel (§4.2) ────────────────────────────────────────────────── */
@@ -223,6 +294,15 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   white-space: nowrap;
 }
 
+/* ── Page notices (§4.3 — stacked above sections, never tinted panels) ─── */
+
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
 /* ── Status line (§4.3) ──────────────────────────────────────────────────── */
 
 .status {
@@ -234,6 +314,8 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .status .detail { color: var(--text-2); }
+
+.status--stale .hero__value { color: var(--text-2); }
 
 /* ── Hero numeral (§4.4) ─────────────────────────────────────────────────── */
 
@@ -262,9 +344,244 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   margin-top: 6px;
 }
 
-/* ── Meter (§4.5) ────────────────────────────────────────────────────────── */
+/* ── Meter (§4.5 legacy simple track — superseded by ov-soc-bar on Overview) ─ */
 
 .meter { position: relative; padding: 8px 0 22px; }
+/* … kept for foundations demo; Overview uses .ov-soc-bar below */
+
+/* ── SoC bar — production ov-soc-bar structure, dusted-pastel palette only ─ */
+
+.ov-soc-bar {
+  margin-bottom: 16px;
+  isolation: isolate;
+}
+
+.ov-soc-bar__track {
+  position: relative;
+  height: 14px;
+  isolation: isolate;
+}
+
+.ov-soc-bar__zone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 7px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ov-soc-bar__zone--below {
+  z-index: 3;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--soc-below-stripe-a) 0px,
+    var(--soc-below-stripe-a) 5px,
+    var(--soc-below-stripe-b) 5px,
+    var(--soc-below-stripe-b) 10px
+  );
+  box-shadow: inset 0 0 0 1px var(--soc-below-border);
+  opacity: 0.55;
+  transition: opacity 0.6s ease;
+}
+
+.ov-soc-bar--undercharged .ov-soc-bar__zone--below {
+  opacity: 1;
+  animation: ov-soc-undercharged-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes ov-soc-undercharged-pulse {
+  0%, 100% { filter: brightness(1); }
+  50%      { filter: brightness(1.4); }
+}
+
+.ov-soc-bar__zone--rest {
+  background: var(--soc-zone-rest);
+  box-shadow: inset 0 0 0 1px var(--soc-zone-rest-border);
+}
+
+.ov-soc-bar__zone--range {
+  z-index: 1;
+  background: var(--soc-zone-range);
+  box-shadow: inset 0 0 0 1px var(--soc-zone-range-border);
+}
+
+.ov-soc-bar__fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--soc-fill-from), var(--accent));
+  z-index: 2;
+  transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 10px var(--soc-fill-glow);
+}
+
+.ov-soc-bar__fill--below {
+  background: linear-gradient(90deg, var(--soc-fill-below-from), var(--red));
+  box-shadow: 0 0 8px var(--soc-fill-below-glow);
+}
+
+.ov-soc-bar__fill--above {
+  background: linear-gradient(90deg, rgba(158, 181, 174, 0.95), var(--soc-fill-above-to));
+  box-shadow:
+    0 0 12px var(--soc-fill-above-glow),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.ov-soc-bar__fill--stale {
+  opacity: 0.5;
+  filter: saturate(0.6);
+}
+
+.ov-soc-bar__charge-ext {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 7px;
+  background: var(--soc-ext-bg);
+  z-index: 1;
+  overflow: hidden;
+}
+
+.ov-soc-bar__charge-flow {
+  position: absolute;
+  top: 0;
+  left: -50%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--soc-flow-mid), transparent);
+  animation: ov-soc-charge-flow 1.6s ease-in-out infinite;
+}
+
+@keyframes ov-soc-charge-flow {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(300%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-soc-bar__charge-flow,
+  .ov-soc-bar__zone--below,
+  .hero-soc-row__power {
+    animation: none;
+  }
+}
+
+/* ── Status grid — comprehensive indicators (inside §01 Status panel) ─────── */
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px 20px;
+  padding: 18px 0;
+  margin-bottom: 4px;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.status-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.status-chip__label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.status-chip__detail {
+  display: block;
+  font-size: 11px;
+  color: var(--text-3);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+@media (max-width: 768px) {
+  .status-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Hero row: SoC left, charging power right (production layout) */
+.hero-soc-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 4px;
+}
+
+.hero-soc-row__power {
+  font-size: 28px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hero-soc-row__unit { font-size: 14px; color: var(--text-2); }
+
+/* ── Stacked plots (production chart-stack — two separate SVGs) ─────────── */
+
+.chart-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+}
+
+.chart-mini__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-top: 4px;
+}
+
+.chart-mini__header--soc { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--hairline); }
+
+.chart-mini__title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.chart-mini__subtitle {
+  font-size: 11px;
+  color: var(--text-3);
+  opacity: 0.85;
+}
+
+.chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+
+.chart-svg text {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  fill: var(--text-3);
+}
+
+.chart-svg text[data-mono] { font-family: var(--font-mono); }
+
+/* Hero SoC — match production scale when charging (power competes for space) */
+.hero-soc-row--charging .hero__value {
+  font-size: 32px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.hero-soc-row--charging .hero__unit { font-size: 0.45em; }
+
+/* ── Meter (§4.5) ────────────────────────────────────────────────────────── */
 
 .meter__track {
   position: relative;
@@ -548,6 +865,134 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   align-items: center;
   gap: 8px;
 }
+
+/* ── Disclosure (§4.14 — session details, expandable rows) ─────────────── */
+
+.disclosure__panel {
+  display: none;
+  padding-top: 14px;
+  margin-top: 4px;
+  border-top: 1px solid var(--hairline);
+}
+
+.disclosure__panel.is-open { display: block; }
+
+.disclosure__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px 24px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 600px) {
+  .disclosure__grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* ── Manual SoC (§4.15 — no sensor fallback) ───────────────────────────── */
+
+.manual-soc__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.manual-soc__slider {
+  flex: 1;
+  min-width: 160px;
+  height: 8px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--field);
+  border-radius: 3px;
+  outline: none;
+}
+
+.manual-soc__slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--accent);
+  border: 2px solid var(--on-accent);
+  cursor: pointer;
+}
+
+.manual-soc__slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--accent);
+  border: 2px solid var(--on-accent);
+  cursor: pointer;
+}
+
+.manual-soc__value {
+  width: 64px;
+  text-align: center;
+}
+
+.manual-soc__badge {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+/* ── Config navigation (§6.5) ──────────────────────────────────────────── */
+
+.nav-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.nav-back:hover { color: var(--text); }
+
+.config-index .row { cursor: pointer; }
+.config-index .row:hover .row__title { color: var(--accent); }
+
+.entity-id {
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Mockup gallery index ────────────────────────────────────────────────── */
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.gallery__link {
+  display: block;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--t-state);
+}
+
+.gallery__link:hover {
+  border-color: var(--hairline-strong);
+  text-decoration: none;
+}
+
+.gallery__title { font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+.gallery__desc { font-size: 12px; color: var(--text-3); line-height: 1.45; }
 
 /* ── Footer line (§6.1) ──────────────────────────────────────────────────── */
 
