@@ -1,10 +1,8 @@
 /*
  * vector-charts.js — chart renderers for the VECTOR mockups.
  * Implements the §5 "charts as instruments" rules of Docs/design-language/VECTOR.md:
- * thin strokes, dotted forecasts, one accent plan band, margin labels, no glow.
- *
- * All colours are referenced as CSS custom properties so the same DOM renders
- * correctly in dark and light themes.
+ * confident 2–3px data strokes, dotted forecasts, one accent plan band,
+ * margin labels, no glow. Colours come from the CSS custom properties.
  */
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -52,7 +50,7 @@ export function renderTimeline(container, cfg) {
       x: x(b.t0), y: y0, width: x(b.t1) - x(b.t0), height: y1 - y0,
     }, { fill: 'var(--accent-band)' }));
     svg.append(el('line', { x1: x(b.t0), x2: x(b.t1), y1: y0, y2: y0 },
-      { stroke: 'var(--accent)', strokeWidth: 1 }));
+      { stroke: 'var(--accent)', strokeWidth: 2 }));
     if (b.label) {
       // Inside the band, below its top edge, so it never collides with the
       // NOW/DEP labels living in the top margin.
@@ -68,14 +66,14 @@ export function renderTimeline(container, cfg) {
       d += `${i ? 'L' : 'M'}${x(t0)},${yPrice(p)} L${x(t1)},${yPrice(p)} `;
     });
     svg.append(el('path', { d },
-      { fill: 'none', stroke: 'var(--text-3)', strokeWidth: 1 }));
+      { fill: 'none', stroke: 'var(--text-3)', strokeWidth: 1.75 }));
   }
 
   // 4. Reference lines: target amber, min red, dotted, margin-labelled (§5.4)
   for (const [val, colour] of [[cfg.target, 'var(--amber)'], [cfg.min, 'var(--red)']]) {
     if (val == null) continue;
     svg.append(el('line', { x1: x0, x2: x1, y1: ySoc(val), y2: ySoc(val) },
-      { stroke: colour, strokeWidth: 1, strokeDasharray: '2 4', opacity: 0.8 }));
+      { stroke: colour, strokeWidth: 1.5, strokeDasharray: '3 5', opacity: 0.85 }));
     svg.append(text(x0 - 8, ySoc(val) + 3, String(val), { anchor: 'end', fill: colour }));
   }
 
@@ -83,26 +81,26 @@ export function renderTimeline(container, cfg) {
   const poly = (pts) => pts.map(([t, s], i) => `${i ? 'L' : 'M'}${x(t)},${ySoc(s)}`).join(' ');
   if (cfg.socHist?.length) {
     svg.append(el('path', { d: poly(cfg.socHist) },
-      { fill: 'none', stroke: 'var(--data)', strokeWidth: 1.5 }));
+      { fill: 'none', stroke: 'var(--data)', strokeWidth: 2.5 }));
   }
   if (cfg.socFc?.length) {
     svg.append(el('path', { d: poly(cfg.socFc) },
-      { fill: 'none', stroke: 'var(--data)', strokeWidth: 1.5, strokeDasharray: '2 5', strokeLinecap: 'round' }));
+      { fill: 'none', stroke: 'var(--data)', strokeWidth: 2.5, strokeDasharray: '3 7', strokeLinecap: 'round' }));
   }
 
   // 6. NOW rule (§5.5) and departure rule (§5.6)
   if (cfg.now != null) {
     const nx = x(cfg.now);
     svg.append(el('line', { x1: nx, x2: nx, y1: y0, y2: y1 },
-      { stroke: 'var(--hairline-strong)', strokeWidth: 1 }));
-    svg.append(el('path', { d: `M${nx - 3},${y0 - 5} L${nx + 3},${y0 - 5} L${nx},${y0} Z` },
+      { stroke: 'var(--hairline-strong)', strokeWidth: 2 }));
+    svg.append(el('path', { d: `M${nx - 4},${y0 - 6} L${nx + 4},${y0 - 6} L${nx},${y0} Z` },
       { fill: 'var(--hairline-strong)' }));
     svg.append(text(nx, y0 - 8, 'NOW', { cls: 'margin-label', anchor: 'middle' }));
   }
   if (cfg.dep != null) {
     const dx = x(cfg.dep);
     svg.append(el('line', { x1: dx, x2: dx, y1: y0, y2: y1 },
-      { stroke: 'var(--text-3)', strokeWidth: 1, strokeDasharray: '2 4' }));
+      { stroke: 'var(--text-3)', strokeWidth: 1.5, strokeDasharray: '3 5' }));
     svg.append(text(dx, y0 - 8, cfg.depLabel ?? 'DEP', { cls: 'margin-label', anchor: 'middle' }));
   }
 
@@ -138,7 +136,7 @@ export function renderPriceBars(container, cfg) {
   cfg.prices.forEach((p, i) => {
     const inPlan = cfg.plan?.some(([a, b]) => i >= a && i < b);
     svg.append(el('rect', {
-      x: x0 + i * slot + 0.5, y: yP(p),
+      x: x0 + i * slot + 0.5, y: yP(p), rx: 1,
       width: Math.max(slot - 1, 1), height: y1 - yP(p),
     }, { fill: inPlan ? 'var(--accent)' : 'var(--hairline-strong)' }));
   });
@@ -148,7 +146,7 @@ export function renderPriceBars(container, cfg) {
     const [a, b] = cfg.cheapest;
     svg.append(el('line', {
       x1: x0 + a * slot, x2: x0 + b * slot, y1: y1 + 4, y2: y1 + 4,
-    }, { stroke: 'var(--accent)', strokeWidth: 2 }));
+    }, { stroke: 'var(--accent)', strokeWidth: 3 }));
     svg.append(text(x0 + ((a + b) / 2) * slot, y1 + 18, 'CHEAPEST',
       { cls: 'margin-label', anchor: 'middle', fill: 'var(--accent)' }));
   }
@@ -157,7 +155,7 @@ export function renderPriceBars(container, cfg) {
   if (cfg.nowIdx != null) {
     const nx = x0 + cfg.nowIdx * slot;
     svg.append(el('line', { x1: nx, x2: nx, y1: y0, y2: y1 },
-      { stroke: 'var(--hairline-strong)', strokeWidth: 1 }));
+      { stroke: 'var(--hairline-strong)', strokeWidth: 2 }));
     svg.append(text(nx, y0 - 8, 'NOW', { cls: 'margin-label', anchor: 'middle' }));
   }
 
@@ -204,8 +202,8 @@ export function renderWeek(container, cfg) {
       const h0 = d === a.d0 ? a.h0 : 0;
       const h1 = d === a.d1 ? a.h1 : 24;
       svg.append(el('rect', {
-        x: x(h0), y: rowY(d) + 6, width: x(h1) - x(h0), height: rowH - 12,
-      }, { fill: 'var(--text-3)', opacity: 0.2 }));
+        x: x(h0), y: rowY(d) + 6, width: x(h1) - x(h0), height: rowH - 12, rx: 2,
+      }, { fill: 'var(--text-3)', opacity: 0.28 }));
     }
     if (a.label != null) {
       svg.append(text(x(a.d0 === a.d1 ? (a.h0 + a.h1) / 2 : a.h0 + 2),
@@ -218,7 +216,7 @@ export function renderWeek(container, cfg) {
     const dx = x(dep.h);
     const y = rowY(dep.d);
     svg.append(el('line', { x1: dx, x2: dx, y1: y + 4, y2: y + rowH - 4 },
-      { stroke: 'var(--accent)', strokeWidth: 2 }));
+      { stroke: 'var(--accent)', strokeWidth: 3 }));
     svg.append(text(dx + 6, y + rowH / 2 + 3, dep.label,
       { cls: 'margin-label', fill: 'var(--accent)' }));
   }
@@ -228,7 +226,7 @@ export function renderWeek(container, cfg) {
     const nx = x(cfg.now.h);
     const y = rowY(cfg.now.d);
     svg.append(el('line', { x1: nx, x2: nx, y1: y, y2: y + rowH },
-      { stroke: 'var(--hairline-strong)', strokeWidth: 1.5 }));
+      { stroke: 'var(--hairline-strong)', strokeWidth: 2 }));
   }
 
   container.append(svg);

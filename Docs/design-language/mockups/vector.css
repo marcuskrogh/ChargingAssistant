@@ -3,26 +3,30 @@
  * See Docs/design-language/VECTOR.md. This file is the visual contract:
  * tokens (§3), components (§4), chart rules (§5).
  *
- * Dark is the primary theme; [data-theme="light"] swaps tokens only.
+ * Revision B: dusted pastel palette, heavier line weights, and sections as
+ * flat hairline-bordered panels on the page background.
+ *
+ * VECTOR is dark-only by decree (§2 rule 9). There is no light theme.
  */
 
 /* ── Tokens (§3) ─────────────────────────────────────────────────────────── */
 
 :root {
   /* Colour — dark (primary) */
-  --bg: #0e1214;
-  --field: #161c1f;
-  --hairline: #232b2f;
-  --hairline-strong: #39444a;
-  --text: #e8edef;
-  --text-2: #96a2a8;
-  --text-3: #5c6970;
-  --accent: #00d4aa;
-  --accent-band: rgba(0, 212, 170, 0.12);
-  --on-accent: #08110e;
-  --data: #5fb4e8;
-  --amber: #e0b23e;
-  --red: #e06c5f;
+  --bg: #15191c;
+  --surface: #1d2327;
+  --field: #272e33;
+  --hairline: #313a40;
+  --hairline-strong: #4a555c;
+  --text: #e9edec;
+  --text-2: #a4aeb1;
+  --text-3: #717d82;
+  --accent: #8ad3be;
+  --accent-band: rgba(138, 211, 190, 0.16);
+  --on-accent: #14211d;
+  --data: #93bfde;
+  --amber: #d9be8c;
+  --red: #d99a94;
 
   /* Type */
   --font: 'Roboto Flex', 'Roboto', system-ui, sans-serif;
@@ -30,22 +34,6 @@
   /* Motion */
   --t-state: 160ms ease-out;
   --t-meter: 400ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-:root[data-theme='light'] {
-  --bg: #f4f5f6;
-  --field: #ffffff;
-  --hairline: #dde1e4;
-  --hairline-strong: #c3c9ce;
-  --text: #171b1d;
-  --text-2: #5a646b;
-  --text-3: #8d959c;
-  --accent: #008f73;
-  --accent-band: rgba(0, 143, 115, 0.12);
-  --on-accent: #f4fdfa;
-  --data: #2277b4;
-  --amber: #96700f;
-  --red: #b23f33;
 }
 
 /* ── Base ────────────────────────────────────────────────────────────────── */
@@ -71,15 +59,16 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .appbar {
   display: flex;
   align-items: center;
-  height: 56px;
+  height: 60px;
   padding: 0 32px;
+  background: var(--surface);
   border-bottom: 1px solid var(--hairline);
   gap: 32px;
 }
 
 .appbar__wordmark {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-2);
@@ -97,12 +86,12 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   display: flex;
   align-items: center;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-3);
   text-decoration: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   margin-bottom: -1px;           /* underline sits on the bar hairline */
   transition: color var(--t-state);
   white-space: nowrap;
@@ -131,8 +120,8 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* ── Live dot (§2 rule 4 — the one loop) ────────────────────────────────── */
 
 .dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--text-3);
   flex-shrink: 0;
@@ -158,7 +147,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .page {
   max-width: 1040px;
   margin: 0 auto;
-  padding: 40px 32px 64px;
+  padding: 36px 32px 56px;
 }
 
 .page__title {
@@ -170,25 +159,37 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .page__meta {
   font-size: 12px;
   color: var(--text-3);
-  margin-bottom: 40px;
+  margin-bottom: 28px;
 }
 
 .cols-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 24px;
+  gap: 20px;
+  align-items: stretch;
 }
+
+.cols-2 > .section { margin-bottom: 0; }
+.cols-2 { margin-bottom: 20px; }
 
 @media (max-width: 768px) {
   .appbar { padding: 0 16px; gap: 16px; }
   .appbar__nav { display: none; }
-  .page { padding: 24px 16px 48px; }
+  .page { padding: 20px 16px 40px; }
   .cols-2 { grid-template-columns: 1fr; }
 }
 
-/* ── Section (§4.2) ──────────────────────────────────────────────────────── */
+/* ── Section panel (§4.2) ────────────────────────────────────────────────── */
+/* A section is a flat panel: solid surface one step off the page background,
+   a single hairline border, 6px radius. No shadow, no gradient, no hover. */
 
-.section { margin-bottom: 48px; }
+.section {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 22px 26px 26px;
+  margin-bottom: 20px;
+}
 
 .section__head {
   display: flex;
@@ -199,10 +200,10 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .section__label {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--text-2);
   white-space: nowrap;
 }
 
@@ -210,9 +211,10 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .section__rule {
   flex: 1;
-  height: 1px;
+  height: 2px;
   background: var(--hairline);
   align-self: center;
+  border-radius: 1px;
 }
 
 .section__meta {
@@ -244,7 +246,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .hero__value {
   font-size: 64px;
-  font-weight: 275;
+  font-weight: 300;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
@@ -262,18 +264,20 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── Meter (§4.5) ────────────────────────────────────────────────────────── */
 
-.meter { position: relative; padding: 6px 0 18px; }
+.meter { position: relative; padding: 8px 0 22px; }
 
 .meter__track {
   position: relative;
-  height: 3px;
-  background: var(--hairline);
+  height: 8px;
+  background: var(--field);
+  border-radius: 3px;
 }
 
 .meter__fill {
   position: absolute;
   inset: 0 auto 0 0;
   background: var(--accent);
+  border-radius: 3px;
   transition: width var(--t-meter);
 }
 
@@ -281,17 +285,18 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .meter__plan {
   position: absolute;
-  top: 1px;
-  height: 1px;
-  background: var(--accent);
-  opacity: 0.55;
+  top: 0;
+  height: 100%;
+  background: var(--accent-band);
+  border-radius: 0 3px 3px 0;
 }
 
 .meter__tick {
   position: absolute;
-  top: -4px;
-  width: 1px;
-  height: 11px;
+  top: -5px;
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
 }
 
 .meter__tick--min    { background: var(--red); }
@@ -299,7 +304,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .meter__ticklabel {
   position: absolute;
-  top: 12px;
+  top: 18px;
   transform: translateX(-50%);
   font-size: 10px;
   font-weight: 500;
@@ -320,7 +325,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .stat { min-width: 0; }
 
 .stats > .stat + .stat {
-  border-left: 1px solid var(--hairline);
+  border-left: 2px solid var(--hairline);
   padding-left: 24px;
   margin-left: 24px;
 }
@@ -358,31 +363,31 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 10px 16px;
-  border-radius: 2px;
+  padding: 10px 18px;
+  border-radius: 4px;
   font-family: var(--font);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: color var(--t-state), border-color var(--t-state), opacity var(--t-state);
-  border: 1px solid transparent;
+  border: 1.5px solid transparent;
   background: none;
   color: var(--text);
 }
 
-.btn--primary { background: var(--accent); color: var(--on-accent); }
+.btn--primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn--primary:hover { opacity: 0.88; }
 
-.btn--ghost { border-color: var(--hairline); }
-.btn--ghost:hover { border-color: var(--hairline-strong); }
+.btn--ghost { border-color: var(--hairline-strong); }
+.btn--ghost:hover { border-color: var(--text-3); }
 
-.btn--text { padding: 0; color: var(--accent); }
+.btn--text { padding: 0; border: none; color: var(--accent); }
 .btn--text:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-.btn--danger { border-color: var(--hairline); color: var(--red); }
+.btn--danger { border-color: var(--hairline-strong); color: var(--red); }
 .btn--danger:hover { border-color: var(--red); }
 
-.btn--sm { padding: 6px 12px; font-size: 12px; }
+.btn--sm { padding: 6px 14px; font-size: 12px; }
 
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
@@ -391,11 +396,11 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .toggle {
   appearance: none;
   -webkit-appearance: none;
-  width: 36px;
-  height: 20px;
-  border-radius: 2px;
+  width: 42px;
+  height: 24px;
+  border-radius: 4px;
   background: var(--field);
-  border: 1px solid var(--hairline);
+  border: 1.5px solid var(--hairline-strong);
   position: relative;
   cursor: pointer;
   transition: background var(--t-state), border-color var(--t-state);
@@ -407,15 +412,15 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 1px;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
   background: var(--text-3);
   transition: left var(--t-state), background var(--t-state);
 }
 
 .toggle:checked { background: var(--accent); border-color: var(--accent); }
-.toggle:checked::after { left: 19px; background: var(--on-accent); }
+.toggle:checked::after { left: 21px; background: var(--on-accent); }
 
 .toggle-row {
   display: flex;
@@ -453,10 +458,10 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .input,
 .select {
-  padding: 8px 12px;
+  padding: 9px 12px;
   background: var(--field);
-  border: 1px solid var(--hairline);
-  border-radius: 2px;
+  border: 1.5px solid var(--hairline);
+  border-radius: 4px;
   color: var(--text);
   font-family: var(--font);
   font-size: 14px;
@@ -509,7 +514,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   color: var(--text-3);
   text-align: left;
   padding: 8px 12px 8px 0;
-  border-bottom: 1px solid var(--hairline-strong);
+  border-bottom: 2px solid var(--hairline-strong);
 }
 
 .table td {
@@ -547,7 +552,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* ── Footer line (§6.1) ──────────────────────────────────────────────────── */
 
 .footline {
-  margin-top: 8px;
+  margin-top: 4px;
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -594,7 +599,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   gap: 10px;
   padding: 12px 16px;
   background: var(--field);
-  border: 1px solid var(--hairline);
-  border-radius: 2px;
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: 4px;
   font-size: 14px;
 }
