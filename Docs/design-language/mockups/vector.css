@@ -1,0 +1,600 @@
+/*
+ * vector.css — reference implementation of the VECTOR design language.
+ * See Docs/design-language/VECTOR.md. This file is the visual contract:
+ * tokens (§3), components (§4), chart rules (§5).
+ *
+ * Dark is the primary theme; [data-theme="light"] swaps tokens only.
+ */
+
+/* ── Tokens (§3) ─────────────────────────────────────────────────────────── */
+
+:root {
+  /* Colour — dark (primary) */
+  --bg: #0e1214;
+  --field: #161c1f;
+  --hairline: #232b2f;
+  --hairline-strong: #39444a;
+  --text: #e8edef;
+  --text-2: #96a2a8;
+  --text-3: #5c6970;
+  --accent: #00d4aa;
+  --accent-band: rgba(0, 212, 170, 0.12);
+  --on-accent: #08110e;
+  --data: #5fb4e8;
+  --amber: #e0b23e;
+  --red: #e06c5f;
+
+  /* Type */
+  --font: 'Roboto Flex', 'Roboto', system-ui, sans-serif;
+
+  /* Motion */
+  --t-state: 160ms ease-out;
+  --t-meter: 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme='light'] {
+  --bg: #f4f5f6;
+  --field: #ffffff;
+  --hairline: #dde1e4;
+  --hairline-strong: #c3c9ce;
+  --text: #171b1d;
+  --text-2: #5a646b;
+  --text-3: #8d959c;
+  --accent: #008f73;
+  --accent-band: rgba(0, 143, 115, 0.12);
+  --on-accent: #f4fdfa;
+  --data: #2277b4;
+  --amber: #96700f;
+  --red: #b23f33;
+}
+
+/* ── Base ────────────────────────────────────────────────────────────────── */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.num { font-variant-numeric: tabular-nums; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── App bar (§4.1) ──────────────────────────────────────────────────────── */
+
+.appbar {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--hairline);
+  gap: 32px;
+}
+
+.appbar__wordmark {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.appbar__nav {
+  display: flex;
+  align-items: stretch;
+  gap: 24px;
+  height: 100%;
+}
+
+.appbar__item {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;           /* underline sits on the bar hairline */
+  transition: color var(--t-state);
+  white-space: nowrap;
+}
+
+.appbar__item:hover { color: var(--text-2); text-decoration: none; }
+
+.appbar__item--active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.appbar__item .idx { color: var(--text-3); margin-right: 6px; font-weight: 500; }
+.appbar__item--active .idx { color: var(--accent); }
+
+.appbar__status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* ── Live dot (§2 rule 4 — the one loop) ────────────────────────────────── */
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex-shrink: 0;
+}
+
+.dot--accent { background: var(--accent); }
+.dot--amber  { background: var(--amber); }
+.dot--red    { background: var(--red); }
+
+.dot--live { animation: breathe 2.4s ease-in-out infinite; }
+
+@keyframes breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot--live { animation: none; }
+}
+
+/* ── Layout ──────────────────────────────────────────────────────────────── */
+
+.page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 40px 32px 64px;
+}
+
+.page__title {
+  font-size: 20px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
+.page__meta {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 40px;
+}
+
+.cols-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+@media (max-width: 768px) {
+  .appbar { padding: 0 16px; gap: 16px; }
+  .appbar__nav { display: none; }
+  .page { padding: 24px 16px 48px; }
+  .cols-2 { grid-template-columns: 1fr; }
+}
+
+/* ── Section (§4.2) ──────────────────────────────────────────────────────── */
+
+.section { margin-bottom: 48px; }
+
+.section__head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.section__label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.section__label .idx { color: var(--accent); margin-right: 8px; }
+
+.section__rule {
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+  align-self: center;
+}
+
+.section__meta {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* ── Status line (§4.3) ──────────────────────────────────────────────────── */
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.status .detail { color: var(--text-2); }
+
+/* ── Hero numeral (§4.4) ─────────────────────────────────────────────────── */
+
+.hero {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1;
+}
+
+.hero__value {
+  font-size: 64px;
+  font-weight: 275;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.hero__unit { font-size: 16px; color: var(--text-2); }
+
+.hero__note {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-top: 6px;
+}
+
+/* ── Meter (§4.5) ────────────────────────────────────────────────────────── */
+
+.meter { position: relative; padding: 6px 0 18px; }
+
+.meter__track {
+  position: relative;
+  height: 3px;
+  background: var(--hairline);
+}
+
+.meter__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width var(--t-meter);
+}
+
+.meter__fill--low { background: var(--red); }
+
+.meter__plan {
+  position: absolute;
+  top: 1px;
+  height: 1px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+.meter__tick {
+  position: absolute;
+  top: -4px;
+  width: 1px;
+  height: 11px;
+}
+
+.meter__tick--min    { background: var(--red); }
+.meter__tick--target { background: var(--amber); }
+
+.meter__ticklabel {
+  position: absolute;
+  top: 12px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Stat (§4.6) ─────────────────────────────────────────────────────────── */
+
+.stats {
+  display: flex;
+  align-items: stretch;
+}
+
+.stat { min-width: 0; }
+
+.stats > .stat + .stat {
+  border-left: 1px solid var(--hairline);
+  padding-left: 24px;
+  margin-left: 24px;
+}
+
+.stat__label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+
+.stat__value {
+  font-size: 22px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.stat__value .unit { font-size: 12px; color: var(--text-2); margin-left: 3px; }
+.stat__value--accent { color: var(--accent); }
+
+/* Narrow screens: stats wrap to a 2-column grid, dividers drop away */
+@media (max-width: 600px) {
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 16px; }
+  .stats > .stat + .stat { border-left: none; padding-left: 0; margin-left: 0; }
+}
+
+/* ── Buttons (§4.7) ──────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 2px;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--t-state), border-color var(--t-state), opacity var(--t-state);
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text);
+}
+
+.btn--primary { background: var(--accent); color: var(--on-accent); }
+.btn--primary:hover { opacity: 0.88; }
+
+.btn--ghost { border-color: var(--hairline); }
+.btn--ghost:hover { border-color: var(--hairline-strong); }
+
+.btn--text { padding: 0; color: var(--accent); }
+.btn--text:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.btn--danger { border-color: var(--hairline); color: var(--red); }
+.btn--danger:hover { border-color: var(--red); }
+
+.btn--sm { padding: 6px 12px; font-size: 12px; }
+
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── Toggle (§4.8) ───────────────────────────────────────────────────────── */
+
+.toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 2px;
+  background: var(--field);
+  border: 1px solid var(--hairline);
+  position: relative;
+  cursor: pointer;
+  transition: background var(--t-state), border-color var(--t-state);
+  flex-shrink: 0;
+}
+
+.toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--text-3);
+  transition: left var(--t-state), background var(--t-state);
+}
+
+.toggle:checked { background: var(--accent); border-color: var(--accent); }
+.toggle:checked::after { left: 19px; background: var(--on-accent); }
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.toggle-row__label { font-size: 14px; }
+.toggle-row__sub { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+/* ── Forms (§4.9) ────────────────────────────────────────────────────────── */
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px 24px;
+}
+
+@media (max-width: 768px) {
+  .form-grid { grid-template-columns: 1fr; }
+}
+
+.fieldset { display: flex; flex-direction: column; gap: 6px; }
+
+.fieldset__label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.input,
+.select {
+  padding: 8px 12px;
+  background: var(--field);
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color var(--t-state);
+  width: 100%;
+}
+
+.input:focus, .select:focus { border-color: var(--accent); }
+.input::placeholder { color: var(--text-3); }
+
+.fieldset__help { font-size: 12px; color: var(--text-3); }
+
+/* ── Rows & tables (§4.10) ───────────────────────────────────────────────── */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.row__main { flex: 1; min-width: 0; }
+
+.row__title {
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.row__sub { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+.row__meta {
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.table { width: 100%; border-collapse: collapse; }
+
+.table th {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  text-align: left;
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+
+.table td {
+  font-size: 12px;
+  padding: 9px 12px 9px 0;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.table td:first-child { color: var(--text); }
+.table .r, .table td.r, .table th.r { text-align: right; padding-right: 0; }
+
+/* Definition rows (tuning/config) */
+.def {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 24px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 13px;
+}
+
+.def__term { color: var(--text-2); }
+.def__value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Footer line (§6.1) ──────────────────────────────────────────────────── */
+
+.footline {
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Chart shell (§5) ────────────────────────────────────────────────────── */
+
+.chart { width: 100%; display: block; overflow: visible; }
+
+.chart text {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .axis-label { font-size: 10px; fill: var(--text-3); }
+.chart .margin-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  fill: var(--text-3);
+}
+
+.chart-legend {
+  display: flex;
+  gap: 20px;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 12px;
+}
+
+.chart-legend b { color: var(--text-2); font-weight: 400; }
+
+/* ── Toast (§4.11) ───────────────────────────────────────────────────────── */
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--field);
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  font-size: 14px;
+}

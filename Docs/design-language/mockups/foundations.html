@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VECTOR foundations — visual contract</title>
+<link rel="stylesheet" href="vector.css">
+<style>
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px 24px; }
+  .swatch { display: flex; gap: 12px; align-items: flex-start; }
+  .swatch__chip { width: 44px; height: 44px; border: 1px solid var(--hairline); border-radius: 2px; flex-shrink: 0; }
+  .swatch__name { font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .swatch__use { font-size: 11px; color: var(--text-3); margin-top: 2px; line-height: 1.4; }
+  .type-row { display: flex; align-items: baseline; gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
+  .type-row__spec { width: 220px; flex-shrink: 0; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px 48px; }
+  .demo { display: flex; flex-direction: column; gap: 14px; }
+  .demo__label { font-size: 10px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+  .demo__row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .dd { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .dd ul { list-style: none; }
+  .dd li { font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--hairline); color: var(--text-2); }
+  .dd li::before { margin-right: 10px; font-weight: 500; }
+  .dd--dont li::before { content: '✕'; color: var(--red); }
+  .dd--do li::before { content: '—'; color: var(--accent); }
+  .dd h3 { font-size: 10px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <span class="appbar__wordmark">Vector — Design Language</span>
+  <span class="appbar__status"><span class="dot dot--accent dot--live"></span>Reference sheet · dark theme</span>
+</header>
+
+<main class="page">
+  <h1 class="page__title">Foundations</h1>
+  <p class="page__meta">The visual contract for the Assistant family — see VECTOR.md for the binding rules</p>
+
+  <!-- 01 — COLOUR -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">01</span>Colour</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">one accent · three signals · flat</span>
+    </header>
+    <div class="swatches">
+      <div class="swatch"><span class="swatch__chip" style="background:var(--bg)"></span>
+        <div><div class="swatch__name">--bg · #0E1214</div><div class="swatch__use">The one page background</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--field)"></span>
+        <div><div class="swatch__name">--field · #161C1F</div><div class="swatch__use">Form fields and overlays only</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--hairline)"></span>
+        <div><div class="swatch__name">--hairline · #232B2F</div><div class="swatch__use">1px structural rules</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--hairline-strong)"></span>
+        <div><div class="swatch__name">--hairline-strong · #39444A</div><div class="swatch__use">Emphasised rules, NOW marker</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--text)"></span>
+        <div><div class="swatch__name">--text · #E8EDEF</div><div class="swatch__use">Primary text, hero numerals</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--text-2)"></span>
+        <div><div class="swatch__name">--text-2 · #96A2A8</div><div class="swatch__use">Secondary text, units</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--text-3)"></span>
+        <div><div class="swatch__name">--text-3 · #5C6970</div><div class="swatch__use">Labels, axes, de-emphasis</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--accent)"></span>
+        <div><div class="swatch__name">--accent · #00D4AA</div><div class="swatch__use">Energy, plan, primary action. Text, dots, ticks, rules — never panel fills</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--data)"></span>
+        <div><div class="swatch__name">--data · #5FB4E8</div><div class="swatch__use">Measured series in charts</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--amber)"></span>
+        <div><div class="swatch__name">--amber · #E0B23E</div><div class="swatch__use">Attention — target marks, advisories</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--red)"></span>
+        <div><div class="swatch__name">--red · #E06C5F</div><div class="swatch__use">Limit violated, error — rare</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--accent-band)"></span>
+        <div><div class="swatch__name">--accent-band · 12%</div><div class="swatch__use">Chart plan band — the only accent fill besides the primary button</div></div></div>
+    </div>
+  </section>
+
+  <!-- 02 — TYPE -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">02</span>Type</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">Roboto Flex · tabular numerals · no monospace</span>
+    </header>
+    <div class="type-row">
+      <span class="type-row__spec">Hero numeral · 64 / 275 · tabular</span>
+      <span class="hero"><span class="hero__value">80</span><span class="hero__unit">%</span></span>
+    </div>
+    <div class="type-row">
+      <span class="type-row__spec">Key value · 22 / 400 · tabular</span>
+      <span class="kv num" style="font-size:22px">11:14 · 0.85 kr</span>
+    </div>
+    <div class="type-row">
+      <span class="type-row__spec">Page title · 20 / 500 · sentence</span>
+      <span style="font-size:20px;font-weight:500">Controller tuning</span>
+    </div>
+    <div class="type-row">
+      <span class="type-row__spec">Body · 14 / 400 · sentence</span>
+      <span>Charging at 3.6 kW — full by 08:44</span>
+    </div>
+    <div class="type-row">
+      <span class="type-row__spec">Small · 12 / 400</span>
+      <span style="font-size:12px;color:var(--text-2)">Today · 1 h 30 m · reaches target 80%</span>
+    </div>
+    <div class="type-row">
+      <span class="type-row__spec">Section label · 11 / 600 · caps 0.16em — the only tracked level</span>
+      <span class="section__label"><span class="idx">02</span>Battery &amp; plan</span>
+    </div>
+    <div class="type-row">
+      <span class="type-row__spec">Micro label · 10 / 500 · caps 0.08em</span>
+      <span class="stat__label" style="margin:0">Estimated cost</span>
+    </div>
+  </section>
+
+  <!-- 03 — CONTROLS -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">03</span>Controls</span>
+      <span class="section__rule"></span>
+    </header>
+    <div class="demo-grid">
+      <div class="demo">
+        <span class="demo__label">Buttons — one primary per view</span>
+        <div class="demo__row">
+          <button class="btn btn--primary">Save parameters</button>
+          <button class="btn btn--ghost">Add departure</button>
+          <button class="btn btn--text">Edit</button>
+          <button class="btn btn--danger">Remove</button>
+        </div>
+      </div>
+      <div class="demo">
+        <span class="demo__label">Toggle — state is the control</span>
+        <div class="demo__row">
+          <label style="display:flex;align-items:center;gap:12px;color:var(--text-2)">Smart charging <input type="checkbox" class="toggle" checked></label>
+          <label style="display:flex;align-items:center;gap:12px;color:var(--text-2)">Force charge <input type="checkbox" class="toggle"></label>
+        </div>
+      </div>
+      <div class="demo">
+        <span class="demo__label">Field</span>
+        <div class="fieldset" style="max-width:220px">
+          <label class="fieldset__label">Target SoC · %</label>
+          <input class="input" value="80">
+        </div>
+      </div>
+      <div class="demo">
+        <span class="demo__label">Status lines — a dot and a sentence, never a tinted panel</span>
+        <div class="status"><span class="dot dot--accent dot--live"></span><span>Charging at 3.6 kW <span class="detail">— full by 08:44</span></span></div>
+        <div class="status"><span class="dot dot--amber"></span><span>Advisory mode <span class="detail">— no charger entity, showing the plan only</span></span></div>
+        <div class="status"><span class="dot dot--red"></span><span>Price entity unavailable <span class="detail">— <a href="#">configure</a></span></span></div>
+      </div>
+      <div class="demo">
+        <span class="demo__label">Meter — 3px track, 1px ticks</span>
+        <div class="meter">
+          <div class="meter__track">
+            <div class="meter__fill" style="width:55%"></div>
+            <div class="meter__plan" style="left:55%;width:25%"></div>
+            <div class="meter__tick meter__tick--min" style="left:20%"></div>
+            <div class="meter__tick meter__tick--target" style="left:80%"></div>
+          </div>
+          <span class="meter__ticklabel" style="left:20%">Min 20</span>
+          <span class="meter__ticklabel" style="left:80%">Target 80</span>
+        </div>
+      </div>
+      <div class="demo">
+        <span class="demo__label">Stats — label over value, no boxes</span>
+        <div class="stats">
+          <div class="stat"><div class="stat__label">Ready by</div><div class="stat__value stat__value--accent">08:44</div></div>
+          <div class="stat"><div class="stat__label">Saving</div><div class="stat__value">0.77<span class="unit">kr</span></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 — RULES -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">04</span>Rules</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">the ten rules, abridged — VECTOR.md §2 is binding</span>
+    </header>
+    <div class="dd">
+      <div class="dd--dont">
+        <h3>Never</h3>
+        <ul>
+          <li>Tinted panels, glows, gradients, shadows</li>
+          <li>Looping animation (except the live dot)</li>
+          <li>Boxed cards — borders around content groups</li>
+          <li>Tracked caps below section-label level</li>
+          <li>Monospace numerals in the UI layer</li>
+          <li>Pills, capsules, radii above 2px</li>
+          <li>Status hues as background fills</li>
+        </ul>
+      </div>
+      <div class="dd--do">
+        <h3>Always</h3>
+        <ul>
+          <li>One surface; hairlines and whitespace for structure</li>
+          <li>State as a thin mark: dot, tick, rule, word</li>
+          <li>Hierarchy from type scale and weight</li>
+          <li>Tabular numerals, light weight when large</li>
+          <li>One accent; amber and red as marks only</li>
+          <li>8px rhythm, 1040px column, aligned edges</li>
+          <li>Sentence case, written like a person</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+</body>
+</html>

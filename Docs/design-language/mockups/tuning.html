@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VECTOR mockup — Tuning</title>
+<link rel="stylesheet" href="vector.css">
+<style>
+  .form-actions { display: flex; gap: 12px; margin-top: 24px; }
+  .defs { max-width: 520px; }
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <span class="appbar__wordmark">Charging Assistant</span>
+  <nav class="appbar__nav">
+    <a class="appbar__item" href="overview.html"><span class="idx">01</span>Overview</a>
+    <a class="appbar__item" href="schedule.html"><span class="idx">02</span>Schedule</a>
+    <a class="appbar__item" href="price-forecast.html"><span class="idx">03</span>Prices</a>
+    <a class="appbar__item appbar__item--active" href="#"><span class="idx">04</span>Tuning</a>
+    <a class="appbar__item" href="#"><span class="idx">05</span>Setup</a>
+  </nav>
+  <span class="appbar__status"><span class="dot dot--accent dot--live"></span>Optimising</span>
+</header>
+
+<main class="page">
+  <h1 class="page__title">Controller tuning</h1>
+  <p class="page__meta">MPC parameters — changes apply on the next solve</p>
+
+  <!-- 01 — CONTROLLER -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">01</span>Controller</span>
+      <span class="section__rule"></span>
+    </header>
+
+    <div class="form-grid">
+      <div class="fieldset">
+        <label class="fieldset__label" for="horizon">Horizon · steps</label>
+        <input class="input" id="horizon" value="48">
+        <span class="fieldset__help">48 × 30 min = 24 h lookahead</span>
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="interval">Update interval · s</label>
+        <input class="input" id="interval" value="300">
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="penalty">Departure penalty</label>
+        <input class="input" id="penalty" value="10 000">
+        <span class="fieldset__help">Soft-constraint weight on missing target SoC</span>
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="eff">Charging efficiency</label>
+        <input class="input" id="eff" value="0.92">
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="tariff">Grid tariff · kr/kWh</label>
+        <input class="input" id="tariff" value="0.15">
+      </div>
+      <div class="fieldset">
+        <label class="fieldset__label" for="gridmax">Grid limit · kW</label>
+        <input class="input" id="gridmax" value="11">
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn--primary">Save parameters</button>
+      <button class="btn btn--ghost">Reset to defaults</button>
+    </div>
+  </section>
+
+  <!-- 02 — SOLVER -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">02</span>Solver</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">re-solves every 5 min</span>
+    </header>
+
+    <div class="defs">
+      <div class="def"><span class="def__term">Solver</span><span class="def__value">HiGHS 1.7</span></div>
+      <div class="def"><span class="def__term">Status</span><span class="def__value"><span class="dot dot--accent"></span>Optimal</span></div>
+      <div class="def"><span class="def__term">Solve time</span><span class="def__value">3.2 ms</span></div>
+      <div class="def"><span class="def__term">Variables</span><span class="def__value">49</span></div>
+      <div class="def"><span class="def__term">Constraints</span><span class="def__value">97</span></div>
+      <div class="def"><span class="def__term">Last run</span><span class="def__value">06:32:04</span></div>
+    </div>
+  </section>
+
+  <!-- 03 — EFFECT ON PLAN -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">03</span>Effect on plan</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">recomputed on save</span>
+    </header>
+    <div id="plan-preview"></div>
+  </section>
+
+  <p class="footline" style="border-top:1px solid var(--hairline); padding-top:12px">
+    MPC · linear programme · 49 variables · HiGHS via highspy
+  </p>
+</main>
+
+<script type="module">
+  import { renderTimeline } from './vector-charts.js';
+
+  const prices = [0.16,0.18,0.14,0.10,0.09,0.11,0.22,0.28,0.24,0.08,0.09,0.10];
+  const t0 = 6.533;
+  const priceSteps = prices.map((p, i) => [t0 + i * 0.5, t0 + (i + 1) * 0.5, p]);
+
+  renderTimeline(document.getElementById('plan-preview'), {
+    h: 200,
+    tMin: t0, tMax: 12.533,
+    dep: 11.233, depLabel: 'DEP 11:14',
+    target: 80, min: 20,
+    priceMax: 0.35,
+    price: priceSteps,
+    socFc: [[6.533,55],[7.233,55],[8.733,80],[10.233,80],[11.233,92],[12.533,92]],
+    bands: [{ t0: 7.233, t1: 8.733 }, { t0: 10.233, t1: 11.233 }],
+    xTicks: [[7,'07:00'],[9,'09:00'],[11,'11:00']],
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VECTOR mockup — Schedule</title>
+<link rel="stylesheet" href="vector.css">
+<style>
+  .row .toggle { margin-left: 4px; }
+  .add-btn { margin-top: 16px; }
+  .row--dim .row__title, .row--dim .row__sub { color: var(--text-3); }
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <span class="appbar__wordmark">Charging Assistant</span>
+  <nav class="appbar__nav">
+    <a class="appbar__item" href="overview.html"><span class="idx">01</span>Overview</a>
+    <a class="appbar__item appbar__item--active" href="#"><span class="idx">02</span>Schedule</a>
+    <a class="appbar__item" href="price-forecast.html"><span class="idx">03</span>Prices</a>
+    <a class="appbar__item" href="tuning.html"><span class="idx">04</span>Tuning</a>
+    <a class="appbar__item" href="#"><span class="idx">05</span>Setup</a>
+  </nav>
+  <span class="appbar__status"><span class="dot dot--accent dot--live"></span>Optimising</span>
+</header>
+
+<main class="page">
+  <h1 class="page__title">Schedules</h1>
+  <p class="page__meta">Recurring departures, one-off trips and away periods</p>
+
+  <!-- 01 — WEEK -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">01</span>Week</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">7 – 13 July</span>
+    </header>
+    <div class="chart-legend">
+      <span><b style="color:var(--accent)">▎</b> departure</span>
+      <span><b style="color:var(--text-3)">▮</b> away</span>
+      <span><b style="color:var(--hairline-strong)">│</b> now</span>
+    </div>
+    <div id="week"></div>
+  </section>
+
+  <!-- 02 — DEPARTURES -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">02</span>Departures</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">3 active</span>
+    </header>
+
+    <div class="row">
+      <div class="row__main">
+        <div class="row__title">07:30 · Mon – Fri</div>
+        <div class="row__sub">Recurring · target 80%</div>
+      </div>
+      <button class="btn btn--text">Edit</button>
+      <input type="checkbox" class="toggle" checked>
+    </div>
+    <div class="row">
+      <div class="row__main">
+        <div class="row__title">09:00 · Saturday</div>
+        <div class="row__sub">Recurring · target 90%</div>
+      </div>
+      <button class="btn btn--text">Edit</button>
+      <input type="checkbox" class="toggle" checked>
+    </div>
+    <div class="row">
+      <div class="row__main">
+        <div class="row__title">06:00 · Fri 18 July</div>
+        <div class="row__sub">One-off · target 100% — long trip</div>
+      </div>
+      <button class="btn btn--text">Edit</button>
+      <input type="checkbox" class="toggle" checked>
+    </div>
+
+    <button class="btn btn--ghost btn--sm add-btn">Add departure</button>
+  </section>
+
+  <!-- 03 — AWAY -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">03</span>Away</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">1 planned</span>
+    </header>
+
+    <div class="row">
+      <div class="row__main">
+        <div class="row__title">Sat 12 July 14:00 → Sun 13 July 20:00</div>
+        <div class="row__sub">Car away — charging paused, no departure constraint</div>
+      </div>
+      <button class="btn btn--text">Edit</button>
+      <button class="btn btn--text" style="color:var(--red)">Remove</button>
+    </div>
+
+    <button class="btn btn--ghost btn--sm add-btn">Add away period</button>
+  </section>
+
+  <!-- 04 — LEARNED SCHEDULE -->
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">04</span>Learned schedule</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">6 weeks of presence data</span>
+    </header>
+
+    <div class="row">
+      <div class="row__main">
+        <div class="row__title">07:34 ± 12 m · Mon – Fri</div>
+        <div class="row__sub">Seen 18 times — suggests recurring departure, target 80%</div>
+      </div>
+      <button class="btn btn--text">Apply</button>
+      <button class="btn btn--text" style="color:var(--text-3)">Dismiss</button>
+    </div>
+    <div class="row row--dim">
+      <div class="row__main">
+        <div class="row__title">16:00 ± 45 m · Sunday</div>
+        <div class="row__sub">Seen 4 times — below confidence threshold, watching</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+  import { renderWeek } from './vector-charts.js';
+
+  renderWeek(document.getElementById('week'), {
+    departures: [
+      { d: 0, h: 7.5,  label: '07:30' },
+      { d: 1, h: 7.5,  label: '07:30' },
+      { d: 2, h: 7.5,  label: '07:30' },
+      { d: 3, h: 11.23, label: '11:14' },   /* today's edited departure */
+      { d: 4, h: 7.5,  label: '07:30' },
+      { d: 5, h: 9,    label: '09:00' },
+    ],
+    away: [{ d0: 5, h0: 14, d1: 6, h1: 20 }],
+    now: { d: 3, h: 6.53 },
+  });
+</script>
+
+</body>
+</html>
