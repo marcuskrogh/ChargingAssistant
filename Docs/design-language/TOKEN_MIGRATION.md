@@ -23,15 +23,16 @@
 | `--text-primary` | `--text` | `#e8eaed` → `#F2ECE1` — warm ivory |
 | `--text-secondary` | `--text-2` | `#9aa0a8` → `#B5AB9A` |
 | `--text-dim` | `--text-3` | `#6b7280` → `#8A8070` |
-| `--accent` | `--accent` | `#00d4aa` → `#DBA96F` — caramel, warm and distinct |
+| `--accent` | `--accent` | `#00d4aa` → `#DFA763` — caramel, warm and distinct |
+| `--good` / `--status-green` | `--good` | `#6b9e7a` → `#A6BD7E` — sage: alive / healthy / on (shared across apps) |
 | `--accent-dim` | *(delete)* | Tinted backgrounds abolished — use `--accent-band` in charts only |
 | `--accent-hover` | *(delete)* | Hover = border/text shift, not accent wash |
 | `--on-accent` | `--on-accent` | *(new)* `#221809` — text on accent button |
 | `--good` / `--status-green` | *(delete for UI)* | Status = dot/rule/text only |
 | `--warning` / `--status-amber` | `--amber` | `#c9a227` → `#BC8544` — deep caramel (accent's darker step) |
-| `--alarm` / `--status-red` | `--red` | `#c75c5c` → `#D07B5F` — terracotta |
+| `--alarm` / `--status-red` | `--red` | `#c75c5c` → `#D4715A` — terracotta |
 | `--good-bg`, `--warning-bg`, `--alarm-bg` | *(delete)* | No tinted status panels |
-| `--chart-soc` | `--data` | `#4fc3f7` → `#F0E4CC` — warm parchment SoC line |
+| `--chart-soc` | `--data` | `#4fc3f7` → `#F2DFB0` — cream-gold SoC line |
 | `--chart-power` | `--accent` | Power/plan uses accent hue |
 | `--chart-price-line` | `--text-3` | Faint step line |
 | `--chart-zone-cheap` | `--accent-band` | Zone tints → single plan band |

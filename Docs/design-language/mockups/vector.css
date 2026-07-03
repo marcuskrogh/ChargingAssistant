@@ -3,11 +3,11 @@
  * See Docs/design-language/VECTOR.md. This file is the visual contract:
  * tokens (§3), components (§4), chart rules (§5).
  *
- * Revision I: distinct warm tones — the neutral ladder gets a full step
- * between bg / surface / field so panels and controls clearly separate from
- * the page; hue chroma rises a notch; and every band/zone fill is an OPAQUE
- * mix (never an alpha wash), so plan bands, SoC zones and away periods read
- * as solid, bubbly, clearly bounded shapes.
+ * Revision J: the earth triad — sage (--good) joins caramel and terracotta
+ * as the third natural hue, meaning exactly one thing: ALIVE / HEALTHY / ON.
+ * Dots, toggle-on and positive values are sage; energy/plan/action stay
+ * caramel; limits/errors stay terracotta. Hues sit further apart, the data
+ * stroke turns cream-gold so it reads as data, and fills remain opaque.
  *
  * VECTOR is dark-only by decree (§2 rule 9). There is no light theme.
  */
@@ -25,22 +25,25 @@
   --text: #f2ece1;
   --text-2: #b5ab9a;
   --text-3: #8a8070;
-  /* Two hue families only: caramel (energy/action/goal) + terracotta (limits) */
-  --accent: #dba96f;
-  --accent-band: #4e4029;          /* opaque caramel mix — never an alpha wash */
+  /* The earth triad: caramel (energy/plan/action) · sage (state: alive/on)
+     · terracotta (limits/errors). One meaning per hue, everywhere. */
+  --accent: #dfa763;
+  --accent-band: #52422c;          /* opaque caramel mix — never an alpha wash */
   --on-accent: #221809;
-  --data: #f0e4cc;
+  --good: #a6bd7e;                 /* sage — active, healthy, on */
+  --on-good: #1c2410;
+  --data: #f2dfb0;                 /* cream-gold — reads as data, not text */
   --amber: #bc8544;
-  --red: #d07b5f;
+  --red: #d4715a;
   --now-marker: #b29066;
-  --away: #6e5f4b;                 /* solid away-period band (schedule) */
+  --away: #7a6a52;                 /* solid away-period band (schedule) */
 
   /* Chart aliases — mirror production industrial.css token names.
      Zone fills are opaque mixes over --surface, not alpha washes. */
   --text-dim: var(--text-3);
-  --chart-zone-cheap: #2f2a20;
+  --chart-zone-cheap: #322b1e;
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: #3a2b23;
+  --chart-zone-expensive: #3e2a20;
   --chart-now-line: var(--now-marker);
   --chart-price-line: var(--data);
   --chart-soc: var(--data);
@@ -51,19 +54,19 @@
      Glow tokens are transparent by rule: flat light, no halos. */
   --soc-zone-rest: #2d2820;
   --soc-zone-rest-border: rgba(255, 255, 255, 0.05);
-  --soc-zone-range: #3c3323;
-  --soc-zone-range-border: rgba(219, 169, 111, 0.30);
-  --soc-below-stripe-a: #5d3c2c;
-  --soc-below-stripe-b: #8a5741;
-  --soc-below-border: rgba(208, 123, 95, 0.35);
-  --soc-fill-from: #c99b62;
+  --soc-zone-range: #453823;
+  --soc-zone-range-border: rgba(223, 167, 99, 0.32);
+  --soc-below-stripe-a: #63402d;
+  --soc-below-stripe-b: #925a40;
+  --soc-below-border: rgba(212, 113, 90, 0.35);
+  --soc-fill-from: #cd9a58;
   --soc-fill-glow: transparent;
-  --soc-fill-above-to: #e8c28d;
+  --soc-fill-above-to: #edc487;
   --soc-fill-above-glow: transparent;
-  --soc-fill-below-from: #b06a50;
+  --soc-fill-below-from: #b4614a;
   --soc-fill-below-glow: transparent;
-  --soc-ext-bg: #453923;
-  --soc-flow-mid: rgba(219, 169, 111, 0.35);
+  --soc-ext-bg: #4a3c22;
+  --soc-flow-mid: rgba(223, 167, 99, 0.35);
 
   /* Type */
   --font: 'Roboto Flex', 'Roboto', system-ui, sans-serif;
@@ -166,6 +169,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .dot--accent { background: var(--accent); }
+.dot--good   { background: var(--good); }
 .dot--amber  { background: var(--amber); }
 .dot--red    { background: var(--red); }
 
@@ -669,6 +673,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .stat__value .unit { font-size: 12px; color: var(--text-2); margin-left: 3px; }
 .stat__value--accent { color: var(--accent); }
+.stat__value--good { color: var(--good); }
 
 /* Narrow screens: stats wrap to a 2-column grid, dividers drop away */
 @media (max-width: 600px) {
@@ -739,8 +744,8 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   transition: left var(--t-state), background var(--t-state);
 }
 
-.toggle:checked { background: var(--accent); border-color: var(--accent); }
-.toggle:checked::after { left: 21px; background: var(--on-accent); }
+.toggle:checked { background: var(--good); border-color: var(--good); }
+.toggle:checked::after { left: 21px; background: var(--on-good); }
 
 .toggle-row {
   display: flex;
@@ -807,6 +812,16 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .row__main { flex: 1; min-width: 0; }
+
+/* Leading caramel tick — marks rows that are part of the charging plan,
+   echoing the week instrument's departure marks */
+.row__tick {
+  width: 4px;
+  height: 30px;
+  border-radius: 2px;
+  background: var(--accent);
+  flex-shrink: 0;
+}
 
 .row__title {
   font-size: 14px;

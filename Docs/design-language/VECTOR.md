@@ -1,9 +1,9 @@
 # VECTOR — A Design Language for the Assistant Family
 
-> **Status:** Design revision plan — revision I (**distinct warm tones**:
-> a full tonal step between background / panel / control, opaque bubbly
-> fills instead of alpha washes, solid away pills), building on revision H's
-> warm minimalism and revisions B–G.
+> **Status:** Design revision plan — revision J (**the earth triad**: sage
+> `--good` joins caramel and terracotta as the state hue for alive/healthy/on;
+> hues pushed further apart; SoC-bar and plot-style specs brought to parity
+> with the mockups), building on revisions B–I.
 > **Scope:** Charging Assistant panel UI first; written to be applied unchanged to
 > Heating Assistant and any future Assistant apps and integrations.
 > **Deliverables in this folder:** this document, a reference stylesheet
@@ -58,9 +58,9 @@ What we take from each source:
 | **80s instrument / vector-CRT displays** (mission control, avionics, *2001*/*Alien* panel graphics) | Dark field, confident luminous strokes, sparse annotation, phosphor-green data accent, dotted projections for the future | Scanlines, glow bloom, CRT skeuomorphism, beeping-console kitsch |
 | **Snow White design language (frog/Apple, 1984)** | Precision, fine grooves as separators | Plastic texture, vents |
 
-**One sentence:** *a warm, flat, panel-structured instrument — caramel and
-terracotta on dark greige, softly rounded — where each panel has exactly one
-large thing to look at, and that thing is the answer.*
+**One sentence:** *a warm, flat, panel-structured instrument — caramel,
+sage and terracotta on dark greige, softly rounded — where each panel has
+exactly one large thing to look at, and that thing is the answer.*
 
 ---
 
@@ -90,9 +90,11 @@ pass all ten.
    tick, a rule, a pill, a word. Never by tinting a panel, never by a glowing
    box-shadow, never by a perpetual animation — and never by a translucent
    wash: every band, zone and chip is an **opaque mix** with a clear
-   boundary, so shapes read as objects, not as stains. The single exception
-   is the **live dot** (§4.3): one 8px dot with a slow opacity breathe,
-   maximum one per screen.
+   boundary, so shapes read as objects, not as stains. Exactly **two loops**
+   are sanctioned, both informational: the **live dot** (§4.3 — one 8px dot,
+   slow opacity breathe, maximum one per screen) and the SoC bar's
+   **charge-flow sweep** (§4.5 — visible only while energy is actually
+   flowing). Both stop under `prefers-reduced-motion`.
 
 5. **Typography is the hierarchy.** One grotesque family. Three text sizes,
    two weights, plus one display size for hero numerals. Wide-tracked
@@ -109,18 +111,23 @@ pass all ten.
    Monospace is retired from the UI layer; it may survive only in raw-log or
    debug views.
 
-7. **Two hue families, one meaning each.** The palette is deliberately not
-   rich: warm neutrals plus exactly two quiet hues.
-   - `--accent` (caramel `#DBA96F`) = *energy / plan / primary action*;
+7. **The earth triad — three hues, one meaning each.** The palette is
+   deliberately not rich: warm neutrals plus exactly three quiet earth hues.
+   - `--accent` (caramel `#DFA763`) = *energy / plan / action / goal*;
      `--amber` (deep caramel) is its darker step for target markers and
-     advisories — same family, one meaning: *the goal*.
-   - `--red` (terracotta `#D07B5F`) = *limit violated / error* — rare by design.
-   - `--data` (warm parchment) is a **neutral**, not a hue: the measured
-     series is simply the brightest stroke on screen.
+     advisories.
+   - `--good` (sage `#A6BD7E`) = *state: alive / healthy / on* — live dots,
+     active status chips, toggle-on, solver Optimal, positive outcomes
+     (savings). If it answers "is it working?", it's sage; if it answers
+     "what's the plan?", it's caramel.
+   - `--red` (terracotta `#D4715A`) = *limit violated / error* — rare by design.
+   - `--data` (cream-gold `#F2DFB0`) is a near-neutral for measured series —
+     visibly warmer than text so strokes read as data, and still the
+     brightest mark on screen.
    A hue may colour text, a dot, a tick, a 1.5–3px rule, or a sanctioned
    solid fill (primary button, opaque plan band `--accent-band`, away pill
    `--away`). It may never fill a panel. Nothing vibrant, nothing cool:
-   every colour sits in the warm band (§3.1).
+   every colour sits in the earth band (§3.1).
 
 8. **The grid is felt, not drawn.** 8px spacing scale (4 for micro-alignment).
    A single content column, max-width 1040px, 32px side padding (16px mobile).
@@ -165,26 +172,30 @@ distinct from the page, and every band/zone value is an **opaque mix**
 | `--text` | `#F2ECE1` | Warm ivory — primary text and hero numerals |
 | `--text-2` | `#B5AB9A` | Secondary text, units |
 | `--text-3` | `#8A8070` | Labels, axes, de-emphasis |
-| `--accent` | `#DBA96F` | Caramel — energy / plan / primary action |
-| `--accent-band` | `#4E4029` | **Opaque** caramel mix — chart plan band |
+| `--accent` | `#DFA763` | Caramel — energy / plan / primary action |
+| `--accent-band` | `#52422C` | **Opaque** caramel mix — chart plan band |
 | `--on-accent` | `#221809` | Text on accent fills |
-| `--data` | `#F0E4CC` | Warm parchment — measured series; a neutral, the brightest stroke on screen |
+| `--good` | `#A6BD7E` | Sage — state: alive / healthy / on (live dots, toggle-on, positive values) |
+| `--on-good` | `#1C2410` | Thumb/text on sage fills |
+| `--data` | `#F2DFB0` | Cream-gold — measured series; near-neutral, the brightest stroke on screen |
 | `--amber` | `#BC8544` | Deep caramel — target markers, advisories (accent's darker step) |
-| `--red` | `#D07B5F` | Terracotta — violation / error |
+| `--red` | `#D4715A` | Terracotta — violation / error |
 | `--now-marker` | `#B29066` | Warm tan — NOW rules in charts |
-| `--away` | `#6E5F4B` | Solid away-period pill on the schedule week instrument |
+| `--away` | `#7A6A52` | Solid away-period pill on the week instrument |
 
 Usage rules:
 
-- Hues (`--accent`, `--amber`, `--red`) colour **text, dots, ticks and rules
-  only** — never backgrounds. (Chart bands via `--accent-band` and the
-  schedule's `--away` pills are the sanctioned fills.)
+- Hues (`--accent`, `--good`, `--amber`, `--red`) colour **text, dots, ticks
+  and rules only** — never backgrounds. (Chart bands via `--accent-band`,
+  the schedule's `--away` pills, and the sage toggle-on are the sanctioned
+  fills.)
 - **Fills are opaque.** Bands, zones, chips and pills use pre-mixed hex
   values, never alpha washes — a fill must hold its own edge against the
   surface beneath it.
-- New hues must stay inside the **warm band**: hue 15–45°, saturation
-  30–45%, lightness 55–70% (HSL). Nothing vibrant, nothing cool, nothing
-  candy — if a colour draws the eye harder than the hero numeral, mute it.
+- New hues must stay inside the **earth band**: caramel/amber 25–45°,
+  terracotta 5–20°, sage 75–95° (HSL hue), all at 30–45% saturation and
+  55–75% lightness. Nothing vibrant, nothing cool, nothing candy — if a
+  colour draws the eye harder than the hero numeral, mute it.
 - The glow tokens (`--soc-*-glow`) are **transparent by rule** — they exist
   only for production markup parity.
 - Contrast: all text tokens meet WCAG AA on both `--bg` and `--surface`;
@@ -295,10 +306,11 @@ panel.
 ### 4.3 Status line (replaces `.mode-strip`, badges, banners-as-panels)
 
 One row: **8px dot** (status hue) + one sentence in `--text`. Detail after an
-em dash in `--text-2`. Charging state uses the accent dot (the live dot may
-merge into it on the Overview). Advisory/warning = amber dot + sentence, on
-the plain background — **no tinted strip**. Errors: red dot + sentence + a
-plain-text action link.
+em dash in `--text-2`. Active/healthy state (charging, optimising, online)
+uses the **sage** dot — the live dot merges into it on the Overview.
+Advisory/warning = amber dot + sentence, on the plain background — **no
+tinted strip**. Errors: terracotta dot + sentence + a plain-text action
+link. Idle/neutral = `--text-3` dot.
 
 ### 4.4 Hero numeral
 
@@ -307,20 +319,34 @@ element, never shrunk or set in mono while charging. Optional one-word note
 (`last reading`) in Micro label under it. Stale data = `--text-2` numeral, no
 opacity tricks.
 
-### 4.5 SoC bar (`.ov-soc-bar`) — replaces simple `.meter` on Overview
+### 4.5 SoC bar (`.ov-soc-bar`) — the charging bar
 
-Port the **production three-zone capsule stack** (`ov-soc-bar` in
-`overview.js` / `industrial.css`): stacked layers (`rest` → `range` →
-`below`) anchored at the left edge so each section shows **rounded cutoffs**
-on one continuous bar. Revision D makes it **thicker** (20px track vs 14px
-production, vs 8px in revision C's simple meter).
+The Overview's charging bar is the production three-zone capsule stack
+(`ov-soc-bar`), restyled with opaque VECTOR mixes. This spec matches the
+reference implementation in `vector.css` exactly:
 
-VECTOR styling changes only:
-- Flat `--accent` fill (no gradient glow or box-shadow)
-- Zones: `--field` / `--accent-band` / terracotta `--red` hatch (no pulse animation)
-- Static `--accent-band` charge-ahead extension when charging (no shimmer)
-- Min/target labels beneath (`Min 20`, `Target 80`) in `--red` / `--amber`
-- Stale unplugged fill uses `--text-3`, not opacity tricks
+- **Track:** 14px tall capsule, 7px radius. Layers are stacked and anchored
+  at the **left edge** so every layer shows a rounded cutoff over one
+  continuous bar — no marker lines, no gaps.
+- **Layer stack (back → front), all fills opaque:**
+  1. *Rest zone* — `--soc-zone-rest` across the full width (the whole range).
+  2. *Working range* — `--soc-zone-range` from 0 to the target %, with a 1px
+     inset caramel border (`--soc-zone-range-border`).
+  3. *Below-min zone* — a 135° diagonal stripe of `--soc-below-stripe-a` /
+     `--soc-below-stripe-b` from 0 to min %, inset terracotta border. Sits
+     **above** the fill so the undesirable range stays visible; at 55%
+     opacity normally, full opacity + slow brightness pulse only in the
+     undercharged state.
+  4. *Fill* — caramel gradient `--soc-fill-from → --accent` to the current
+     SoC. Above target: `--accent → --soc-fill-above-to`. Below min:
+     terracotta ramp `--soc-fill-below-from → --red`. All glow tokens are
+     transparent by rule — the bar is flat.
+  5. *Charge-ahead extension* — solid `--soc-ext-bg` from the fill edge to
+     the planned end-of-charge, carrying the **charge-flow sweep**
+     (`--soc-flow-mid` gradient, 1.6s) while energy is actually flowing —
+     one of the two sanctioned loops (§2 rule 4).
+- **Stale reading** (unplugged, old data): fill drops to 50% opacity and
+  60% saturation — visibly dormant, never removed.
 
 The simple `.meter` with ticks remains in `foundations.html` as a retired
 reference only; **Overview mockups use `.ov-soc-bar`.**
@@ -358,8 +384,8 @@ clickable-looking.
 ### 4.8 Toggle
 
 Pill, 42×24px, round thumb: off = `--field` + 1.5px `--hairline-strong`
-border, thumb `--text-3`; on = flat `--accent`, thumb `--on-accent`. No
-pulsing halo. Label to the left in
+border, thumb `--text-3`; on = flat **sage** `--good` (on is a *state*, not
+an action), thumb `--on-good`. No pulsing halo. Label to the left in
 Body, state is evident from the control — never write `ON` next to it.
 
 ### 4.9 Forms
@@ -375,7 +401,10 @@ Hairline row separators; a 2px `--hairline-strong` rule under the header (no
 header background, no zebra, no hover fill — hover may raise text to
 `--text`). Header = Micro label. Numeric columns
 right-aligned tabular. List rows (charge windows, schedules) are the same
-element: content + hairline, actions as Text buttons on the right.
+element: content + hairline, actions as Text buttons on the right. Rows that
+are part of the charging plan carry a leading **4×30px caramel tick**
+(`.row__tick`, 2px radius) — the list-row echo of the week instrument's
+departure marks.
 
 ### 4.11 Toast
 
@@ -417,58 +446,82 @@ Entity IDs in `.entity-id` (Small `--text-2`, tabular).
 
 ---
 
-## 5. Data visualisation — charts as instruments
+## 5. Data visualisation — the three plot styles
 
-**Revision D:** keep the **production two-plot stack** (`chart-stack`: Price
-SVG on top, Battery level SVG below, shared x-axis, time labels on the SoC
-plot). Do **not** merge into a single unified timeline for Overview/Tuning.
-Stylistic changes only:
+Every chart in the family is one of three named instruments. All three share
+the same bones — opaque zone fills, cream-gold data strokes as the boldest
+marks on screen, warm-tan NOW rules, micro-label headers — so a user who has
+read one can read them all. The reference implementation is
+`mockups/vector-charts.js`; geometry below matches it exactly.
 
-1. **Structure preserved from production:** tri-zone price backdrop (cheap /
-   normal / expensive), average price dashed line, price step line, charging
-   highlight bands on **both** plots, NOW marker on price plot (dusted
-   `--now-marker` / sand), below-min shade on SoC plot, target dashed line,
-   history solid + forecast dashed SoC polylines, separate `Price` and
-   `Battery level` mini-headers.
-2. **Colours:** series strokes use `--data` — warm parchment, the brightest
-   stroke on screen (2.5–3px); zones use `--accent-band` / transparent /
-   terracotta at 9%; charging bands match the plan band.
-3. **Typography:** mini-headers use VECTOR micro-label style (11px uppercase
-   `--text-3`); axis ticks tabular grotesque, not monospace.
-4. **No glow, no neon orange** — NOW marker is warm tan `--now-marker` (`#B29066`).
-5. **Price forecast page** bar instrument unchanged (§5.9). **Schedule** week
-   instrument unchanged (§6.2).
+### 5.1 Shared rules
 
-Legacy §5 unified-timeline rules below are **withdrawn** for Overview/Tuning.
+1. **Data-ink first.** Major gridlines in `--chart-grid-major` at 18%
+   opacity, minor at 7% (`--chart-grid-minor`); no vertical gridlines —
+   time labels on the axis suffice.
+2. **Strokes:** measured series = solid `--data`, 2.5–3px, round caps —
+   the heaviest line on screen; forecast = same hue and weight, **dashed**
+   (the honest way to draw the future); a dashed forecast is only
+   distinguished from history when history is present.
+3. **Plan bands:** `--accent-band` (opaque) marks planned charging on every
+   plot of an instrument simultaneously, full plot height.
+4. **NOW** = 1.5–2px solid `--now-marker` vertical rule with a small `now`
+   micro label above. History sits left of it, plan right.
+5. **Axis ticks:** 11px, `--text-3`, tabular; y-labels right-aligned in the
+   left margin, 6px off the plot edge. Mini-headers over each plot: micro
+   label left (`PRICE`, `BATTERY LEVEL`), unit right (`kr/kWh`, `% SoC`).
+6. **Zone fills are opaque mixes** (§2 rule 4): cheap `--chart-zone-cheap`,
+   expensive/below-min `--chart-zone-expensive` — never alpha washes.
+7. **No animation** in charts beyond a 160ms fade-in on data refresh.
 
-1. **Data-ink first.** Delete every gridline that a margin label can replace.
-   Keep at most 3 horizontal gridlines in `--hairline` at 50% opacity; no
-   vertical gridlines — time labels on the axis suffice.
-2. **Strokes:** measured SoC = 2.5px solid `--data`; forecast SoC = same hue
-   and weight, **dotted** (the 80s way to draw "the future"); price = 1.75px
-   step line in `--text-3`; optimal power appears only as the plan band, not a
-   third line. Data strokes are the heaviest lines on screen — confident, not
-   hairline.
-3. **The plan band** is the only area fill: `--accent-band` between the
-   charging window edges, full chart height, with a 2px `--accent` top edge.
-   Cheapest-window callouts are a Micro label above the band — not a second
-   tint.
-4. **Reference lines:** target = 1.5px dotted `--amber`; min = 1.5px dotted
-   `--red`; both labelled in the left margin (`80`, `20`), not across the plot.
-5. **NOW** = 2px solid `--hairline-strong` vertical rule, small `▼` cap and a
-   Micro `NOW` label in the top margin. History sits left of it, plan right.
-6. **Departure** = 1.5px dotted vertical rule + Micro label (`DEP 11:14`).
-7. **Axes:** Small/Micro labels in `--text-3`; tabular numerals; no axis
-   strokes (the plot floats on the field).
-8. **Legend:** one inline Small text row (`— battery · ┄ forecast · ▮ plan ·
-   ⎯ price`), or none if the margin labels already explain the series.
-9. **Bars** (price forecast page): 1px-gapped flat bars in `--hairline-strong`;
-   the hours inside the plan window in `--accent`; cheapest window underlined
-   by a 3px accent rule beneath the axis. No red "expensive" tinting — price
-   height already encodes it.
-10. **No animation** in charts beyond a 160ms fade-in on data refresh.
+### 5.2 Stacked time-series (`renderStackedPlots`) — Overview & Tuning
 
----
+Two SVGs on one shared x-axis in a `.chart-stack`: **Price** on top,
+**Battery level** below, separated by a hairline; time labels on the bottom
+plot only.
+
+- **Geometry:** shared left pad 44px (y-labels), right pad 14px. Price plot
+  ~154px tall (pads 14/10); SoC plot ~192px (pads 4/20).
+- **Price plot:** zone backdrop from min–max percentiles — expensive band
+  above the 66th, cheap band below the 33rd, middle unshaded; dashed
+  average line (`--text-2`, 3·3, 50%); 2.5px `--chart-price-line` step
+  line with round caps; y-grid major every 20% / minor every 10%; NOW rule
+  with label.
+- **Battery plot:** below-min shade in `--chart-zone-expensive`; dashed
+  caramel target line (1.75px, 5·4); y-grid major every 10% / minor every
+  5%; history solid 3px, forecast dashed (2·3 at 85%); NOW rule without a
+  second label; x-axis time labels.
+- **Plan bands on both plots** so price-window and SoC-rise visibly align.
+
+### 5.3 Price bar instrument (`renderPriceBars`) — Prices page
+
+The 24-hour tariff landscape as 48 half-hour bars.
+
+- Flat opaque bars in `--hairline-strong`, 1px gap, 2px top radius; bars
+  inside the charging plan in solid `--accent` — the plan literally stands
+  out of the landscape.
+- Cheapest window: 3px caramel rule under the axis + `CHEAPEST` micro label.
+- NOW: 2px `--hairline-strong` rule with micro label; y-grid at 3–4 price
+  levels with margin labels; time labels every 4 hours.
+- No red "expensive" tinting — price height already encodes it.
+
+### 5.4 Week instrument (`renderWeek`) — Schedule page
+
+The family's schedule pattern — **any** schedule-like data (departures,
+away periods, future heating setbacks) uses this instrument, so it is a
+central, shared part of the design.
+
+- **Grid:** seven 34px day rows (Mon–Sun labels right-aligned in a 44px
+  gutter), 1px hairline row separators; vertical hairlines at 00 / 06 / 12 /
+  18 / 24 only (edges full opacity, quarters at 60%); hour labels above.
+- **Departure marks:** 5px caramel ticks with round caps, inset 6px from the
+  row edges, micro time label to the right. The same mark, shrunk to 4×30px,
+  leads plan rows in lists (§4.10).
+- **Away periods:** solid `--away` pills — opaque, full-radius ends, height
+  = row − 10px — with the label readable on top in `--text`. Multi-day
+  periods continue as full-width pills on intermediate rows.
+- **NOW:** 2px `--hairline-strong` rule on today's row only.
+- Legend: one inline Small row (`▎departure · ▮ away · │ now`).
 
 ## 6. Page-by-page redesign instructions
 
@@ -546,8 +599,10 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 1. **Shared token sheet.** `vector.css` §"tokens" is the canonical block; copy
    it verbatim (or extract to `vector-tokens.css`) into each app's panel.
 2. **Per-app accent.** Apps are distinguished by accent hue only:
-   Charging = caramel `#C9A47C`; Heating = clay `#C98F6B` (suggested);
-   future apps pick one hue **inside the warm band** (§3.1)
+   Charging = caramel `#DFA763`; Heating = clay `#CE8B5F` (suggested);
+   future apps pick one accent **inside the earth band** (§3.1). Sage
+   `--good` and terracotta `--red` are **shared across all apps** — state
+   and limits always look the same
    and derive `--accent-band` at ~16% alpha. Every other token is shared,
    and every app is dark-only.
 3. **Wordmark discipline.** `HEATING ASSISTANT`, `CHARGING ASSISTANT` — same
@@ -569,7 +624,8 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 | KPI boxes with borders and shadows | Label-over-value stats separated by 2px dividers |
 | Cards with tint + border + shadow + hover accent | One flat panel per section: surface, hairline, soft radius — nothing else |
 | Sections blending into one another | Panels on the page background with 20px gaps |
-| Vibrant or cool accents (`#00D4AA`, mint, blue) | Two warm quiet hues: caramel `#C9A47C`, terracotta `#C08272` on warm greige |
+| Vibrant or cool accents (`#00D4AA`, mint, blue) | The earth triad: caramel `#DFA763`, sage `#A6BD7E`, terracotta `#D4715A` on warm greige |
+| Green-means-go semaphore across random elements | Sage strictly for *state* (alive/on/healthy); caramel for plan; one meaning per hue |
 | Monospace for every number | Grotesque with tabular numerals, light weight when large |
 | Uppercase tracking on every label | Tracked caps at exactly one level (section labels) |
 | Pulsing toggles, sweeping nav, flowing bars | One breathing live dot; 160ms state fades |
@@ -676,3 +732,4 @@ Never end a design iteration without showing the user the new screenshots.
 | E–G | Plot colour/zone fixes, calmer pastels, variant parity, production-parity SoC bar |
 | H | Warm minimalism: two-hue caramel/terracotta palette on warm greige, 16/10px rounding, pill toggles, 76px hero, one focal element per panel, glow tokens zeroed (review feedback) |
 | I | Distinct tones: full-step neutral ladder, chroma up a notch, all band/zone fills opaque (no alpha washes), solid away pills, status chips on `--field`, 12px controls (review feedback) |
+| J | The earth triad: sage `--good` for alive/healthy/on (dots, toggle-on, savings), hues pushed further apart, cream-gold data stroke, plan-row ticks; §4.5 rewritten to match the implemented SoC bar; §5 rewritten as three named plot styles incl. the week instrument (review feedback) |

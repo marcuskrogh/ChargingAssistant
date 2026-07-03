@@ -30,7 +30,7 @@
 
 <header class="appbar">
   <span class="appbar__wordmark">Vector — Design Language</span>
-  <span class="appbar__status"><span class="dot dot--accent dot--live"></span>Reference sheet · always dark</span>
+  <span class="appbar__status"><span class="dot dot--good dot--live"></span>Reference sheet · always dark</span>
 </header>
 
 <main class="page">
@@ -42,7 +42,7 @@
     <header class="section__head">
       <span class="section__label"><span class="idx">01</span>Colour</span>
       <span class="section__rule"></span>
-      <span class="section__meta">distinct warm tones · caramel + terracotta · opaque fills</span>
+      <span class="section__meta">the earth triad · caramel + sage + terracotta · opaque fills</span>
     </header>
     <div class="swatches">
       <div class="swatch"><span class="swatch__chip" style="background:var(--bg)"></span>
@@ -62,17 +62,19 @@
       <div class="swatch"><span class="swatch__chip" style="background:var(--text-3)"></span>
         <div><div class="swatch__name">--text-3 · #8A8070</div><div class="swatch__use">Labels, axes, de-emphasis</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--accent)"></span>
-        <div><div class="swatch__name">--accent · #DBA96F</div><div class="swatch__use">Caramel — energy, plan, primary action. Text, dots, ticks, rules — never panel fills</div></div></div>
+        <div><div class="swatch__name">--accent · #DFA763</div><div class="swatch__use">Caramel — energy, plan, primary action. Text, dots, ticks, rules — never panel fills</div></div></div>
+      <div class="swatch"><span class="swatch__chip" style="background:var(--good)"></span>
+        <div><div class="swatch__name">--good · #A6BD7E</div><div class="swatch__use">Sage — alive, healthy, on. Live dots, toggle-on, positive values</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--data)"></span>
-        <div><div class="swatch__name">--data · #F0E4CC</div><div class="swatch__use">Warm parchment — measured series in charts; the brightest stroke on screen</div></div></div>
+        <div><div class="swatch__name">--data · #F2DFB0</div><div class="swatch__use">Cream-gold — measured series in charts; the brightest stroke on screen</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--amber)"></span>
         <div><div class="swatch__name">--amber · #BC8544</div><div class="swatch__use">Deep caramel — target marks, advisories (same family as accent)</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--red)"></span>
-        <div><div class="swatch__name">--red · #D07B5F</div><div class="swatch__use">Terracotta — limit violated, error. Rare</div></div></div>
+        <div><div class="swatch__name">--red · #D4715A</div><div class="swatch__use">Terracotta — limit violated, error. Rare</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--away)"></span>
-        <div><div class="swatch__name">--away · #6E5F4B</div><div class="swatch__use">Solid away-period band — an opaque, clearly bounded pill</div></div></div>
+        <div><div class="swatch__name">--away · #7A6A52</div><div class="swatch__use">Solid away-period band — an opaque, clearly bounded pill</div></div></div>
       <div class="swatch"><span class="swatch__chip" style="background:var(--accent-band)"></span>
-        <div><div class="swatch__name">--accent-band · #4E4029</div><div class="swatch__use">Opaque caramel mix — chart plan band; fills are never alpha washes</div></div></div>
+        <div><div class="swatch__name">--accent-band · #52422C</div><div class="swatch__use">Opaque caramel mix — chart plan band; fills are never alpha washes</div></div></div>
     </div>
   </section>
 
@@ -145,7 +147,8 @@
       </div>
       <div class="demo">
         <span class="demo__label">Status lines — a dot and a sentence, never a tinted panel</span>
-        <div class="status"><span class="dot dot--accent dot--live"></span><span>Charging at 3.6 kW <span class="detail">— full by 08:44</span></span></div>
+        <div class="status"><span class="dot dot--good dot--live"></span><span>Charging at 3.6 kW <span class="detail">— full by 08:44</span></span></div>
+        <div class="status"><span class="dot dot--good"></span><span>System healthy <span class="detail">— optimising every 5 min</span></span></div>
         <div class="status"><span class="dot dot--amber"></span><span>Advisory mode <span class="detail">— no charger entity, showing the plan only</span></span></div>
         <div class="status"><span class="dot dot--red"></span><span>Price entity unavailable <span class="detail">— <a href="#">configure</a></span></span></div>
       </div>
@@ -203,7 +206,7 @@
           <li>Hierarchy from type scale and weight</li>
           <li>Tabular numerals, light weight when large</li>
           <li>Confident 2.5px data strokes — the boldest marks on screen</li>
-          <li>Two warm hue families — caramel and terracotta — as marks only</li>
+          <li>The earth triad — caramel (plan), sage (alive/on), terracotta (limits) — one meaning each</li>
           <li>8px rhythm, 1040px column, aligned edges</li>
           <li>Sentence case, written like a person</li>
         </ul>

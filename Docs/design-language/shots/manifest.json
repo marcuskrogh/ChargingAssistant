@@ -805,7 +805,116 @@
           "mockup": "configuration-vehicle.html"
         }
       ]
+    },
+    {
+      "id": "revision-j",
+      "label": "Revision J — earth triad: sage good-signal, distinct hues, plot-style specs",
+      "date": "2026-07-03",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-j/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-j/overview-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview",
+          "file": "revision-j/overview-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-j/overview-idle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-idle",
+          "file": "revision-j/overview-idle-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-idle.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-j/overview-unplugged-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-unplugged",
+          "file": "revision-j/overview-unplugged-mobile.png",
+          "viewport": "mobile",
+          "mockup": "overview-unplugged.html"
+        },
+        {
+          "page": "overview-advisory",
+          "file": "revision-j/overview-advisory-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-advisory.html"
+        },
+        {
+          "page": "overview-no-forecast",
+          "file": "revision-j/overview-no-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-no-forecast.html"
+        },
+        {
+          "page": "overview-manual-soc",
+          "file": "revision-j/overview-manual-soc-desktop.png",
+          "viewport": "desktop",
+          "mockup": "overview-manual-soc.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-j/price-forecast-desktop.png",
+          "viewport": "desktop",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "price-forecast",
+          "file": "revision-j/price-forecast-mobile.png",
+          "viewport": "mobile",
+          "mockup": "price-forecast.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-j/schedule-desktop.png",
+          "viewport": "desktop",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "schedule",
+          "file": "revision-j/schedule-mobile.png",
+          "viewport": "mobile",
+          "mockup": "schedule.html"
+        },
+        {
+          "page": "tuning",
+          "file": "revision-j/tuning-desktop.png",
+          "viewport": "desktop",
+          "mockup": "tuning.html"
+        },
+        {
+          "page": "configuration",
+          "file": "revision-j/configuration-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration.html"
+        },
+        {
+          "page": "configuration-vehicle",
+          "file": "revision-j/configuration-vehicle-desktop.png",
+          "viewport": "desktop",
+          "mockup": "configuration-vehicle.html"
+        }
+      ]
     }
   ],
-  "latest": "revision-i"
+  "latest": "revision-j"
 }
