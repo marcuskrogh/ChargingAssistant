@@ -36,6 +36,7 @@ from .const import (
     CONF_CHARGER_ENTITY,
     CONF_CHARGER_TYPE,
     CONF_DEPARTURE_PENALTY,
+    CONF_TIME_PENALTY,
     CONF_EV_NAME,
     CONF_GRID_LIMIT,
     CONF_HORIZON,
@@ -71,6 +72,7 @@ from .const import (
     DEFAULT_CHARGE_EFFICIENCY,
     DEFAULT_CHARGER_TYPE,
     DEFAULT_DEPARTURE_PENALTY,
+    DEFAULT_TIME_PENALTY,
     DEFAULT_GRID_LIMIT,
     DEFAULT_HORIZON,
     DEFAULT_MAX_CHARGE_POWER,
@@ -160,6 +162,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._horizon: int = int(_get(CONF_HORIZON, DEFAULT_HORIZON))
         self._update_interval_s: int = int(_get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL))
         self._departure_penalty: float = float(_get(CONF_DEPARTURE_PENALTY, DEFAULT_DEPARTURE_PENALTY))
+        self._time_penalty: float = float(_get(CONF_TIME_PENALTY, DEFAULT_TIME_PENALTY))
         self._grid_limit: float = float(_get(CONF_GRID_LIMIT, DEFAULT_GRID_LIMIT))
         self._target_soc_pct: float = float(_get(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
         self._min_soc_pct: float = float(_get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
@@ -231,6 +234,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             horizon=self._horizon,
             departure_penalty=self._departure_penalty,
             grid_limit_kw=self._grid_limit,
+            time_penalty=self._time_penalty,
         ))
 
         super().__init__(
@@ -1291,6 +1295,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "car_max_soc": self._car_max_soc_pct,
             "grid_limit": self._grid_limit,
             "departure_penalty": self._departure_penalty,
+            "time_penalty": self._time_penalty,
             "update_interval": self._update_interval_s,
             "horizon": self._horizon,
             "plot_history_hours": self._plot_history_hours,
@@ -1308,6 +1313,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "car_max_soc": ("_car_max_soc_pct", float),
             "grid_limit": ("_grid_limit", float),
             "departure_penalty": ("_departure_penalty", float),
+            "time_penalty": ("_time_penalty", float),
             "update_interval": ("_update_interval_s", int),
             "horizon": ("_horizon", int),
             "plot_history_hours": ("_plot_history_hours", float),
@@ -1370,6 +1376,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             horizon=self._horizon,
             departure_penalty=self._departure_penalty,
             grid_limit_kw=self._grid_limit,
+            time_penalty=self._time_penalty,
         )
 
     def _read_current_price(self) -> Optional[float]:

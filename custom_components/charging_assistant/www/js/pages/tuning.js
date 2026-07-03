@@ -48,6 +48,13 @@ const FIELDS = [
     description: 'Cost weight for missing the departure SoC target (larger = stricter)',
   },
   {
+    id: 'time_penalty',
+    label: 'Time penalty (ε)',
+    type: 'number', min: 0, step: 0.00001,
+    configKey: 'time_penalty',
+    description: 'Tiny extra cost per hour of delay; breaks price ties so charging is planned early and in one block (0 = off)',
+  },
+  {
     id: 'grid_limit',
     label: 'Grid import limit (kW)',
     type: 'number', min: 0, step: 0.1,

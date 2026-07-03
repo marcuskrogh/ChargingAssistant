@@ -18,7 +18,7 @@ def normalize_config_value(key: str, value: Any) -> Any:
         return max(1, int(value))
     if key == "battery_capacity":
         return max(1e-6, float(value))
-    if key in ("max_charge_power", "min_charge_power", "grid_limit", "departure_penalty"):
+    if key in ("max_charge_power", "min_charge_power", "grid_limit", "departure_penalty", "time_penalty"):
         return max(0.0, float(value))
     if key in ("plot_history_hours", "plot_forecast_hours"):
         return max(1e-6, float(value))
