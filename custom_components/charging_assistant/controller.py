@@ -8,7 +8,14 @@ Problem formulation
 Decision variables: u = [P_c(0), …, P_c(N-1), slack]  (length N+1)
 
 Minimise:
-    sum_{k=0}^{N-1} lambda(k) * P_c(k) * dt/3600  +  rho * slack
+    sum_{k=0}^{N-1} (lambda(k) + eps * t_k) * P_c(k) * dt/3600  +  rho * slack
+
+where t_k = k * dt/3600 is the time offset of step k [hours] and eps is a
+small time penalty (currency/kWh per hour of delay).  The penalty is orders
+of magnitude below any real price difference, so it never changes *where*
+charging is cheapest — it only breaks ties.  Over a stretch of constant
+price the LP would otherwise be free to scatter charging anywhere in the
+stretch; the penalty makes it plan one coherent block at the start.
 
 Subject to:
     SoC(k+1) = SoC(k) + B * P_c(k)     battery dynamics
@@ -95,6 +102,7 @@ class MPCConfig:
     departure_penalty: float = 10000.0   # rho: cost per unit of missed SoC at departure
     grid_limit_kw: float = 0.0          # max grid import [kW]; 0 = unlimited
     fallback_price: float = 0.10        # price [currency/kWh] used when forecast unavailable
+    time_penalty: float = 1e-5          # eps: tie-break cost [currency/kWh per hour of delay]
 
 
 class EVChargingController:
@@ -231,6 +239,12 @@ class EVChargingController:
         else:
             effective_constraints = [(N, float(target_soc))]
 
+        # Time penalty: eps * t_k added to each price coefficient so that,
+        # when prices tie, charging is planned as one coherent block as early
+        # as possible instead of scattered across the equal-price stretch.
+        eps = max(0.0, float(self._config.time_penalty))
+        penalty_vec = [eps * k * dt_full / 3600.0 for k in range(N)]
+
         try:
             sol = self._solve_highs(
                 N=N,
@@ -241,13 +255,16 @@ class EVChargingController:
                 s_min=float(s_min),
                 s_max=float(s_max),
                 lambda_vec=lambda_vec,
+                penalty_vec=penalty_vec,
                 avail=avail,
                 departure_constraints=effective_constraints,
                 rho=float(rho),
             )
         except Exception as exc:
             _LOGGER.error("Charging Assistant MPC solve failed: %s", exc)
-            sol = self._fallback_solution(N, soc_current, battery_model, lambda_vec, first_frac)
+            sol = self._fallback_solution(
+                N, soc_current, battery_model, lambda_vec, penalty_vec, first_frac,
+            )
 
         solve_time_ms = (time.perf_counter() - t0) * 1000.0
         sol.solve_time_ms = solve_time_ms
@@ -280,6 +297,7 @@ class EVChargingController:
         s_min: float,
         s_max: float,
         lambda_vec: List[float],
+        penalty_vec: List[float],
         avail: List[bool],
         departure_constraints: List[Tuple[int, float]],
         rho: float,
@@ -302,8 +320,8 @@ class EVChargingController:
         for i, (step, target) in enumerate(departure_constraints):
             constraint_at_step.setdefault(step, []).append((target, N + i))
 
-        # Objective: minimise cost + rho * sum(slack_i)
-        costs = list(lambda_vec) + [rho] * n_constraints
+        # Objective: minimise cost + time tie-break + rho * sum(slack_i)
+        costs = [lam + pen for lam, pen in zip(lambda_vec, penalty_vec)] + [rho] * n_constraints
 
         for k in range(N):
             ub = P_max if avail[k] else 0.0
@@ -384,6 +402,7 @@ class EVChargingController:
         soc_current: float,
         battery_model,
         lambda_vec: List[float],
+        penalty_vec: Optional[List[float]] = None,
         first_frac: float = 1.0,
     ) -> MPCSolution:
         """Greedy fallback: charge during the N cheapest available hours."""
@@ -394,8 +413,10 @@ class EVChargingController:
         P_max = battery_model.max_charge_power_kw
         s_max = battery_model.soc_max
 
-        # Sort steps by price, fill cheapest first
-        indexed = sorted(enumerate(lambda_vec), key=lambda x: x[1])
+        # Sort steps by price plus time tie-break, fill cheapest first
+        if penalty_vec is None:
+            penalty_vec = [0.0] * N
+        indexed = sorted(enumerate(lambda_vec), key=lambda x: x[1] + penalty_vec[x[0]])
         power = [0.0] * N
         soc = soc_current
         for idx, price in indexed:

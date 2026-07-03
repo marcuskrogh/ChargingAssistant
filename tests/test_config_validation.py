@@ -19,6 +19,8 @@ from custom_components.charging_assistant.config_validation import normalize_con
         ("max_charge_power", -3, 0.0),
         ("grid_limit", 250, 250.0),
         ("departure_penalty", 1_000_000, 1_000_000.0),
+        ("time_penalty", -1e-5, 0.0),
+        ("time_penalty", 2e-5, 2e-5),
         ("plot_forecast_hours", 200, 200.0),
         ("price_net_tariff", -5.0, -5.0),
     ],

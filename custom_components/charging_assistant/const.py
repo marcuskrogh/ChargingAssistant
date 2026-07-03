@@ -26,6 +26,7 @@ CONF_CURRENCY = "currency"                       # Optional currency symbol over
 CONF_HORIZON = "horizon"                         # MPC horizon (steps)
 CONF_UPDATE_INTERVAL = "update_interval"         # seconds between coordinator updates
 CONF_DEPARTURE_PENALTY = "departure_penalty"     # rho: penalty on missing SoC at departure
+CONF_TIME_PENALTY = "time_penalty"               # eps: tie-break cost favouring earlier charging
 CONF_GRID_LIMIT = "grid_limit"                   # kW: max grid import limit (0 = unlimited)
 CONF_PLOT_HISTORY_HOURS = "plot_history_hours"   # hours of history shown in UI
 CONF_PLOT_FORECAST_HOURS = "plot_forecast_hours" # hours of forecast shown in UI
@@ -89,6 +90,7 @@ DEFAULT_TARGET_SOC = 80.0             # % default target SoC
 DEFAULT_MIN_SOC = 20.0                # % minimum SoC to maintain
 DEFAULT_CAR_MAX_SOC = 100.0           # % car's internal charge limit (100 = no limit configured)
 DEFAULT_DEPARTURE_PENALTY = 10000.0   # large penalty to enforce departure constraint
+DEFAULT_TIME_PENALTY = 1e-5           # currency/kWh per hour of delay; breaks price ties
 DEFAULT_GRID_LIMIT = 0.0              # kW (0 = unlimited)
 DEFAULT_HORIZON = 48                  # 48 steps = 24h at 30-min steps
 DEFAULT_UPDATE_INTERVAL = 1800        # 30 minutes between MPC solves

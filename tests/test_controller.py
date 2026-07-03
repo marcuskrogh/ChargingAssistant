@@ -295,6 +295,11 @@ class TestUpdateConfig:
         ctrl.update_config(departure_penalty=5000.0)
         assert math.isclose(ctrl.config.departure_penalty, 5000.0)
 
+    def test_update_time_penalty(self):
+        ctrl = make_controller()
+        ctrl.update_config(time_penalty=2e-5)
+        assert math.isclose(ctrl.config.time_penalty, 2e-5)
+
     def test_update_unknown_key_is_ignored(self):
         """Unknown config keys must not raise; they are silently skipped."""
         ctrl = make_controller()
@@ -360,6 +365,106 @@ class TestPriceHandling:
             departure_step=None, target_soc=0.8,
         )
         assert len(sol.optimal_power_kw) == N
+
+
+# ---------------------------------------------------------------------------
+# Test: time penalty (tie-break towards early, coherent charging blocks)
+# ---------------------------------------------------------------------------
+
+def contiguous_from_start(power_schedule, tol=1e-6):
+    """True when all charging sits in one block that starts at step 0."""
+    active = [k for k, p in enumerate(power_schedule) if p > tol]
+    return active == list(range(len(active)))
+
+
+class TestTimePenalty:
+    """The small time penalty on the objective must break price ties in
+    favour of one coherent charging block as early as possible, without
+    ever overriding a genuine price difference."""
+
+    def test_flat_zero_price_charges_in_single_early_block(self):
+        """Over a stretch of zero price (only fixed fees), charging must be
+        one contiguous block starting at step 0 — not scattered."""
+        N = 12
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=[0.0] * N, availability=None,
+            departure_step=None, target_soc=0.8,
+        )
+        assert sol.optimal_power_kw[0] > 1e-3
+        assert contiguous_from_start(sol.optimal_power_kw, tol=1e-3)
+
+    def test_flat_nonzero_price_charges_in_single_early_block(self):
+        """Same tie-break behaviour on a constant non-zero price."""
+        N = 12
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=uniform_prices(N, 0.10), availability=None,
+            departure_step=None, target_soc=0.8,
+        )
+        assert sol.optimal_power_kw[0] > 1e-3
+        assert contiguous_from_start(sol.optimal_power_kw, tol=1e-3)
+
+    def test_penalty_does_not_override_real_price_difference(self):
+        """A genuinely cheaper window later in the horizon must still win,
+        even against the earlier-is-better tie-break."""
+        N = 12
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        # Later window is only 0.001 cheaper — small, but a real difference.
+        # Target of 0.6 needs ~4.75 steps, so the 6 cheap steps suffice.
+        prices = [0.101] * 6 + [0.100] * 6
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.6,
+        )
+        assert sum(sol.optimal_power_kw[:6]) < 1e-3
+        assert sum(sol.optimal_power_kw[6:]) > 0.0
+
+    def test_total_cost_excludes_time_penalty(self):
+        """Reported total_cost is the pure electricity cost."""
+        N = 12
+        price = 0.10
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=uniform_prices(N, price), availability=None,
+            departure_step=None, target_soc=0.8,
+        )
+        expected = price * sum(sol.optimal_power_kw)
+        assert math.isclose(sol.total_cost, expected, rel_tol=1e-9)
+
+    def test_zero_time_penalty_still_solves(self):
+        """time_penalty=0 must reproduce the plain LP (no tie-break)."""
+        N = 12
+        ctrl = EVChargingController(MPCConfig(horizon=N, time_penalty=0.0))
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        sol = ctrl.solve(
+            soc_current=0.2, battery_model=bat,
+            prices=uniform_prices(N, 0.10), availability=None,
+            departure_step=None, target_soc=0.8,
+        )
+        assert sol.status != "fallback_greedy"
+        assert sum(sol.optimal_power_kw) > 0.0
+
+    def test_greedy_fallback_prefers_early_steps_on_ties(self):
+        """The greedy fallback must fill the earliest of equal-price steps."""
+        N = 8
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.2, max_charge_power_kw=11.0)
+        sol = ctrl._fallback_solution(
+            N, 0.2, bat,
+            lambda_vec=[0.10] * N,
+            penalty_vec=[ctrl.config.time_penalty * k * bat.dt / 3600.0 for k in range(N)],
+        )
+        assert sol.optimal_power_kw[0] > 0.0
+        assert contiguous_from_start(sol.optimal_power_kw, tol=1e-3)
 
 
 # ---------------------------------------------------------------------------
