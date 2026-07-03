@@ -3,9 +3,11 @@
  * See Docs/design-language/VECTOR.md. This file is the visual contract:
  * tokens (§3), components (§4), chart rules (§5).
  *
- * Revision H: warm minimalism — a quiet two-hue palette (caramel + terracotta
- * on warm greige neutrals), soft rounded geometry, and one large focal element
- * per panel. Nothing vibrant, nothing glowing; warmth comes from the neutrals.
+ * Revision I: distinct warm tones — the neutral ladder gets a full step
+ * between bg / surface / field so panels and controls clearly separate from
+ * the page; hue chroma rises a notch; and every band/zone fill is an OPAQUE
+ * mix (never an alpha wash), so plan bands, SoC zones and away periods read
+ * as solid, bubbly, clearly bounded shapes.
  *
  * VECTOR is dark-only by decree (§2 rule 9). There is no light theme.
  */
@@ -13,52 +15,55 @@
 /* ── Tokens (§3) ─────────────────────────────────────────────────────────── */
 
 :root {
-  /* Colour — warm greige neutrals (brown undertone, never blue) */
-  --bg: #171411;
-  --surface: #1e1a16;
-  --field: #29241f;
-  --hairline: #342e27;
-  --hairline-strong: #4e463c;
-  --text: #ede7dd;
-  --text-2: #a89f92;
-  --text-3: #776e61;
+  /* Colour — warm neutrals with a FULL tonal step between each level so
+     elements never blend into the page (bg → surface → field → hairline) */
+  --bg: #110f0b;
+  --surface: #24201a;
+  --field: #322c24;
+  --hairline: #453d31;
+  --hairline-strong: #665b48;
+  --text: #f2ece1;
+  --text-2: #b5ab9a;
+  --text-3: #8a8070;
   /* Two hue families only: caramel (energy/action/goal) + terracotta (limits) */
-  --accent: #c9a47c;
-  --accent-band: rgba(201, 164, 124, 0.12);
-  --on-accent: #211a11;
-  --data: #d9cfbf;
-  --amber: #b9905e;
-  --red: #c08272;
-  --now-marker: #a18b72;
+  --accent: #dba96f;
+  --accent-band: #4e4029;          /* opaque caramel mix — never an alpha wash */
+  --on-accent: #221809;
+  --data: #f0e4cc;
+  --amber: #bc8544;
+  --red: #d07b5f;
+  --now-marker: #b29066;
+  --away: #6e5f4b;                 /* solid away-period band (schedule) */
 
-  /* Chart aliases — mirror production industrial.css token names */
+  /* Chart aliases — mirror production industrial.css token names.
+     Zone fills are opaque mixes over --surface, not alpha washes. */
   --text-dim: var(--text-3);
-  --chart-zone-cheap: var(--accent-band);
+  --chart-zone-cheap: #2f2a20;
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: rgba(192, 130, 114, 0.09);
+  --chart-zone-expensive: #3a2b23;
   --chart-now-line: var(--now-marker);
   --chart-price-line: var(--data);
   --chart-soc: var(--data);
   --chart-grid-major: var(--hairline);
   --chart-grid-minor: rgba(255, 255, 255, 0.035);
 
-  /* SoC bar — derived from caramel/terracotta (mirrors production ov-soc-bar).
+  /* SoC bar — opaque caramel/terracotta mixes (mirrors production ov-soc-bar).
      Glow tokens are transparent by rule: flat light, no halos. */
-  --soc-zone-rest: rgba(78, 70, 60, 0.30);
+  --soc-zone-rest: #2d2820;
   --soc-zone-rest-border: rgba(255, 255, 255, 0.05);
-  --soc-zone-range: rgba(201, 164, 124, 0.10);
-  --soc-zone-range-border: rgba(201, 164, 124, 0.22);
-  --soc-below-stripe-a: rgba(97, 64, 54, 0.45);
-  --soc-below-stripe-b: rgba(192, 130, 114, 0.22);
-  --soc-below-border: rgba(192, 130, 114, 0.25);
-  --soc-fill-from: rgba(201, 164, 124, 0.85);
+  --soc-zone-range: #3c3323;
+  --soc-zone-range-border: rgba(219, 169, 111, 0.30);
+  --soc-below-stripe-a: #5d3c2c;
+  --soc-below-stripe-b: #8a5741;
+  --soc-below-border: rgba(208, 123, 95, 0.35);
+  --soc-fill-from: #c99b62;
   --soc-fill-glow: transparent;
-  --soc-fill-above-to: rgba(214, 180, 143, 1);
+  --soc-fill-above-to: #e8c28d;
   --soc-fill-above-glow: transparent;
-  --soc-fill-below-from: rgba(192, 130, 114, 0.70);
+  --soc-fill-below-from: #b06a50;
   --soc-fill-below-glow: transparent;
-  --soc-ext-bg: rgba(201, 164, 124, 0.10);
-  --soc-flow-mid: rgba(201, 164, 124, 0.35);
+  --soc-ext-bg: #453923;
+  --soc-flow-mid: rgba(219, 169, 111, 0.35);
 
   /* Type */
   --font: 'Roboto Flex', 'Roboto', system-ui, sans-serif;
@@ -427,7 +432,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .ov-soc-bar__fill--above {
-  background: linear-gradient(90deg, rgba(158, 181, 174, 0.95), var(--soc-fill-above-to));
+  background: linear-gradient(90deg, var(--accent), var(--soc-fill-above-to));
   box-shadow:
     0 0 12px var(--soc-fill-above-glow),
     inset 0 0 0 1px rgba(255, 255, 255, 0.12);
@@ -476,18 +481,20 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .status-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px 20px;
-  padding: 18px 0;
+  gap: 10px;
+  padding: 16px 0;
   margin-bottom: 4px;
-  border-top: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
 }
 
+/* Solid chip — a clearly bounded bubble on the panel, never a wash */
 .status-chip {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
+  background: var(--field);
+  border-radius: 14px;
+  padding: 11px 14px;
 }
 
 .status-chip__label {
@@ -677,7 +684,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   justify-content: center;
   gap: 6px;
   padding: 10px 18px;
-  border-radius: 10px;
+  border-radius: 12px;
   font-family: var(--font);
   font-size: 14px;
   font-weight: 500;
@@ -691,13 +698,13 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .btn--primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn--primary:hover { opacity: 0.88; }
 
-.btn--ghost { border-color: var(--hairline-strong); }
+.btn--ghost { background: var(--field); border-color: var(--hairline-strong); }
 .btn--ghost:hover { border-color: var(--text-3); }
 
 .btn--text { padding: 0; border: none; color: var(--accent); }
 .btn--text:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-.btn--danger { border-color: var(--hairline-strong); color: var(--red); }
+.btn--danger { background: var(--field); border-color: var(--hairline-strong); color: var(--red); }
 .btn--danger:hover { border-color: var(--red); }
 
 .btn--sm { padding: 6px 14px; font-size: 12px; }
@@ -774,7 +781,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   padding: 9px 12px;
   background: var(--field);
   border: 1.5px solid var(--hairline);
-  border-radius: 10px;
+  border-radius: 12px;
   color: var(--text);
   font-family: var(--font);
   font-size: 14px;

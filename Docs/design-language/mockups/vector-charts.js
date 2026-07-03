@@ -367,7 +367,7 @@ export function renderPriceBars(container, cfg) {
   cfg.prices.forEach((p, i) => {
     const inPlan = cfg.plan?.some(([a, b]) => i >= a && i < b);
     svg.append(el('rect', {
-      x: x0 + i * slot + 0.5, y: yP(p), rx: 1,
+      x: x0 + i * slot + 0.5, y: yP(p), rx: 2,
       width: Math.max(slot - 1, 1), height: y1 - yP(p),
     }, { fill: inPlan ? 'var(--accent)' : 'var(--hairline-strong)' }));
   });
@@ -427,27 +427,28 @@ export function renderWeek(container, cfg) {
     svg.append(text(x0 - 10, y + rowH / 2 + 4, day, { anchor: 'end' }));
   });
 
-  // Away bands: flat neutral fill (§6.2)
+  // Away bands: solid opaque pills (--away) — clearly bounded, never a wash (§6.2)
   for (const a of cfg.away ?? []) {
     for (let d = a.d0; d <= a.d1; d++) {
       const h0 = d === a.d0 ? a.h0 : 0;
       const h1 = d === a.d1 ? a.h1 : 24;
+      const bandH = rowH - 10;
       svg.append(el('rect', {
-        x: x(h0), y: rowY(d) + 6, width: x(h1) - x(h0), height: rowH - 12, rx: 2,
-      }, { fill: 'var(--text-3)', opacity: 0.28 }));
+        x: x(h0), y: rowY(d) + 5, width: x(h1) - x(h0), height: bandH, rx: bandH / 2,
+      }, { fill: 'var(--away)' }));
     }
     if (a.label != null) {
       svg.append(text(x(a.d0 === a.d1 ? (a.h0 + a.h1) / 2 : a.h0 + 2),
-        rowY(a.d0) + rowH / 2 + 3, a.label, { anchor: 'middle' }));
+        rowY(a.d0) + rowH / 2 + 3, a.label, { anchor: 'middle', fill: 'var(--text)' }));
     }
   }
 
-  // Departures: 2px accent tick + micro time label (§6.2)
+  // Departures: solid accent tick with rounded caps + micro time label (§6.2)
   for (const dep of cfg.departures ?? []) {
     const dx = x(dep.h);
     const y = rowY(dep.d);
-    svg.append(el('line', { x1: dx, x2: dx, y1: y + 4, y2: y + rowH - 4 },
-      { stroke: 'var(--accent)', strokeWidth: 3 }));
+    svg.append(el('line', { x1: dx, x2: dx, y1: y + 6, y2: y + rowH - 6 },
+      { stroke: 'var(--accent)', strokeWidth: 5, strokeLinecap: 'round' }));
     svg.append(text(dx + 6, y + rowH / 2 + 3, dep.label,
       { cls: 'margin-label', fill: 'var(--accent)' }));
   }

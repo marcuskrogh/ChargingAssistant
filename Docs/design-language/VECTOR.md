@@ -1,8 +1,9 @@
 # VECTOR — A Design Language for the Assistant Family
 
-> **Status:** Design revision plan — revision H (**warm minimalism**: quiet
-> two-hue caramel/terracotta palette on warm greige, soft rounded geometry,
-> one large focal element per panel), building on revisions B–G.
+> **Status:** Design revision plan — revision I (**distinct warm tones**:
+> a full tonal step between background / panel / control, opaque bubbly
+> fills instead of alpha washes, solid away pills), building on revision H's
+> warm minimalism and revisions B–G.
 > **Scope:** Charging Assistant panel UI first; written to be applied unchanged to
 > Heating Assistant and any future Assistant apps and integrations.
 > **Deliverables in this folder:** this document, a reference stylesheet
@@ -72,10 +73,11 @@ pass all ten.
    answers its questions with the fewest elements that remain legible. If a
    label restates what the value already says, remove the label.
 
-2. **Two flat surfaces, nothing else.** The page background (`--bg`) and the
-   panel surface (`--surface`), one step apart, both flat. Form fields and
-   overlays may use `--field`, one further step. No gradient washes, no
-   third nesting level, no elevation stack.
+2. **A tonal ladder with full steps.** Page background (`--bg`), panel
+   surface (`--surface`), and control field (`--field`) sit a **full,
+   unmistakable step apart** — a panel must never blend into the page, a
+   chip must never blend into its panel. All three are flat. No gradient
+   washes, no fourth nesting level, no elevation stack.
 
 3. **Panels and hairlines carry structure.** Every section of a page is a
    panel: a flat `--surface` rectangle with a single hairline border and a
@@ -83,11 +85,14 @@ pass all ten.
    background. Inside a panel, structure comes from hairline rules and
    whitespace only. Shadows, tint stacking and hover borders stay abolished.
 
-4. **Flat light — no glow, no shadow, no gradient, no pulse.** State is shown
-   by the colour of a *thin* element: a dot, a tick, a rule, a word. Never by
-   tinting a panel, never by a glowing box-shadow, never by a perpetual
-   animation. The single exception is the **live dot** (§4.3): one 8px dot with
-   a slow opacity breathe, maximum one per screen.
+4. **Flat light — no glow, no shadow, no gradient, no pulse. And fills are
+   opaque.** State is shown by the colour of a *solid* element: a dot, a
+   tick, a rule, a pill, a word. Never by tinting a panel, never by a glowing
+   box-shadow, never by a perpetual animation — and never by a translucent
+   wash: every band, zone and chip is an **opaque mix** with a clear
+   boundary, so shapes read as objects, not as stains. The single exception
+   is the **live dot** (§4.3): one 8px dot with a slow opacity breathe,
+   maximum one per screen.
 
 5. **Typography is the hierarchy.** One grotesque family. Three text sizes,
    two weights, plus one display size for hero numerals. Wide-tracked
@@ -106,15 +111,15 @@ pass all ten.
 
 7. **Two hue families, one meaning each.** The palette is deliberately not
    rich: warm neutrals plus exactly two quiet hues.
-   - `--accent` (caramel `#C9A47C`) = *energy / plan / primary action*;
+   - `--accent` (caramel `#DBA96F`) = *energy / plan / primary action*;
      `--amber` (deep caramel) is its darker step for target markers and
      advisories — same family, one meaning: *the goal*.
-   - `--red` (terracotta `#C08272`) = *limit violated / error* — rare by design.
+   - `--red` (terracotta `#D07B5F`) = *limit violated / error* — rare by design.
    - `--data` (warm parchment) is a **neutral**, not a hue: the measured
      series is simply the brightest stroke on screen.
-   A hue may colour text, a dot, a tick or a 1.5–3px rule. It may never fill
-   a panel. Accent fills exist in exactly two places: the primary button and
-   the plan band in charts (at ~12% opacity). Nothing vibrant, nothing cool:
+   A hue may colour text, a dot, a tick, a 1.5–3px rule, or a sanctioned
+   solid fill (primary button, opaque plan band `--accent-band`, away pill
+   `--away`). It may never fill a panel. Nothing vibrant, nothing cool:
    every colour sits in the warm band (§3.1).
 
 8. **The grid is felt, not drawn.** 8px spacing scale (4 for micro-alignment).
@@ -142,35 +147,41 @@ apps; only `--accent` (and its derivatives) may vary per app (§7).
 
 ### 3.1 Colour
 
-VECTOR is **dark-only** (§2 rule 9) and, from revision H, **warm**. The
-field is a dark greige with a brown undertone — never blue, never slate —
-and the palette is deliberately poor: warm neutrals plus two quiet hue
-families (caramel, terracotta). Warmth comes from the neutrals; the hues
-stay muted, matte, and sparse.
+VECTOR is **dark-only** (§2 rule 9) and **warm**. The field is a dark
+greige with a brown undertone — never blue, never slate — and the palette
+is deliberately poor: warm neutrals plus two quiet hue families (caramel,
+terracotta). Revision I pulls the tones **apart**: each neutral sits a full
+step from its neighbours so panels, chips and fills are unmistakably
+distinct from the page, and every band/zone value is an **opaque mix**
+(hex, not rgba) with a clear edge.
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#171411` | Page background |
-| `--surface` | `#1E1A16` | Section panels, app bar |
-| `--field` | `#29241F` | Form fields, meter tracks, overlays |
-| `--hairline` | `#342E27` | 1px structural rules, panel borders |
-| `--hairline-strong` | `#4E463C` | Emphasised rules (table heads, ghost-button borders) |
-| `--text` | `#EDE7DD` | Warm ivory — primary text and hero numerals |
-| `--text-2` | `#A89F92` | Secondary text, units |
-| `--text-3` | `#776E61` | Labels, axes, de-emphasis |
-| `--accent` | `#C9A47C` | Caramel — energy / plan / primary action |
-| `--accent-band` | `rgba(201,164,124,.12)` | Chart plan band — the only accent fill besides the primary button |
-| `--on-accent` | `#211A11` | Text on accent fills |
-| `--data` | `#D9CFBF` | Warm parchment — measured series; a neutral, the brightest stroke on screen |
-| `--amber` | `#B9905E` | Deep caramel — target markers, advisories (accent's darker step) |
-| `--red` | `#C08272` | Terracotta — violation / error |
-| `--now-marker` | `#A18B72` | Warm tan — NOW rules in charts |
+| `--bg` | `#110F0B` | Page background — deep warm near-black |
+| `--surface` | `#24201A` | Section panels, app bar — a full step up |
+| `--field` | `#322C24` | Form fields, chips, meter tracks — another full step |
+| `--hairline` | `#453D31` | 1px structural rules, panel borders |
+| `--hairline-strong` | `#665B48` | Emphasised rules (table heads, ghost-button borders) |
+| `--text` | `#F2ECE1` | Warm ivory — primary text and hero numerals |
+| `--text-2` | `#B5AB9A` | Secondary text, units |
+| `--text-3` | `#8A8070` | Labels, axes, de-emphasis |
+| `--accent` | `#DBA96F` | Caramel — energy / plan / primary action |
+| `--accent-band` | `#4E4029` | **Opaque** caramel mix — chart plan band |
+| `--on-accent` | `#221809` | Text on accent fills |
+| `--data` | `#F0E4CC` | Warm parchment — measured series; a neutral, the brightest stroke on screen |
+| `--amber` | `#BC8544` | Deep caramel — target markers, advisories (accent's darker step) |
+| `--red` | `#D07B5F` | Terracotta — violation / error |
+| `--now-marker` | `#B29066` | Warm tan — NOW rules in charts |
+| `--away` | `#6E5F4B` | Solid away-period pill on the schedule week instrument |
 
 Usage rules:
 
 - Hues (`--accent`, `--amber`, `--red`) colour **text, dots, ticks and rules
-  only** — never backgrounds. (Chart bands via `--accent-band` are the one
-  sanctioned fill.)
+  only** — never backgrounds. (Chart bands via `--accent-band` and the
+  schedule's `--away` pills are the sanctioned fills.)
+- **Fills are opaque.** Bands, zones, chips and pills use pre-mixed hex
+  values, never alpha washes — a fill must hold its own edge against the
+  surface beneath it.
 - New hues must stay inside the **warm band**: hue 15–45°, saturation
   30–45%, lightness 55–70% (HSL). Nothing vibrant, nothing cool, nothing
   candy — if a colour draws the eye harder than the hero numeral, mute it.
@@ -424,7 +435,7 @@ Stylistic changes only:
    terracotta at 9%; charging bands match the plan band.
 3. **Typography:** mini-headers use VECTOR micro-label style (11px uppercase
    `--text-3`); axis ticks tabular grotesque, not monospace.
-4. **No glow, no neon orange** — NOW marker is warm tan `--now-marker` (`#A18B72`).
+4. **No glow, no neon orange** — NOW marker is warm tan `--now-marker` (`#B29066`).
 5. **Price forecast page** bar instrument unchanged (§5.9). **Schedule** week
    instrument unchanged (§6.2).
 
@@ -480,7 +491,7 @@ Mockups: `mockups/overview.html`, `mockups/price-forecast.html`,
 Sections `01 — Week`, `02 — Departures`, `03 — Away`, `04 — Learned schedule`.
 The 7-day timeline becomes a quiet instrument: 7 hairline rows (Mon–Sun),
 vertical hairlines at 06/12/18 only, departures = 3px accent tick + Micro
-time label, away = flat `--text-3` @20% band, now = `--hairline-strong` rule.
+time label, away = solid `--away` pill (opaque, full-radius ends), now = `--hairline-strong` rule.
 Departure/away lists are §4.10 rows (day chips = plain text `Mon–Fri`, no
 capsule chips); add-forms per §4.9 revealed by a ghost `Add departure` button.
 Learned suggestions: rows with `Apply` Text buttons — no card soup.
@@ -565,6 +576,8 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 | Capsule SoC bar with zones + hatching | 8px meter, 2px min/target ticks |
 | Hairline-thin data strokes | 2.5–3px data lines — the boldest marks on screen |
 | Uniformly quiet pages where nothing leads | One large focal element per panel; labels recede |
+| Translucent zone washes that melt into the page | Opaque pre-mixed fills with clear edges (plan band `#4E4029`, away pills `#6E5F4B`) |
+| Background, panel and control in near-identical tones | A full tonal step per level: `#110F0B` → `#24201A` → `#322C24` |
 | Tri-zone price tinting (cheap/normal/expensive) | One accent plan band; price encodes itself by height |
 | `border-color: var(--accent)` on hover everywhere | Hover raises text colour only |
 | Sharp corners, mixed radii, badge chips | Soft consistent rounding: 16px panels, 10px controls, pill toggles |
@@ -662,3 +675,4 @@ Never end a design iteration without showing the user the new screenshots.
 | D | Status grid in §01, production three-zone SoC bar (thicker), two-plot chart-stack retained |
 | E–G | Plot colour/zone fixes, calmer pastels, variant parity, production-parity SoC bar |
 | H | Warm minimalism: two-hue caramel/terracotta palette on warm greige, 16/10px rounding, pill toggles, 76px hero, one focal element per panel, glow tokens zeroed (review feedback) |
+| I | Distinct tones: full-step neutral ladder, chroma up a notch, all band/zone fills opaque (no alpha washes), solid away pills, status chips on `--field`, 12px controls (review feedback) |
