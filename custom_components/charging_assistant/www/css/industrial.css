@@ -58,7 +58,9 @@
   --chart-zone-cheap: rgba(0, 212, 170, 0.06);
   --chart-zone-normal: transparent;
   --chart-zone-expensive: rgba(199, 92, 92, 0.07);
-  --chart-price-line: #8fb8ad;
+  /* Price curve — same hue the overview timeline draws (matches --chart-soc)
+     so the curve, legend swatch and every page stay in sync. */
+  --chart-price-line: #4fc3f7;
   --chart-charging-highlight: rgba(0, 212, 170, 0.16);
   --chart-away: #3a3f48;
   --chart-now-line: #ff7a59;

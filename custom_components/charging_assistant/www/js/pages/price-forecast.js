@@ -3,20 +3,8 @@
  * Electricity Price Forecast page — 48h bar chart, stats, charging windows.
  */
 
-import { formatPrice, formatTime, buildTimeLabels, mean, currencySymbol, priceCurrencyLabel, forecastAnchorMs } from '../utils.js';
-import {
-  CHART_FONT,
-  CHART_TICK_COLOR,
-  CHART_GRID_COLOR,
-  priceZoneThresholds,
-  buildPriceZoneBackground,
-  buildPriceStepLine,
-  buildChargingBands,
-  buildPriceChartLegend,
-  buildNowMarker,
-  computeNowX,
-  chargingIndices,
-} from '../chart-helpers.js';
+import { formatPrice, formatTime, mean, currencySymbol, priceCurrencyLabel, forecastAnchorMs } from '../utils.js';
+import { buildPriceChartLegend, buildUnifiedTimeline } from '../chart-helpers.js';
 
 // ── Stats helper ───────────────────────────────────────────────────────────
 
@@ -35,88 +23,17 @@ function priceKpiCard(label, value, currency, { valueClass = '' } = {}) {
     </div>`;
 }
 
-// ── Price line chart ───────────────────────────────────────────────────────
+// ── Price timeline chart ───────────────────────────────────────────────────
+// Rendered by the shared buildUnifiedTimeline (price-only mode) so it is
+// visually identical to the Overview's price plot: recorded history left of
+// the NOW marker, zone bands, charging bands, away/scheduled periods and
+// departure markers, all in the same colours.
 
-function buildPriceChart(prices, powerForecast, dtSeconds, currency = '€', startMs = Date.now()) {
-  const n = prices.length;
-  if (n === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
-
-  const validPrices = prices.filter(v => !isNaN(v));
+function buildPriceChart(state, validPrices) {
   if (validPrices.length === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
-
-  const W = 580, H = 360;
-  const padL = 52, padR = 12, padT = 20, padB = 40;
-  const chartW = W - padL - padR;
-  const chartH = H - padT - padB;
-
-  const zones = priceZoneThresholds(validPrices);
-  const { lo, hi, chartMax: maxP } = zones;
-  const avg = mean(validPrices) ?? 0;
-  const curLabel = priceCurrencyLabel(currency);
-
-  function yAt(p) { return padT + chartH - (Math.max(0, p) / maxP) * chartH; }
-  function xAt(i) { return padL + i * (chartW / n); }
-  function xLeft(i) { return xAt(i); }
-  function xRight(i) { return xAt(i) + barW; }
-  function xCenter(i) { return xAt(i) + barW / 2; }
-  const barW = chartW / n;
-
-  // Forecast index 0 sits at the backend's fixed grid boundary (startMs).
-  // Map the current time's fractional index through the same x pixel mapping.
-  const nowX = computeNowX({ startMs, stepSeconds: dtSeconds, n, xLeft, xRight });
-  const nowMarker = buildNowMarker({ nowX, yTop: padT, yBottom: padT + chartH, xMin: padL, xMax: W - padR });
-
-  const zoneBg = buildPriceZoneBackground(padL, W - padR, padT, chartH, yAt, lo, hi);
-
-  let yAxis = '';
-  const yTicks = 5;
-  for (let t = 0; t <= yTicks; t++) {
-    const val = (t / yTicks) * maxP;
-    const y   = yAt(val);
-    yAxis += `<text x="${padL - 6}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
-                font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
-                text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>
-              <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"
-                stroke="${CHART_GRID_COLOR}" stroke-width="0.5" stroke-dasharray="3,3" opacity="0.5"/>`;
-  }
-
-  const avgY = yAt(avg);
-  const avgLine = `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${W - padR}" y2="${avgY.toFixed(1)}"
-                     stroke="var(--text-secondary,#9aa0a8)" stroke-width="1" stroke-dasharray="4,4" opacity="0.7"/>
-                   <text x="${W - padR - 2}" y="${(avgY - 5).toFixed(1)}" font-size="${CHART_FONT.small}"
-                     fill="${CHART_TICK_COLOR}" text-anchor="end">avg</text>`;
-
-  const chargeIdx = chargingIndices(powerForecast, n);
-  const chargingBands = buildChargingBands(chargeIdx, xLeft, xRight, padT, padT + chartH);
-  const priceLine = buildPriceStepLine(prices, xLeft, xRight, yAt, n);
-
-  let xLabels = '';
-  const labels = buildTimeLabels(n, dtSeconds, startMs);
-  const step = Math.max(1, Math.round(n / 6));
-  for (let i = 0; i < n; i += step) {
-    const d   = new Date(labels[i]);
-    const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-    const bx  = xCenter(i);
-    xLabels += `<text x="${bx.toFixed(1)}" y="${H - 8}" font-size="${CHART_FONT.tick}"
-                  font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}" text-anchor="middle">${txt}</text>`;
-  }
-
-  const yLabel = `<text x="14" y="${(padT + chartH / 2).toFixed(1)}" font-size="${CHART_FONT.axis}" fill="${CHART_TICK_COLOR}"
-                    text-anchor="middle" transform="rotate(-90,14,${(padT + chartH / 2).toFixed(1)})">${curLabel}/kWh</text>`;
-
   return `
     ${buildPriceChartLegend()}
-    <svg class="chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
-         style="width:100%;height:auto;display:block;">
-      ${zoneBg}
-      ${chargingBands}
-      ${yAxis}
-      ${nowMarker}
-      ${avgLine}
-      ${priceLine}
-      ${xLabels}
-      ${yLabel}
-    </svg>
+    ${buildUnifiedTimeline(state, null, null, { plots: 'price', idPrefix: 'pf' })}
   `;
 }
 
@@ -264,7 +181,7 @@ function renderInto(container, state, conn) {
         <span style="font-size:11px;color:#6b7280;">${validPrices.length} steps</span>
       </div>
       <div class="card-body">
-        ${buildPriceChart(prices, powerForecast, dtSeconds, currency, anchorMs)}
+        ${buildPriceChart(state, validPrices)}
       </div>
     </div>
 

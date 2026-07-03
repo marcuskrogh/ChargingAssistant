@@ -4,15 +4,16 @@
  * "effect on the charging plan" view (WP-E).
  *
  * The effect view renders the plan the *current* controller parameters produce
- * (price plan + SoC trajectory, reusing the WP-C SVG helpers so it matches the
- * overview), plus plan KPIs and the central modelling inputs that shape it.
+ * (price plan + SoC trajectory, rendered by the shared buildUnifiedTimeline so
+ * it is identical to the Overview's Charging Plan card), plus plan KPIs and
+ * the central modelling inputs that shape it.
  * The cause→effect loop is: change a param → Save → Recalculate → the charts
  * and KPIs below re-render from freshly fetched state. No backend preview
  * command is used (recalculate-then-render keeps the backend untouched).
  */
 
 import { formatPrice, formatEnergy, currencySymbol, showToast } from '../utils.js';
-import { buildPlanForecastCharts, computePlanKpis } from '../chart-helpers.js';
+import { buildUnifiedTimeline, computePlanKpis } from '../chart-helpers.js';
 import { setPanelHash } from '../panel-hash.js';
 
 // ── Field definitions ──────────────────────────────────────────────────────
@@ -68,7 +69,10 @@ function buildEffectPanel(state) {
         <p style="font-size:11px;color:#9aa0a8;margin:0 0 12px;">
           Save parameters, then Recalculate to see the effect on the plan below.
         </p>
-        <div id="tuning-effect-charts">${buildPlanForecastCharts(state)}</div>
+        <div id="tuning-effect-charts">${buildUnifiedTimeline(state, null, null, {
+          idPrefix: 'tn',
+          emptyMessage: 'No forecast data yet. Save parameters, then Recalculate to compute a plan.',
+        })}</div>
       </div>
     </div>
   `;

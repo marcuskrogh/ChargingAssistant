@@ -1,9 +1,11 @@
 /**
  * chart-helpers.js
- * Shared price-chart utilities for overview and price-forecast pages.
+ * Shared chart utilities for every page that renders the charging plan.
+ * buildUnifiedTimeline() is the single plot renderer used by the Overview,
+ * Tuning and Price Forecast pages — change plot design there, once.
  */
 
-import { currencySymbol, buildTimeLabels, forecastAnchorMs } from './utils.js';
+import { currencySymbol, forecastAnchorMs } from './utils.js';
 
 /**
  * Chart label font sizes (viewBox units — these scale with the rendered SVG).
@@ -203,7 +205,7 @@ export function buildPriceZoneBackground(x1, x2, padT, chartH, yAt, lo, hi) {
  * Build a piecewise-constant (step) price line.
  * Horizontal segment per interval; vertical jump at boundaries.
  */
-export function buildPriceStepLine(prices, xLeft, xRight, yAt, n, strokeWidth = 2, strokeColor = 'var(--chart-price-line,#8fb8ad)') {
+export function buildPriceStepLine(prices, xLeft, xRight, yAt, n, strokeWidth = 2, strokeColor = 'var(--chart-price-line,#4fc3f7)') {
   let d = '';
   let drawing = false;
 
@@ -241,7 +243,7 @@ export function buildPriceStepLine(prices, xLeft, xRight, yAt, n, strokeWidth = 
  * @param {(p:number)=>number} yAt                - price→pixel mapping.
  * @returns {string} SVG path markup, or '' when no valid prices exist.
  */
-export function buildHistoryPriceStepLine(hist, endMs, xOf, yAt, strokeWidth = 2, strokeColor = 'var(--chart-price-line,#8fb8ad)') {
+export function buildHistoryPriceStepLine(hist, endMs, xOf, yAt, strokeWidth = 2, strokeColor = 'var(--chart-price-line,#4fc3f7)') {
   const pts = (Array.isArray(hist) ? hist : []).filter(h => !isNaN(h.price));
   if (pts.length === 0) return '';
   let d = '';
@@ -314,236 +316,6 @@ export function chargingIndices(powerForecast, n, threshold = 0.05) {
     if (!isNaN(pw) && pw > threshold) indices.push(i);
   }
   return indices;
-}
-
-/**
- * Build the battery SoC trajectory mini-chart (overview stacked forecast).
- * Y-axis at 0 / min / target / 100 %, reference lines, charging bands, filled trajectory.
- */
-export function buildSocTrajectoryChart({
-  socForecast,
-  powerForecast,
-  n,
-  xLeft,
-  xRight,
-  xCenter,
-  minSocPct,
-  targetSocPct,
-  horizon,
-  nowX = null,
-  W = 560,
-  padL = 44,
-  padR = 6,
-}) {
-  const SH = 200;
-  const sPadT = 16;
-  const sPadB = 12;
-  const sChartH = SH - sPadT - sPadB;
-  const chartBottom = sPadT + sChartH;
-
-  function socY(pct) {
-    return sPadT + sChartH - (Math.max(0, Math.min(100, pct)) / 100) * sChartH;
-  }
-
-  const socPts = [];
-  for (let i = 0; i < n; i++) {
-    const s = parseFloat(socForecast[i]);
-    if (!isNaN(s)) socPts.push(`${xCenter(i).toFixed(1)},${socY(s).toFixed(1)}`);
-  }
-  if (socPts.length < 2) return '';
-
-  const chargeIdx = chargingIndices(powerForecast, n);
-  const chargingBands = buildChargingBands(chargeIdx, xLeft, xRight, sPadT, chartBottom);
-
-  const firstX = xCenter(0);
-  const lastX = xCenter(socPts.length - 1);
-  const trajectoryFill = `<polygon points="${firstX.toFixed(1)},${chartBottom.toFixed(1)} ${socPts.join(' ')} ${lastX.toFixed(1)},${chartBottom.toFixed(1)}"
-      fill="var(--chart-soc)" fill-opacity="0.12" stroke="none"/>`;
-  const trajectoryLine = `<polyline points="${socPts.join(' ')}" fill="none"
-      stroke="var(--chart-soc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-
-  const minY = socY(minSocPct);
-  const tgtY = socY(targetSocPct);
-  const refLines = `
-    <line x1="${padL}" y1="${minY.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${minY.toFixed(1)}"
-          stroke="var(--alarm)" stroke-width="1.75" stroke-dasharray="5,4"/>
-    <text x="${(padL - 6).toFixed(1)}" y="${minY.toFixed(1)}" font-size="${CHART_FONT.axis}"
-          fill="var(--alarm)" text-anchor="end" dominant-baseline="middle">Min ${Math.round(minSocPct)}%</text>
-    <line x1="${padL}" y1="${tgtY.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${tgtY.toFixed(1)}"
-          stroke="var(--warning)" stroke-width="1.75" stroke-dasharray="5,4"/>
-    <text x="${(padL - 6).toFixed(1)}" y="${tgtY.toFixed(1)}" font-size="${CHART_FONT.axis}"
-          fill="var(--warning)" text-anchor="end" dominant-baseline="middle">Target ${Math.round(targetSocPct)}%</text>`;
-
-  const tickValues = [...new Set([0, minSocPct, targetSocPct, 100])].sort((a, b) => a - b);
-  let yTicks = '';
-  for (const pct of tickValues) {
-    const y = socY(pct);
-    yTicks += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${y.toFixed(1)}"
-                 stroke="var(--border)" stroke-width="1" opacity="0.35"/>`;
-    if (pct !== minSocPct && pct !== targetSocPct) {
-      yTicks += `<text x="${(padL - 6).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
-                   font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
-                   text-anchor="end" dominant-baseline="middle">${Math.round(pct)}%</text>`;
-    }
-  }
-
-  const horizonLabel = horizon ? `${horizon}h forecast` : 'Forecast';
-
-  // NOW marker drawn behind the trajectory (after gridlines), clipped to plot x-range.
-  const nowMarker = buildNowMarker({
-    nowX,
-    yTop: sPadT,
-    yBottom: chartBottom,
-    xMin: padL,
-    xMax: W - padR,
-  });
-
-  return `
-    <div class="chart-mini chart-mini--soc">
-      <div class="chart-mini__header">
-        <span class="chart-mini__title">Battery Level</span>
-        <span class="chart-mini__subtitle">${horizonLabel}</span>
-      </div>
-      <svg class="chart-svg chart-svg--soc" viewBox="0 0 ${W} ${SH}" xmlns="http://www.w3.org/2000/svg"
-           style="width:100%;height:${SH}px;display:block;overflow:visible;">
-        ${chargingBands}${yTicks}${nowMarker}${refLines}${trajectoryFill}${trajectoryLine}
-      </svg>
-    </div>`;
-}
-
-/**
- * Build the stacked price-plan + SoC-trajectory forecast charts from `state`.
- *
- * Returns the same `.chart-stack` markup the overview renders (price step-line
- * with zone background + charging bands + NOW marker, a shared mono time axis,
- * and the SoC trajectory chart). Shared so the Tuning "effect on plan" view
- * stays visually identical to the overview — same index→time→pixel mapping,
- * same WP-C helpers, same NOW marker. Returns a muted placeholder string when
- * no forecast data is present.
- *
- * @param {object} state - panel state with price_forecast/power_forecast/soc_forecast.
- * @returns {string} HTML string.
- */
-export function buildPlanForecastCharts(state) {
-  const currency      = currencySymbol(state);
-  const horizon       = state.horizon || 24;
-  const liveSoc       = state.soc != null ? Number(state.soc) : null;
-  const socForecast   = anchorSocForecastAtLive(
-    Array.isArray(state.soc_forecast) ? state.soc_forecast : [],
-    liveSoc != null && !isNaN(liveSoc) ? liveSoc : null,
-  );
-  const powerForecast = Array.isArray(state.power_forecast) ? state.power_forecast : [];
-  const priceForecast = Array.isArray(state.price_forecast) ? state.price_forecast : [];
-  const dtSeconds     = state.update_interval_s || 1800;
-
-  // Same display window as the overview timeline: horizon AND the configured
-  // plot_forecast_hours cap (Configuration → Display & Plots).
-  const n = Math.min(
-    horizon,
-    forecastCapSteps(state.plot_forecast_hours, dtSeconds * 1000),
-    Math.max(socForecast.length, priceForecast.length, 1),
-  );
-  if (n === 0 || (socForecast.length === 0 && priceForecast.length === 0)) {
-    return '<p style="color:#6b7280;font-size:12px;margin:0;">No forecast data yet. Save parameters, then Recalculate to compute a plan.</p>';
-  }
-
-  const W = 560, padR = 6;
-  const padL = 44;
-  const chartW = W - padL - padR;
-  const barW   = chartW / n;
-
-  function xLeft(i)   { return padL + i * barW; }
-  function xRight(i)  { return padL + (i + 1) * barW; }
-  function xCenter(i) { return padL + i * barW + barW / 2; }
-
-  const startMs = forecastAnchorMs(state);
-  const nowX = computeNowX({ startMs, stepSeconds: dtSeconds, n, xLeft, xRight });
-
-  const prices      = priceForecast.slice(0, n).map(Number);
-  const validPrices = prices.filter(v => !isNaN(v));
-  const zones    = validPrices.length ? priceZoneThresholds(validPrices) : null;
-  const maxPrice = zones?.chartMax ?? 0.5;
-  const avgPrice = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
-  const lo = zones?.lo ?? 0;
-  const hi = zones?.hi ?? 0;
-
-  // Shared X-axis time labels (rendered once, between the two charts)
-  const timeLabels = buildTimeLabels(n, dtSeconds, startMs);
-  const labelStep  = Math.max(1, Math.round(n / 6));
-  let xLabels = '';
-  for (let i = 0; i < n; i += labelStep) {
-    const d   = new Date(timeLabels[i]);
-    const txt = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-    const isNewDay = d.getHours() === 0 && d.getMinutes() === 0;
-    xLabels += `<text x="${xCenter(i).toFixed(1)}" y="16"
-      font-size="${CHART_FONT.tick}" font-family="var(--font-mono)"
-      fill="${isNewDay ? 'var(--text-secondary,#9aa0a8)' : CHART_TICK_COLOR}"
-      text-anchor="middle" font-weight="${isNewDay ? '600' : '400'}">${txt}</text>`;
-  }
-
-  // ── Chart 1: Price line + zone background ───────────────────────────────
-  const PH = 180, pPadT = 14, pPadB = 8;
-  const pChartH = PH - pPadT - pPadB;
-
-  function priceY(p) {
-    return pPadT + pChartH - (Math.max(0, p) / (maxPrice || 1)) * pChartH;
-  }
-
-  const zoneBg = zones
-    ? buildPriceZoneBackground(padL, W - padR, pPadT, pChartH, priceY, lo, hi)
-    : '';
-
-  const chargeIdx     = chargingIndices(powerForecast, n);
-  const chargingBands = buildChargingBands(chargeIdx, xLeft, xRight, pPadT, pPadT + pChartH);
-  const priceLine     = buildPriceStepLine(prices, xLeft, xRight, priceY, n);
-
-  let yTicks = '';
-  const yTickCount = 3;
-  for (let t = 0; t <= yTickCount; t++) {
-    const val = (t / yTickCount) * maxPrice;
-    const y   = priceY(val);
-    yTicks += `<text x="${(padL - 4).toFixed(1)}" y="${y.toFixed(1)}" font-size="${CHART_FONT.tick}"
-                font-family="var(--font-mono)" fill="${CHART_TICK_COLOR}"
-                text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>`;
-  }
-
-  const avgY    = priceY(avgPrice);
-  const avgLine = validPrices.length
-    ? `<line x1="${padL}" y1="${avgY.toFixed(1)}" x2="${(W - padR).toFixed(1)}" y2="${avgY.toFixed(1)}"
-         stroke="var(--text-secondary,#9aa0a8)" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/>
-       <text x="${(W - padR - 2).toFixed(1)}" y="${(avgY - 4).toFixed(1)}" font-size="${CHART_FONT.small}" fill="${CHART_TICK_COLOR}" text-anchor="end">avg</text>`
-    : '';
-
-  const priceNowMarker = buildNowMarker({
-    nowX, yTop: pPadT, yBottom: pPadT + pChartH, xMin: padL, xMax: W - padR,
-  });
-
-  const priceSvg = `
-    <div class="chart-mini" style="margin-bottom:0;">
-      <div class="chart-mini__header">
-        <span class="chart-mini__title">Price</span>
-        <span class="chart-mini__subtitle">${currency}/kWh</span>
-      </div>
-      ${buildPriceChartLegend()}
-      <svg class="chart-svg" viewBox="0 0 ${W} ${PH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${PH}px;display:block;overflow:visible;">
-        ${zoneBg}${chargingBands}${yTicks}${priceNowMarker}${avgLine}${priceLine}
-      </svg>
-    </div>`;
-
-  // Shared time axis between the two charts
-  const axisH = 20;
-  const axisSvg = `<svg class="chart-svg" viewBox="0 0 ${W} ${axisH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${axisH}px;display:block;">${xLabels}</svg>`;
-
-  // ── Chart 2: SoC trajectory ─────────────────────────────────────────────
-  const socSvg = buildSocTrajectoryChart({
-    socForecast, powerForecast, n,
-    xLeft, xRight, xCenter,
-    minSocPct: state.min_soc_pct ?? 20,
-    targetSocPct: state.target_soc_pct ?? 80,
-    horizon, nowX, W, padL, padR,
-  });
-
-  return `<div class="chart-stack">${priceSvg}${axisSvg}${socSvg}</div>`;
 }
 
 /**
@@ -974,20 +746,45 @@ function _timelineDepartureMarkers(constraints, xOf, plotL, plotR, yTop, yBottom
 }
 
 /**
- * Build the unified Overview timeline as stacked price + SoC plots on one
- * continuous time axis: recent history left of a NOW divider, the forecast
- * plan to its right. Charging bands and vertical markers are drawn in both
- * plots so the cheapest-price windows align with charging periods.
+ * Build the unified timeline as stacked price + SoC plots on one continuous
+ * time axis: recent history left of a NOW divider, the forecast plan to its
+ * right. Charging bands and vertical markers are drawn in both plots so the
+ * cheapest-price windows align with charging periods.
+ *
+ * This is THE plot renderer for every page that shows the plan — Overview,
+ * Tuning ("effect on plan") and Price Forecast all call it, so any design
+ * change made here applies everywhere at once. Options:
+ *   plots        - 'both' (default: price + SoC) or 'price' (price plot only,
+ *                  with its own labelled time axis — Price Forecast page).
+ *   idPrefix     - clip-path id prefix; give each page a unique one.
+ *   emptyMessage - text shown when no forecast data exists yet.
+ *
+ * `kpis`/`plan` (Overview's computeKpis/computePlanKpis outputs) are derived
+ * from `state` when not supplied, so other pages can call with just (state).
  *
  * Feature-detects `state.history`: when absent (e.g. the Node harness), the
  * domain starts at NOW (forecast-only, NOW at the left edge).
  *
  * @param {object} state
- * @param {object} kpis  - computeKpis(state)
- * @param {object} plan  - computePlanKpis(state)
+ * @param {object|null} kpis  - computeKpis(state)
+ * @param {object|null} plan  - computePlanKpis(state)
+ * @param {object} [opts]
  * @returns {string} HTML string.
  */
-export function buildUnifiedTimeline(state, kpis, plan) {
+export function buildUnifiedTimeline(state, kpis = null, plan = null, opts = {}) {
+  const {
+    plots = 'both',
+    idPrefix = 'ov',
+    emptyMessage = 'No forecast data yet. Waiting for the next update cycle…',
+  } = opts;
+  const priceOnly = plots === 'price';
+  if (!kpis) {
+    const s = Number(state.soc);
+    const p = Number(state.price_now);
+    kpis = { socPct: isNaN(s) ? null : s, priceNow: p };
+  }
+  if (!plan) plan = computePlanKpis(state);
+
   const horizon       = state.horizon || 24;
   const liveSoc       = kpis.socPct;
   const socForecast   = anchorSocForecastAtLive(
@@ -1012,9 +809,9 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     Math.max(socForecast.length, priceForecast.length, powerForecast.length, 1),
   );
 
-  // No forecast at all → muted placeholder (mirrors buildPlanForecastCharts).
+  // No forecast at all → muted placeholder.
   if (socForecast.length === 0 && priceForecast.length === 0 && powerForecast.length === 0) {
-    return '<p class="ov-empty">No forecast data yet. Waiting for the next update cycle…</p>';
+    return `<p class="ov-empty">${emptyMessage}</p>`;
   }
 
   const forecastEndMs = planStartMs + nFc * dtMs;
@@ -1086,10 +883,12 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   const avgPrice = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
 
   // ── Chart 1: Price (top) ───────────────────────────────────────────────
-  const PH = 154, pPadT = 14, pPadB = 10;
+  // Standalone (price-only) mode is taller and reserves bottom padding for
+  // its own time-axis labels; in stacked mode the SoC plot carries them.
+  const PH = priceOnly ? 240 : 154, pPadT = 14, pPadB = priceOnly ? 26 : 10;
   const pChartH = PH - pPadT - pPadB;
   const pPlotB = pPadT + pChartH;
-  const priceClipId = 'ovPriceClip';
+  const priceClipId = `${idPrefix}PriceClip`;
 
   function priceY(p) {
     return pPadT + pChartH - (Math.max(0, p) / (pMax || 1)) * pChartH;
@@ -1111,10 +910,10 @@ export function buildUnifiedTimeline(state, kpis, plan) {
   );
   const priceAway = _timelineAwayBands(constraints, xOf, pPadT, pPlotB);
   const priceLine = hasPrice
-    ? buildPriceStepLine(prices, xLeft, xRight, priceY, nFc, 2.5, 'var(--chart-soc)')
+    ? buildPriceStepLine(prices, xLeft, xRight, priceY, nFc, 2.5)
     : '';
   const histPriceLine = hasPrice
-    ? buildHistoryPriceStepLine(hist, nowMs, xOf, priceY, 2.5, 'var(--chart-soc)')
+    ? buildHistoryPriceStepLine(hist, nowMs, xOf, priceY, 2.5)
     : '';
 
   let priceYTicks = '';
@@ -1147,7 +946,7 @@ export function buildUnifiedTimeline(state, kpis, plan) {
 
   const priceXAxis = _timelineXAxis({
     plotL, plotR, domainStartMs, domainEndMs, xOf,
-    axisY: pPlotB, tickCount: xTickCount, withLabels: false,
+    axisY: pPlotB, tickCount: xTickCount, withLabels: priceOnly,
   });
 
   const priceLayers = `
@@ -1164,11 +963,13 @@ export function buildUnifiedTimeline(state, kpis, plan) {
       </svg>`
     : '';
 
-  // ── Chart 2: SoC (bottom) ─────────────────────────────────────────────
+  // ── Chart 2: SoC (bottom) — skipped entirely in price-only mode ───────
+  let socPlotSvg = '';
+  if (!priceOnly) {
   const SH = 192, sPadT = 4, sPadB = 20;
   const sChartH = SH - sPadT - sPadB;
   const sPlotB = sPadT + sChartH;
-  const socClipId = 'ovSocClip';
+  const socClipId = `${idPrefix}SocClip`;
 
   function socY(pct) {
     return sPadT + sChartH - (Math.max(0, Math.min(100, pct)) / 100) * sChartH;
@@ -1250,19 +1051,31 @@ export function buildUnifiedTimeline(state, kpis, plan) {
     </g>
     ${socGridlines}${socNowMarker}${socDepMarkers}${refLines}${socLines}${socXAxis}`;
 
-  const socPlotSvg = `<svg class="chart-svg chart-svg--soc ov-timeline-soc" viewBox="0 0 ${W} ${SH}"
+  socPlotSvg = `<svg class="chart-svg chart-svg--soc ov-timeline-soc" viewBox="0 0 ${W} ${SH}"
            xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
            style="width:100%;height:auto;max-height:${SH}px;display:block;overflow:visible;">
         ${socClipDef}${socLayers}
       </svg>`;
+  }
 
-  const timelinePanel = hasPrice
-    ? `
-    <div class="ov-timeline-panel">
+  const priceHeader = `
       <div class="chart-mini__header ov-timeline-header ov-timeline-header--price">
         <span class="chart-mini__title">Price</span>
         <span class="chart-mini__subtitle">${currency}/kWh</span>
-      </div>
+      </div>`;
+
+  const timelinePanel = priceOnly
+    ? (hasPrice
+      ? `
+    <div class="ov-timeline-panel">
+      ${priceHeader}
+      ${pricePlotSvg}
+    </div>`
+      : '<p class="ov-empty">No price data.</p>')
+    : hasPrice
+    ? `
+    <div class="ov-timeline-panel">
+      ${priceHeader}
       ${pricePlotSvg}
       <div class="chart-mini__header ov-timeline-header ov-timeline-header--soc">
         <span class="chart-mini__title">Battery Level</span>
