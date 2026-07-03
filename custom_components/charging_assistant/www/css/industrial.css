@@ -1880,6 +1880,16 @@ input[type="checkbox"].toggle:checked::after {
   border: 1px solid rgba(199, 92, 92, 0.6);
 }
 
+/* Responsive SVG charts — width tracks the card; height follows viewBox aspect ratio.
+   Do not cap max-height to the viewBox height: that pins rendered width at W (~620px)
+   on wide layouts and leaves empty space on both sides. */
+.chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
 /* SVG chart text — sized for mobile readability */
 .chart-svg text {
   font-family: var(--font-sans);
