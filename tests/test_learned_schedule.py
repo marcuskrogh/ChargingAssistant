@@ -27,7 +27,7 @@ async def _setup_with_heartbeat(coord: ChargingAssistantCoordinator):
         return MagicMock()
 
     with patch(
-        "custom_components.charging_assistant.coordinator.async_track_time_change",
+        "custom_components.charging_assistant.presence_orchestrator.async_track_time_change",
         side_effect=_capture_time_change,
     ):
         await coord.async_setup_listeners()
@@ -150,10 +150,10 @@ async def test_train_if_stale_skips_fresh_model():
         "version": MODEL_VERSION,
         "trained_at": (NOW - timedelta(hours=2)).isoformat(),
     }
-    coord.async_train_presence_model = AsyncMock()
+    coord._presence.async_train_presence_model = AsyncMock()
 
     await coord.async_train_presence_model_if_stale()
-    coord.async_train_presence_model.assert_not_awaited()
+    coord._presence.async_train_presence_model.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -166,10 +166,10 @@ async def test_train_if_stale_retrains_on_model_version_mismatch():
         "version": 1,   # pre-lock 30-min grid
         "trained_at": (NOW - timedelta(hours=1)).isoformat(),
     }
-    coord.async_train_presence_model = AsyncMock()
+    coord._presence.async_train_presence_model = AsyncMock()
 
     await coord.async_train_presence_model_if_stale()
-    coord.async_train_presence_model.assert_awaited_once()
+    coord._presence.async_train_presence_model.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -177,15 +177,15 @@ async def test_train_if_stale_retrains_old_or_missing_model():
     hass = _make_hass()
     entry = _make_entry()
     coord = ChargingAssistantCoordinator(hass, entry)
-    coord.async_train_presence_model = AsyncMock()
+    coord._presence.async_train_presence_model = AsyncMock()
 
     coord._presence_model = None
     await coord.async_train_presence_model_if_stale()
-    assert coord.async_train_presence_model.await_count == 1
+    assert coord._presence.async_train_presence_model.await_count == 1
 
     coord._presence_model = {"trained_at": (NOW - timedelta(days=3)).isoformat()}
     await coord.async_train_presence_model_if_stale()
-    assert coord.async_train_presence_model.await_count == 2
+    assert coord._presence.async_train_presence_model.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -205,7 +205,7 @@ async def test_presence_transition_listener_records_events():
         return MagicMock()
 
     with patch(
-        "custom_components.charging_assistant.coordinator.async_track_state_change_event",
+        "custom_components.charging_assistant.presence_orchestrator.async_track_state_change_event",
         side_effect=_capture,
     ):
         await coord.async_setup_listeners()

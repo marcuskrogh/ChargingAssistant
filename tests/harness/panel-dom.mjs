@@ -15,48 +15,113 @@ export const PANEL_PATH = join(
 );
 
 export const hashListeners = new Map();
+export const importMaps = new Map();
+export const headChildren = [];
 export let isConnected = true;
+export let currentHash = '#overview';
+
+export function makeClassList() {
+  const set = new Set();
+  return {
+    toggle(name, force) {
+      if (force === undefined) {
+        if (set.has(name)) {
+          set.delete(name);
+          return false;
+        }
+        set.add(name);
+        return true;
+      }
+      if (force) set.add(name);
+      else set.delete(name);
+      return set.has(name);
+    },
+    remove(name) {
+      set.delete(name);
+    },
+    add(name) {
+      set.add(name);
+    },
+    contains(name) {
+      return set.has(name);
+    },
+  };
+}
+
+export class FakeAnchor {
+  constructor(href) {
+    this._href = href;
+    this.classList = makeClassList();
+    this._listeners = {};
+  }
+
+  getAttribute(name) {
+    return name === 'href' ? this._href : null;
+  }
+
+  setAttribute() {}
+
+  addEventListener(type, fn) {
+    (this._listeners[type] = this._listeners[type] || []).push(fn);
+  }
+
+  click() {
+    (this._listeners.click || []).forEach((fn) => fn({ preventDefault() {} }));
+  }
+}
+
+export const NAV_HREFS = [
+  '#overview',
+  '#schedule',
+  '#price-forecast',
+  '#statistics',
+  '#tuning',
+  '#configuration',
+];
 
 export function setConnected(panel, connected) {
   isConnected = connected;
   if (panel) panel._connected = connected;
 }
 
-export function createShadowRoot() {
+export function setGlobalConnected(connected) {
+  isConnected = connected;
+}
+
+export function createShadowRoot({ navLinks = false } = {}) {
   const elements = new Map();
+  const links = navLinks ? NAV_HREFS.map((href) => new FakeAnchor(href)) : [];
   const makeNode = (id) => ({
     innerHTML: '',
     id,
     appendChild() {},
-    classList: {
-      _classes: new Set(),
-      toggle(name, force) {
-        if (force === undefined) {
-          if (this._classes.has(name)) this._classes.delete(name);
-          else this._classes.add(name);
-        } else if (force) {
-          this._classes.add(name);
-        } else {
-          this._classes.delete(name);
-        }
-        return this._classes.has(name);
-      },
-      remove(name) {
-        this._classes.delete(name);
-      },
-    },
+    classList: makeClassList(),
     setAttribute() {},
     addEventListener() {},
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
   });
   return {
+    _links: links,
     innerHTML: '',
+    set innerHTML(v) {
+      this._html = v;
+    },
+    get innerHTML() {
+      return this._html ?? '';
+    },
     getElementById(id) {
       if (!elements.has(id)) {
         elements.set(id, makeNode(id));
       }
       return elements.get(id);
     },
-    querySelectorAll() {
+    querySelectorAll(sel) {
+      if (navLinks && sel === '.panel-nav__link') return links;
       return [];
     },
     querySelector() {
@@ -66,9 +131,11 @@ export function createShadowRoot() {
 }
 
 export class MockElement {
-  constructor() {
-    this.shadowRoot = createShadowRoot();
-    this._connected = true;
+  constructor({ navLinks = false, connected = true, requireParentNode = false } = {}) {
+    this.shadowRoot = createShadowRoot({ navLinks });
+    this._connected = connected;
+    this._requireParentNode = requireParentNode;
+    this.parentNode = null;
   }
 
   attachShadow() {
@@ -76,7 +143,9 @@ export class MockElement {
   }
 
   get isConnected() {
-    return isConnected && this._connected;
+    if (!isConnected || !this._connected) return false;
+    if (this._requireParentNode) return this.parentNode != null;
+    return true;
   }
 
   appendChild() {}
@@ -146,8 +215,31 @@ export class MockConnection {
 export function installPanelGlobals({
   panelVersion = '11',
   documentExtras = {},
+  trackImportMaps = false,
+  reactiveHash = false,
+  navLinks = false,
+  remountMode = false,
 } = {}) {
-  globalThis.HTMLElement = MockElement;
+  hashListeners.clear();
+  if (trackImportMaps) {
+    importMaps.clear();
+    headChildren.length = 0;
+  }
+  if (reactiveHash) {
+    currentHash = '';
+  }
+
+  class HarnessElement extends MockElement {
+    constructor() {
+      super({
+        navLinks,
+        connected: !remountMode,
+        requireParentNode: remountMode,
+      });
+    }
+  }
+
+  globalThis.HTMLElement = HarnessElement;
   const definedElements = new Map();
   globalThis.customElements = {
     _defs: definedElements,
@@ -158,11 +250,16 @@ export function installPanelGlobals({
       return definedElements.get(name);
     },
   };
-  globalThis.document = {
+
+  const baseDocument = {
     currentScript: {
       src: `/ha-charging-assistant-panel/charging-assistant-panel.js?v=${panelVersion}`,
     },
-    head: { prepend() {} },
+    head: {
+      prepend(node) {
+        if (trackImportMaps) headChildren.unshift(node);
+      },
+    },
     createElement(tag) {
       if (tag === 'ha-menu-button') {
         return new MockMenuButton();
@@ -170,16 +267,78 @@ export function installPanelGlobals({
       if (tag === 'app-toolbar') {
         return new MockElement();
       }
-      return new MockElement();
+      if (trackImportMaps && tag === 'script') {
+        return {
+          id: '',
+          type: '',
+          dataset: {},
+          textContent: '',
+          remove() {
+            importMaps.delete(this.id);
+          },
+        };
+      }
+      if (tag === 'script') {
+        return { dataset: {}, remove() {} };
+      }
+      return new MockElement({ navLinks });
     },
-    getElementById() {
+    getElementById(id) {
+      if (trackImportMaps) return importMaps.get(id) ?? null;
       return null;
     },
+    body: { appendChild() {} },
     ...documentExtras,
   };
+
+  if (trackImportMaps) {
+    const origCreateElement = baseDocument.createElement.bind(baseDocument);
+    baseDocument.createElement = (tag) => {
+      const el = origCreateElement(tag);
+      if (tag === 'script') {
+        Object.defineProperty(el, 'id', {
+          get() {
+            return this._id ?? '';
+          },
+          set(v) {
+            this._id = v;
+            if (v) importMaps.set(v, this);
+          },
+        });
+        Object.defineProperty(el, 'textContent', {
+          get() {
+            return this._text ?? '';
+          },
+          set(v) {
+            this._text = v;
+          },
+        });
+      }
+      return el;
+    };
+  }
+
+  globalThis.document = baseDocument;
+
+  const location = reactiveHash
+    ? {
+        get hash() {
+          return currentHash;
+        },
+        set hash(v) {
+          const normalized = v.startsWith('#') ? v : `#${v}`;
+          if (currentHash === normalized) return;
+          currentHash = normalized;
+          (hashListeners.get('hashchange') || []).forEach((fn) => fn());
+        },
+        pathname: '/ha-charging-assistant',
+        search: '',
+      }
+    : { hash: '#overview' };
+
   globalThis.window = {
     innerWidth: 1200,
-    location: { hash: '#overview' },
+    location,
     addEventListener(type, fn) {
       const list = hashListeners.get(type) ?? [];
       list.push(fn);
@@ -195,8 +354,15 @@ export function installPanelGlobals({
   };
 }
 
-export function loadPanelClass() {
-  const panelSource = readFileSync(PANEL_PATH, 'utf8');
+export function loadPanelClass({ patchBasePath = false } = {}) {
+  let panelSource = readFileSync(PANEL_PATH, 'utf8');
+  if (patchBasePath) {
+    const wwwDir = join(ROOT, 'custom_components/charging_assistant/www');
+    panelSource = panelSource.replace(
+      "const BASE_PATH = '/ha-charging-assistant-panel';",
+      `const BASE_PATH = ${JSON.stringify(`file://${wwwDir}`)};`,
+    );
+  }
   const panelModule = new Function(
     'customElements',
     'HTMLElement',
@@ -215,6 +381,39 @@ export function loadPanelClass() {
     throw new Error('panel script must register ha-charging-assistant-panel');
   }
   return PanelClass;
+}
+
+export function mountLikeHaPanelCustom(PanelClass, hass) {
+  const panel = new PanelClass();
+  panel._boot = async function boot() {
+    if (!this.isConnected || !this._hass) return;
+    this._conn = new MockConnection(this._hass);
+    this._router = new MockRouter();
+    this._router._started = true;
+    this.shadowRoot.innerHTML = '<div id="overview-page">OVERVIEW</div>';
+    this._booting = false;
+  };
+  panel.setProperties({ hass, narrow: false, panel: { title: 'Charging Assistant' } });
+  const parent = { child: null };
+  parent.appendChild = (child) => {
+    parent.child = child;
+    child.parentNode = parent;
+    child._connected = true;
+    child.connectedCallback();
+  };
+  parent.removeChild = (child) => {
+    child.disconnectedCallback();
+    child.parentNode = null;
+    child._connected = false;
+    parent.child = null;
+  };
+  parent.appendChild(panel);
+  return { panel, parent };
+}
+
+export async function bootWithMocks(panel) {
+  panel._ensureBooted();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 export { assert };

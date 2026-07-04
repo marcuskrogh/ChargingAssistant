@@ -11,10 +11,7 @@ import numpy as np
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import (
-    async_track_state_change_event,
-    async_track_time_change,
-)
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as ha_dt
 
@@ -48,7 +45,6 @@ from .const import (
     CONF_PERSISTED_SCHEDULES,
     CONF_PERSISTED_SKIP_DATES,
     CONF_PERSISTED_SCHEDULE_SKIPS,
-    CONF_SCHEDULE_ID,
     CONF_PLOT_FORECAST_HOURS,
     CONF_PLOT_HISTORY_HOURS,
     CONF_PRICE_ENTITY,
@@ -84,18 +80,15 @@ from .const import (
     DEFAULT_TARGET_SOC,
     DEFAULT_UPDATE_INTERVAL,
     HISTORY_BUFFER_SIZE,
-    LEARNING_MIN_COVERAGE,
-    LEARNING_MIN_DAYS,
-    LEARNING_TRAIN_HOUR,
-    LEARNING_TRAIN_MINUTE,
+
 )
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
 from .electricity_price import build_price_forecast
 from .entity_io import EntityIO
 from .history_store import PlotHistoryStore
-from .presence_log import PresenceLog, PresenceModelStore, parse_event_ts
-from .schedule_learner import MODEL_VERSION, suggest_schedules, train_model
+from .presence_orchestrator import PresenceOrchestrator
+from .schedule_store import ScheduleStore
 from .statistics import (
     compute_all_period_stats,
     local_date_str,
@@ -112,14 +105,7 @@ from .schedule_engine import (
     resolve_next_departure as engine_resolve_next_departure,
     resolve_upcoming_departures as engine_resolve_upcoming_departures,
 )
-from .schedule_model import (
-    is_schedule_skipped,
-    migrate_schedules,
-    migrate_skip_dates,
-    needs_migration,
-    schedule_occurrences,
-    validate_schedule,
-)
+from .schedule_model import schedule_occurrences
 from .panel_state import build_panel_state
 from .time_utils import parse_iso_timestamp
 
@@ -178,24 +164,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._min_soc_pct: float = float(_get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
         self._car_max_soc_pct: float = float(_get(CONF_CAR_MAX_SOC, DEFAULT_CAR_MAX_SOC))
         self._smart_charging_enabled: bool = bool(_get(CONF_SMART_CHARGING_ENABLED, DEFAULT_SMART_CHARGING_ENABLED))
-        raw_schedules = list(_get(CONF_PERSISTED_SCHEDULES, []) or [])
-        migrated = False
-        if needs_migration(raw_schedules):
-            self._schedules: List[Dict] = migrate_schedules(raw_schedules)
-            migrated = True
-        else:
-            self._schedules = [validate_schedule(s) for s in raw_schedules]
-        raw_skips = _get(CONF_PERSISTED_SCHEDULE_SKIPS, None)
-        self._schedule_skip_dates: List[str] = list(_get(CONF_PERSISTED_SKIP_DATES, []) or [])
-        if raw_skips is not None:
-            self._schedule_skips: List[Dict] = list(raw_skips)
-        elif self._schedule_skip_dates:
-            schedule_ids = [s[CONF_SCHEDULE_ID] for s in self._schedules if CONF_SCHEDULE_ID in s]
-            self._schedule_skips = migrate_skip_dates(self._schedule_skip_dates, schedule_ids)
-            migrated = True
-        else:
-            self._schedule_skips = []
-        self._needs_persist_migration = migrated
+        self._schedule_store = ScheduleStore.from_entry_data(_get)
         self._plot_history_hours: float = float(_get(CONF_PLOT_HISTORY_HOURS, DEFAULT_PLOT_HISTORY_HOURS))
         self._plot_forecast_hours: float = float(_get(CONF_PLOT_FORECAST_HOURS, DEFAULT_PLOT_FORECAST_HOURS))
 
@@ -269,12 +238,12 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
         # Self-learning schedule prediction: long-horizon plugged-in log plus
         # the nightly-trained weekly presence model.
-        self._presence_log = PresenceLog(hass, entry.entry_id)
-        self._presence_model_store = PresenceModelStore(hass, entry.entry_id)
-        self._presence_model: Optional[Dict[str, Any]] = None
-        self._unsub_presence_sensor: Optional[Callable[[], None]] = None
-        self._unsub_presence_heartbeat: Optional[Callable[[], None]] = None
-        self._unsub_nightly_training: Optional[Callable[[], None]] = None
+        self._presence = PresenceOrchestrator(
+            hass,
+            entry.entry_id,
+            car_connected_sensor=self._car_connected_sensor,
+            target_soc_pct=self._target_soc_pct,
+        )
 
         # Build battery model and MPC controller
         self._battery = self._build_battery()
@@ -291,8 +260,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             name=f"charging_assistant_{entry.entry_id}",
             update_interval=timedelta(seconds=self._update_interval_s),
         )
-        if self._needs_persist_migration:
+        if self._schedule_store.needs_persist_migration:
             self._persist_entry_state()
+        self._presence.set_read_presence_sample(self._read_presence_sample)
 
     # ------------------------------------------------------------------
     # Properties
@@ -302,6 +272,47 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     def advisory_mode(self) -> bool:
         """True when no charger entity is configured — MPC runs but no hardware is controlled."""
         return not bool(self._charger_entity)
+
+    # Backward-compatible aliases used by tests and panel_state.
+    @property
+    def _schedules(self) -> List[Dict]:
+        return self._schedule_store.schedules
+
+    @_schedules.setter
+    def _schedules(self, value: List[Dict]) -> None:
+        self._schedule_store.schedules = value
+
+    @property
+    def _schedule_skips(self) -> List[Dict]:
+        return self._schedule_store.schedule_skips
+
+    @_schedule_skips.setter
+    def _schedule_skips(self, value: List[Dict]) -> None:
+        self._schedule_store.schedule_skips = value
+
+    @property
+    def _schedule_skip_dates(self) -> List[str]:
+        return self._schedule_store.schedule_skip_dates
+
+    @_schedule_skip_dates.setter
+    def _schedule_skip_dates(self, value: List[str]) -> None:
+        self._schedule_store.schedule_skip_dates = value
+
+    @property
+    def _presence_log(self):
+        return self._presence.log
+
+    @property
+    def _presence_model_store(self):
+        return self._presence.model_store
+
+    @property
+    def _presence_model(self) -> Optional[Dict[str, Any]]:
+        return self._presence.model
+
+    @_presence_model.setter
+    def _presence_model(self, value: Optional[Dict[str, Any]]) -> None:
+        self._presence.model = value
 
     # ------------------------------------------------------------------
     # Entity listeners
@@ -321,8 +332,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 last_soc = loaded[-1].get("soc")
                 if isinstance(last_soc, (int, float)):
                     self._current_soc_pct = float(last_soc)
-        await self._presence_log.async_load()
-        self._presence_model = await self._presence_model_store.async_load()
+        await self._presence.async_load()
         self._daily_stats = await self._statistics_store.async_load()
         self._rebuild_daily_statistics()
 
@@ -361,30 +371,20 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         """Flush runtime and store-backed state (called on integration unload)."""
         self._persist_entry_state()
         await self._history_store.async_save_now(list(self._history))
-        await self._presence_log.async_save_now()
+        await self._presence.async_save_now()
         await self._statistics_store.async_save_now(self._daily_stats)
 
     async def async_setup_listeners(self) -> None:
         """Register entity listeners so late-loading integrations are picked up."""
         self._async_setup_price_entity_listener()
-        self._async_setup_presence_listener()
-        self._async_setup_presence_heartbeat()
-        self._async_setup_nightly_training()
+        self._presence.setup_listeners()
 
     def async_shutdown_listeners(self) -> None:
         """Remove entity listeners on unload."""
         if self._unsub_price_entity:
             self._unsub_price_entity()
             self._unsub_price_entity = None
-        if self._unsub_presence_sensor:
-            self._unsub_presence_sensor()
-            self._unsub_presence_sensor = None
-        if self._unsub_presence_heartbeat:
-            self._unsub_presence_heartbeat()
-            self._unsub_presence_heartbeat = None
-        if self._unsub_nightly_training:
-            self._unsub_nightly_training()
-            self._unsub_nightly_training = None
+        self._presence.shutdown_listeners()
 
     def _async_setup_price_entity_listener(self) -> None:
         """Refresh when the configured price entity becomes available or changes."""
@@ -406,70 +406,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self.hass,
             [self._price_entity],
             _on_price_entity_changed,
-        )
-
-    def _async_setup_presence_listener(self) -> None:
-        """Record plugged-in transitions the moment the sensor flips."""
-        if self._unsub_presence_sensor:
-            self._unsub_presence_sensor()
-            self._unsub_presence_sensor = None
-
-        if not self._car_connected_sensor:
-            return
-
-        @callback
-        def _on_plugged_changed(event) -> None:
-            new_state = event.data.get("new_state")
-            if new_state is None or new_state.state in ("unknown", "unavailable"):
-                return
-            self._presence_log.record(new_state.state == "on", ha_dt.now())
-
-        self._unsub_presence_sensor = async_track_state_change_event(
-            self.hass,
-            [self._car_connected_sensor],
-            _on_plugged_changed,
-        )
-
-    def _async_setup_presence_heartbeat(self) -> None:
-        """Sample the plugged-in state on the locked quarter-hour grid.
-
-        The heartbeat runs at exactly 00:00, 00:15, 00:30, ... wall-clock —
-        the same fixed grid the learner reconstructs and predicts on —
-        independent of the (configurable) MPC update cadence. Only real
-        sensor readings are logged, so HA-offline periods stay visible as
-        gaps instead of being extrapolated.
-        """
-        if self._unsub_presence_heartbeat:
-            return
-
-        @callback
-        def _on_presence_heartbeat(_now) -> None:
-            sample = self._read_presence_sample()
-            if sample is not None:
-                self._presence_log.record(sample, ha_dt.now())
-
-        self._unsub_presence_heartbeat = async_track_time_change(
-            self.hass,
-            _on_presence_heartbeat,
-            minute=[0, 15, 30, 45],
-            second=0,
-        )
-
-    def _async_setup_nightly_training(self) -> None:
-        """Retrain the presence model every night so it tracks schedule dynamics."""
-        if self._unsub_nightly_training:
-            return
-
-        @callback
-        def _on_nightly_training(_now) -> None:
-            self.hass.async_create_task(self.async_train_presence_model())
-
-        self._unsub_nightly_training = async_track_time_change(
-            self.hass,
-            _on_nightly_training,
-            hour=LEARNING_TRAIN_HOUR,
-            minute=LEARNING_TRAIN_MINUTE,
-            second=0,
         )
 
     async def async_schedule_price_retry(self) -> None:
@@ -816,109 +752,52 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._persist_entry_state()
 
     def get_schedules(self) -> List[Dict]:
-        return [validate_schedule(s) for s in self._schedules]
+        return self._schedule_store.get_schedules()
 
     def get_schedule_skips(self) -> List[Dict]:
-        return list(self._schedule_skips)
+        return self._schedule_store.get_schedule_skips()
 
     def get_schedule_skip_dates(self) -> List[str]:
-        return list(self._schedule_skip_dates)
+        return self._schedule_store.get_schedule_skip_dates()
 
     def save_schedules(self, schedules: List[Dict]) -> None:
-        self._schedules = [validate_schedule(s) for s in schedules]
+        self._schedule_store.save_schedules(schedules)
         self._persist_entry_state()
 
     def skip_schedule_for_date(self, date_str: str) -> None:
-        """Skip all schedules for a calendar day (legacy global API)."""
-        for sched in self._schedules:
-            sid = sched.get(CONF_SCHEDULE_ID)
-            if sid and not is_schedule_skipped(sid, date_str, self._schedule_skips):
-                self._schedule_skips.append({"schedule_id": sid, "date": date_str})
-        if date_str not in self._schedule_skip_dates:
-            self._schedule_skip_dates.append(date_str)
-            self._schedule_skip_dates.sort()
-        self._schedule_skips.sort(key=lambda x: (x["date"], x["schedule_id"]))
+        self._schedule_store.skip_schedule_for_date(date_str)
         self._persist_entry_state()
 
     def resume_schedule_for_date(self, date_str: str) -> None:
-        """Re-enable all schedules for a previously skipped day (legacy global API)."""
-        self._schedule_skips = [
-            s for s in self._schedule_skips if s.get("date") != date_str
-        ]
-        if date_str in self._schedule_skip_dates:
-            self._schedule_skip_dates.remove(date_str)
+        self._schedule_store.resume_schedule_for_date(date_str)
         self._persist_entry_state()
 
     def skip_schedule_occurrence(self, schedule_id: str, date_str: str) -> None:
-        """Skip a single schedule occurrence on a calendar day."""
-        if not is_schedule_skipped(schedule_id, date_str, self._schedule_skips):
-            self._schedule_skips.append({"schedule_id": schedule_id, "date": date_str})
-            self._schedule_skips.sort(key=lambda x: (x["date"], x["schedule_id"]))
+        if self._schedule_store.skip_schedule_occurrence(schedule_id, date_str):
             self._persist_entry_state()
 
     def resume_schedule_occurrence(self, schedule_id: str, date_str: str) -> None:
-        """Re-enable a single schedule occurrence on a calendar day."""
-        before = len(self._schedule_skips)
-        self._schedule_skips = [
-            s for s in self._schedule_skips
-            if not (s.get("schedule_id") == schedule_id and s.get("date") == date_str)
-        ]
-        if len(self._schedule_skips) != before:
+        if self._schedule_store.resume_schedule_occurrence(schedule_id, date_str):
             self._persist_entry_state()
 
     # ------------------------------------------------------------------
-    # Self-learning schedule prediction
+    # Self-learning schedule prediction (delegated to presence_orchestrator)
     # ------------------------------------------------------------------
 
     async def async_train_presence_model_if_stale(self, max_age_hours: float = 24.0) -> None:
-        """Train at startup when the persisted model is missing or outdated."""
-        model = self._presence_model
-        if model and model.get("version") == MODEL_VERSION:
-            trained_at = parse_event_ts(model.get("trained_at"))
-            if trained_at is not None:
-                age_h = (ha_dt.now() - trained_at).total_seconds() / 3600.0
-                if age_h < max_age_hours:
-                    return
-        try:
-            await self.async_train_presence_model()
-        except Exception as exc:
-            _LOGGER.warning("Charging Assistant: startup model training failed: %s", exc)
+        await self._presence.async_train_presence_model_if_stale(max_age_hours)
 
     async def async_train_presence_model(self) -> Dict[str, Any]:
-        """Retrain the weekly presence model from the event log and persist it."""
-        events = self._presence_log.events()
-        now = ha_dt.now()
-        model = await self.hass.async_add_executor_job(train_model, events, now)
-        self._presence_model = model
-        await self._presence_model_store.async_save(model)
-        _LOGGER.debug(
-            "Charging Assistant: presence model trained (status=%s, samples=%s)",
-            model.get("status"),
-            model.get("num_samples"),
-        )
-        return model
+        return await self._presence.async_train_presence_model()
 
     def get_learned_schedule(self) -> Dict[str, Any]:
-        """Learned-schedule payload for the panel: model status + suggestions."""
-        model = self._presence_model
-        suggestions: List[Dict[str, Any]] = []
-        if model and model.get("ready"):
-            suggestions = suggest_schedules(model, target_soc=self._target_soc_pct)
-        return {
-            "available": bool(self._car_connected_sensor),
-            "model": model,
-            "suggestions": suggestions,
-            "log": self._presence_log.stats(ha_dt.now()),
-            "min_days": LEARNING_MIN_DAYS,
-            "min_coverage": LEARNING_MIN_COVERAGE,
-        }
+        self._presence.update_target_soc_pct(self._target_soc_pct)
+        return self._presence.get_learned_schedule()
 
     def _persist_entry_state(self) -> None:
         """Write schedules and runtime UI state back to the config entry."""
         persist_entry_fields(self.hass, self._entry, {
-            CONF_PERSISTED_SCHEDULES: list(self._schedules),
-            CONF_PERSISTED_SCHEDULE_SKIPS: list(self._schedule_skips),
-            CONF_PERSISTED_SKIP_DATES: list(self._schedule_skip_dates),
+            **self._schedule_store.persist_fields(),
             CONF_DEPARTURE_TIME: (
                 self._departure_time.isoformat() if self._departure_time else None
             ),
@@ -950,7 +829,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._async_setup_price_entity_listener()
 
         if effects.rebind_presence_listener:
-            self._async_setup_presence_listener()
+            self._presence.update_car_connected_sensor(self._car_connected_sensor)
+            self._presence.setup_listeners()
 
         self._controller.update_config(
             horizon=self._horizon,
@@ -959,6 +839,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             time_penalty=self._time_penalty,
         )
 
+        self._presence.update_target_soc_pct(self._target_soc_pct)
         self._entities.update_config(**build_entity_io_kwargs(self))
 
     def get_panel_state(self) -> Dict[str, Any]:

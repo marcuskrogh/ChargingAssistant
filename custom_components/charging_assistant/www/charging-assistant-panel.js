@@ -63,6 +63,7 @@ function _ensureImportMap(version) {
         '../kpi-engine.js': tag('/js/kpi-engine.js'),
         '../panel-hash.js': tag('/js/panel-hash.js'),
         '../ui-smart-charging.js': tag('/js/ui-smart-charging.js'),
+        '../overview-schedule-today.js': tag('/js/overview-schedule-today.js'),
         './overview.js': tag('/js/pages/overview.js'),
       },
       [`${BASE_PATH}/js/`]: {
