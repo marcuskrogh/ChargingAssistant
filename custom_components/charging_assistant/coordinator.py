@@ -19,7 +19,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as ha_dt
 
 from .config_persistence import persist_entry_fields
-from .config_validation import normalize_config_value
+from .config_runtime import apply_config_updates, build_config_snapshot, build_entity_io_kwargs
 from .const import (
     ATTR_CAR_CONNECTED,
     ATTR_CHARGING_POWER,
@@ -933,100 +933,23 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         })
 
     def get_config(self) -> Dict[str, Any]:
-        return {
-            "ev_name": self._ev_name,
-            "battery_capacity": self._battery_capacity,
-            "max_charge_power": self._max_charge_power,
-            "min_charge_power": self._min_charge_power,
-            "charge_efficiency": self._charge_efficiency,
-            "charger_type": self._charger_type,
-            "charger_entity": self._charger_entity,
-            "soc_sensor": self._soc_sensor,
-            "car_connected_sensor": self._car_connected_sensor,
-            "price_entity": self._price_entity,
-            "price_net_tariff": self._price_net_tariff,
-            "price_spot_surcharge": self._price_spot_surcharge,
-            "currency": self._currency,
-            "target_soc": self._target_soc_pct,
-            "min_soc": self._min_soc_pct,
-            "car_max_soc": self._car_max_soc_pct,
-            "grid_limit": self._grid_limit,
-            "departure_penalty": self._departure_penalty,
-            "time_penalty": self._time_penalty,
-            "update_interval": self._update_interval_s,
-            "horizon": self._horizon,
-            "plot_history_hours": self._plot_history_hours,
-            "plot_forecast_hours": self._plot_forecast_hours,
-        }
+        return build_config_snapshot(self)
 
     def update_config(self, updates: Dict[str, Any]) -> None:
-        mapping = {
-            "price_entity": ("_price_entity", str),
-            "price_net_tariff": ("_price_net_tariff", float),
-            "price_spot_surcharge": ("_price_spot_surcharge", float),
-            "currency": ("_currency", str),
-            "target_soc": ("_target_soc_pct", float),
-            "min_soc": ("_min_soc_pct", float),
-            "car_max_soc": ("_car_max_soc_pct", float),
-            "grid_limit": ("_grid_limit", float),
-            "departure_penalty": ("_departure_penalty", float),
-            "time_penalty": ("_time_penalty", float),
-            "update_interval": ("_update_interval_s", int),
-            "horizon": ("_horizon", int),
-            "plot_history_hours": ("_plot_history_hours", float),
-            "plot_forecast_hours": ("_plot_forecast_hours", float),
-            # Vehicle / sensor configuration (managed from the panel)
-            "ev_name": ("_ev_name", str),
-            "charger_entity": ("_charger_entity", str),
-            "soc_sensor": ("_soc_sensor", str),
-            "car_connected_sensor": ("_car_connected_sensor", str),
-            "battery_capacity": ("_battery_capacity", float),
-            "max_charge_power": ("_max_charge_power", float),
-            "min_charge_power": ("_min_charge_power", float),
-            "charge_efficiency": ("_charge_efficiency", float),
-            "charger_type": ("_charger_type", str),
-        }
-        # Fields that require a fresh battery model when changed
-        # (charger_type caps the effective max charging power)
-        battery_keys = {
-            "battery_capacity", "max_charge_power", "min_charge_power",
-            "charge_efficiency", "min_soc", "car_max_soc", "update_interval",
-            "charger_type",
-        }
-        rebuild_battery = False
-        reschedule_interval = False
-        rebind_price_listener = False
-        rebind_presence_listener = False
-        for key, value in updates.items():
-            if key in mapping:
-                attr, cast = mapping[key]
-                normalized = normalize_config_value(key, value)
-                setattr(self, attr, cast(normalized))
-                if key in battery_keys:
-                    rebuild_battery = True
-                if key == "update_interval":
-                    reschedule_interval = True
-                if key == "price_entity":
-                    rebind_price_listener = True
-                if key == "car_connected_sensor":
-                    rebind_presence_listener = True
+        effects = apply_config_updates(self, updates)
 
-        # Entity-ID changes (charger/SoC/plugged-in) take effect automatically:
-        # the read helpers resolve them live from the updated attributes on the
-        # next refresh. Battery capacity / power limits / efficiency / SoC bounds
-        # are baked into the BatteryModel, so rebuild it to apply them.
-        if rebuild_battery:
+        if effects.rebuild_battery:
             self._battery = self._build_battery()
         else:
             self._battery.soc_max = self._car_max_soc_pct / 100.0
 
-        if reschedule_interval:
+        if effects.reschedule_interval:
             self.update_interval = timedelta(seconds=self._update_interval_s)
 
-        if rebind_price_listener:
+        if effects.rebind_price_listener:
             self._async_setup_price_entity_listener()
 
-        if rebind_presence_listener:
+        if effects.rebind_presence_listener:
             self._async_setup_presence_listener()
 
         self._controller.update_config(
@@ -1036,16 +959,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             time_penalty=self._time_penalty,
         )
 
-        self._entities.update_config(
-            soc_sensor=self._soc_sensor,
-            car_connected_sensor=self._car_connected_sensor,
-            charger_entity=self._charger_entity,
-            price_entity=self._price_entity,
-            price_net_tariff=self._price_net_tariff,
-            price_spot_surcharge=self._price_spot_surcharge,
-            max_charge_power=self._max_charge_power,
-            currency=self._currency,
-        )
+        self._entities.update_config(**build_entity_io_kwargs(self))
 
     def get_panel_state(self) -> Dict[str, Any]:
         """Return the panel-facing coordinator snapshot."""
