@@ -787,7 +787,7 @@ def test_save_typed_schedules_round_trip_through_validate():
     entry.data = {}
     entry.options = {}
     coordinator = ChargingAssistantCoordinator(hass, entry)
-    coordinator._persist_runtime_state = MagicMock()
+    coordinator._persist_entry_state = MagicMock()
 
     raw_dep = {
         CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
@@ -813,7 +813,7 @@ def test_save_typed_schedules_round_trip_through_validate():
     assert CONF_SCHEDULE_TARGET_SOC not in dep
     assert away[CONF_SCHEDULE_AWAY_START] == "09:00"
     assert away[CONF_SCHEDULE_AWAY_END] == "17:00"
-    coordinator._persist_runtime_state.assert_called_once()
+    coordinator._persist_entry_state.assert_called_once()
 
 
 # ---------------------------------------------------------------------------

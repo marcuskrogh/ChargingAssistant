@@ -1,0 +1,138 @@
+"""Unit tests for EntityIO."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+import types
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+COMP = ROOT / "custom_components" / "charging_assistant"
+
+
+def _install_ha_mocks() -> None:
+    if "custom_components.charging_assistant.entity_io" in sys.modules:
+        return
+    ha = types.ModuleType("homeassistant")
+    ha.__path__ = []
+    core = types.ModuleType("homeassistant.core")
+    core.HomeAssistant = MagicMock
+    core.callback = lambda fn: fn
+    sys.modules["homeassistant"] = ha
+    sys.modules["homeassistant.core"] = core
+
+
+def _load_entity_io():
+    _install_ha_mocks()
+    pkg = types.ModuleType("custom_components")
+    pkg.__path__ = [str(ROOT / "custom_components")]
+    subpkg = types.ModuleType("custom_components.charging_assistant")
+    subpkg.__path__ = [str(COMP)]
+    sys.modules.setdefault("custom_components", pkg)
+    sys.modules.setdefault("custom_components.charging_assistant", subpkg)
+
+    ep_spec = importlib.util.spec_from_file_location(
+        "custom_components.charging_assistant.electricity_price",
+        COMP / "electricity_price.py",
+    )
+    ep_mod = importlib.util.module_from_spec(ep_spec)
+    sys.modules["custom_components.charging_assistant.electricity_price"] = ep_mod
+    ep_spec.loader.exec_module(ep_mod)
+
+    spec = importlib.util.spec_from_file_location(
+        "custom_components.charging_assistant.entity_io",
+        COMP / "entity_io.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["custom_components.charging_assistant.entity_io"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+entity_io_mod = _load_entity_io()
+EntityIO = entity_io_mod.EntityIO
+
+
+def _state(entity_id: str, state: str, **attrs):
+    return MagicMock(entity_id=entity_id, state=state, attributes=attrs)
+
+
+@pytest.fixture
+def hass():
+    mock = MagicMock()
+    mock.states.get = MagicMock(return_value=None)
+    mock.services.async_call = AsyncMock()
+    return mock
+
+
+def test_read_soc_prefers_sensor(hass):
+    hass.states.get.return_value = _state("sensor.ev_soc", "72")
+    io = EntityIO(hass, soc_sensor="sensor.ev_soc")
+    assert io.read_soc(current_soc_pct=50.0, manual_soc_pct=None) == 72.0
+
+
+def test_read_soc_falls_back_to_manual_then_last_known(hass):
+    io = EntityIO(hass, soc_sensor="sensor.ev_soc")
+    assert io.read_soc(current_soc_pct=50.0, manual_soc_pct=65.0) == 65.0
+    assert io.read_soc(current_soc_pct=50.0, manual_soc_pct=None) == 50.0
+
+
+def test_read_car_connected_defaults_true_without_sensor(hass):
+    io = EntityIO(hass)
+    assert io.read_car_connected(last_known=False) is True
+
+
+def test_read_car_connected_uses_last_known_when_unavailable(hass):
+    hass.states.get.return_value = _state("binary_sensor.plug", "unavailable")
+    io = EntityIO(hass, car_connected_sensor="binary_sensor.plug")
+    assert io.read_car_connected(last_known=True) is True
+
+
+def test_read_presence_sample_returns_none_without_sensor(hass):
+    io = EntityIO(hass)
+    assert io.read_presence_sample() is None
+
+
+@pytest.mark.asyncio
+async def test_apply_charging_power_switch(hass):
+    io = EntityIO(hass, charger_entity="switch.ev_charger")
+    await io.apply_charging_power(3.6)
+    hass.services.async_call.assert_awaited_once_with(
+        "switch", "turn_on", {"entity_id": "switch.ev_charger"}
+    )
+
+
+@pytest.mark.asyncio
+async def test_apply_charging_power_number(hass):
+    io = EntityIO(hass, charger_entity="number.ev_power", max_charge_power=11.0)
+    await io.apply_charging_power(7.4)
+    hass.services.async_call.assert_awaited_once_with(
+        "number",
+        "set_value",
+        {"entity_id": "number.ev_power", "value": 7.4},
+    )
+
+
+def test_read_current_price_from_forecast(hass):
+    io = EntityIO(hass, price_entity="sensor.price")
+    assert io.read_current_price(price_forecast=[0.11, 0.12], current_price=None) == 0.11
+
+
+def test_read_current_price_from_entity_with_adders(hass):
+    hass.states.get.return_value = _state("sensor.price", "0.10")
+    io = EntityIO(
+        hass,
+        price_entity="sensor.price",
+        price_net_tariff=0.02,
+        price_spot_surcharge=0.01,
+    )
+    assert io.read_current_price(price_forecast=[], current_price=None) == pytest.approx(0.13)
+
+
+def test_get_currency_override(hass):
+    io = EntityIO(hass, currency="kr")
+    assert io.get_currency() == "kr"

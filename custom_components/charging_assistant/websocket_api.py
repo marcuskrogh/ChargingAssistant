@@ -1,6 +1,9 @@
 """WebSocket API for the Charging Assistant custom panel."""
 from __future__ import annotations
 
+import inspect
+from typing import Any, Awaitable, Callable, Dict, Optional, Union
+
 from homeassistant.core import HomeAssistant
 from homeassistant.components import websocket_api
 from homeassistant.util import dt as ha_dt
@@ -8,6 +11,9 @@ import voluptuous as vol
 
 from .config_persistence import CONFIG_UPDATE_KEYS, persist_config_updates
 from .const import CHARGER_TYPES, DEFAULT_TARGET_SOC, DOMAIN
+
+CoordinatorHandler = Callable[..., Union[Any, Awaitable[Any]]]
+
 
 def _get_coordinator(hass: HomeAssistant):
     """Return the active coordinator or raise RuntimeError."""
@@ -19,26 +25,47 @@ def _get_coordinator(hass: HomeAssistant):
     raise RuntimeError("Charging Assistant coordinator not found")
 
 
+async def _run_coordinator_command(
+    hass: HomeAssistant,
+    connection,
+    msg: Dict[str, Any],
+    error_code: str,
+    handler: CoordinatorHandler,
+    *,
+    refresh: bool = False,
+    default_result: Optional[Any] = None,
+) -> None:
+    """Run a coordinator-backed WebSocket command with uniform error handling."""
+    try:
+        coordinator = _get_coordinator(hass)
+        result = handler(coordinator, msg)
+        if inspect.isawaitable(result):
+            result = await result
+        if refresh:
+            await coordinator.async_refresh()
+        connection.send_result(msg["id"], default_result if result is None else result)
+    except Exception as err:
+        connection.send_error(msg["id"], error_code, str(err))
+
+
 def register_websocket_api(hass: HomeAssistant) -> None:
     """Register WebSocket commands used by the custom panel."""
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_panel_state"})
     @websocket_api.async_response
     async def ws_get_state(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            connection.send_result(msg["id"], c.get_panel_state())
-        except Exception as err:
-            connection.send_error(msg["id"], "state_fetch_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "state_fetch_failed",
+            lambda c, _m: c.get_panel_state(),
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_statistics"})
     @websocket_api.async_response
     async def ws_get_statistics(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            connection.send_result(msg["id"], c.get_statistics())
-        except Exception as err:
-            connection.send_error(msg["id"], "statistics_fetch_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "statistics_fetch_failed",
+            lambda c, _m: c.get_statistics(),
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/set_departure",
@@ -47,13 +74,12 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_set_departure(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            c.set_departure(msg["departure_time"], float(msg.get("target_soc", DEFAULT_TARGET_SOC)))
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "set_departure_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "set_departure_failed",
+            lambda c, m: c.set_departure(m["departure_time"], float(m.get("target_soc", DEFAULT_TARGET_SOC))),
+            refresh=True,
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/set_smart_charging",
@@ -61,23 +87,20 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_set_smart_charging(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            enabled = bool(msg["enabled"])
-            c.set_smart_charging(enabled)
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "set_smart_charging_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "set_smart_charging_failed",
+            lambda c, m: c.set_smart_charging(bool(m["enabled"])),
+            refresh=True,
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_config"})
     @websocket_api.async_response
     async def ws_get_config(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            connection.send_result(msg["id"], c.get_config())
-        except Exception as err:
-            connection.send_error(msg["id"], "get_config_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "get_config_failed",
+            lambda c, _m: c.get_config(),
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/update_config",
@@ -95,7 +118,6 @@ def register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("plot_history_hours"): vol.Coerce(float),
         vol.Optional("plot_forecast_hours"): vol.Coerce(float),
         vol.Optional("currency"): str,
-        # Vehicle / sensor configuration (managed from the panel Configuration page)
         vol.Optional("ev_name"): str,
         vol.Optional("charger_entity"): str,
         vol.Optional("soc_sensor"): str,
@@ -108,25 +130,25 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_update_config(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            updates = {k: msg[k] for k in CONFIG_UPDATE_KEYS if k in msg}
+        async def _update(c, m):
+            updates = {k: m[k] for k in CONFIG_UPDATE_KEYS if k in m}
             c.update_config(updates)
             persist_config_updates(hass, c._entry, updates)
-            # Re-read sensors and recompute so entity/vehicle changes apply live
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "update_config_failed", str(err))
+
+        await _run_coordinator_command(
+            hass, connection, msg, "update_config_failed",
+            _update,
+            refresh=True,
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_schedules"})
     @websocket_api.async_response
     async def ws_get_schedules(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            connection.send_result(msg["id"], {"schedules": c.get_schedules()})
-        except Exception as err:
-            connection.send_error(msg["id"], "get_schedules_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "get_schedules_failed",
+            lambda c, _m: {"schedules": c.get_schedules()},
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/save_schedules",
@@ -134,13 +156,12 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_save_schedules(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            c.save_schedules(msg["schedules"])
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "save_schedules_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "save_schedules_failed",
+            lambda c, m: c.save_schedules(m["schedules"]),
+            refresh=True,
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/set_soc",
@@ -148,13 +169,12 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_set_soc(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            c.set_manual_soc(float(msg["soc_pct"]))
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "set_soc_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "set_soc_failed",
+            lambda c, m: c.set_manual_soc(float(m["soc_pct"])),
+            refresh=True,
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/force_charge",
@@ -162,44 +182,41 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_force_charge(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            c.force_charge(int(msg.get("duration_minutes", 60)))
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "force_charge_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "force_charge_failed",
+            lambda c, m: c.force_charge(int(m.get("duration_minutes", 60))),
+            refresh=True,
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/cancel_force_charge"})
     @websocket_api.async_response
     async def ws_cancel_force_charge(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            c.cancel_force_charge()
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "cancel_force_charge_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "cancel_force_charge_failed",
+            lambda c, _m: c.cancel_force_charge(),
+            refresh=True,
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/reset_session"})
     @websocket_api.async_response
     async def ws_reset_session(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            c.reset_session()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "reset_session_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "reset_session_failed",
+            lambda c, _m: c.reset_session(),
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/recalculate"})
     @websocket_api.async_response
     async def ws_recalculate(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True})
-        except Exception as err:
-            connection.send_error(msg["id"], "recalculate_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "recalculate_failed",
+            lambda c, _m: None,
+            refresh=True,
+            default_result={"ok": True},
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/skip_schedule_date",
@@ -207,16 +224,16 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_skip_schedule_date(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            date_str = msg.get("date")
-            if not date_str:
-                date_str = ha_dt.now().strftime("%Y-%m-%d")
+        def _skip(c, m):
+            date_str = m.get("date") or ha_dt.now().strftime("%Y-%m-%d")
             c.skip_schedule_for_date(date_str)
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True, "date": date_str})
-        except Exception as err:
-            connection.send_error(msg["id"], "skip_schedule_date_failed", str(err))
+            return {"ok": True, "date": date_str}
+
+        await _run_coordinator_command(
+            hass, connection, msg, "skip_schedule_date_failed",
+            _skip,
+            refresh=True,
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/resume_schedule_date",
@@ -224,16 +241,16 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_resume_schedule_date(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            date_str = msg.get("date")
-            if not date_str:
-                date_str = ha_dt.now().strftime("%Y-%m-%d")
+        def _resume(c, m):
+            date_str = m.get("date") or ha_dt.now().strftime("%Y-%m-%d")
             c.resume_schedule_for_date(date_str)
-            await c.async_refresh()
-            connection.send_result(msg["id"], {"ok": True, "date": date_str})
-        except Exception as err:
-            connection.send_error(msg["id"], "resume_schedule_date_failed", str(err))
+            return {"ok": True, "date": date_str}
+
+        await _run_coordinator_command(
+            hass, connection, msg, "resume_schedule_date_failed",
+            _resume,
+            refresh=True,
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/skip_schedule_occurrence",
@@ -242,20 +259,16 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_skip_schedule_occurrence(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            date_str = msg.get("date")
-            if not date_str:
-                date_str = ha_dt.now().strftime("%Y-%m-%d")
-            c.skip_schedule_occurrence(msg["schedule_id"], date_str)
-            await c.async_refresh()
-            connection.send_result(msg["id"], {
-                "ok": True,
-                "schedule_id": msg["schedule_id"],
-                "date": date_str,
-            })
-        except Exception as err:
-            connection.send_error(msg["id"], "skip_schedule_occurrence_failed", str(err))
+        def _skip(c, m):
+            date_str = m.get("date") or ha_dt.now().strftime("%Y-%m-%d")
+            c.skip_schedule_occurrence(m["schedule_id"], date_str)
+            return {"ok": True, "schedule_id": m["schedule_id"], "date": date_str}
+
+        await _run_coordinator_command(
+            hass, connection, msg, "skip_schedule_occurrence_failed",
+            _skip,
+            refresh=True,
+        )
 
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/resume_schedule_occurrence",
@@ -264,48 +277,44 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     })
     @websocket_api.async_response
     async def ws_resume_schedule_occurrence(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            date_str = msg.get("date")
-            if not date_str:
-                date_str = ha_dt.now().strftime("%Y-%m-%d")
-            c.resume_schedule_occurrence(msg["schedule_id"], date_str)
-            await c.async_refresh()
-            connection.send_result(msg["id"], {
-                "ok": True,
-                "schedule_id": msg["schedule_id"],
-                "date": date_str,
-            })
-        except Exception as err:
-            connection.send_error(msg["id"], "resume_schedule_occurrence_failed", str(err))
+        def _resume(c, m):
+            date_str = m.get("date") or ha_dt.now().strftime("%Y-%m-%d")
+            c.resume_schedule_occurrence(m["schedule_id"], date_str)
+            return {"ok": True, "schedule_id": m["schedule_id"], "date": date_str}
+
+        await _run_coordinator_command(
+            hass, connection, msg, "resume_schedule_occurrence_failed",
+            _resume,
+            refresh=True,
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_schedule_skips"})
     @websocket_api.async_response
     async def ws_get_schedule_skips(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            connection.send_result(msg["id"], {"skips": c.get_schedule_skips()})
-        except Exception as err:
-            connection.send_error(msg["id"], "get_schedule_skips_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "get_schedule_skips_failed",
+            lambda c, _m: {"skips": c.get_schedule_skips()},
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_learned_schedule"})
     @websocket_api.async_response
     async def ws_get_learned_schedule(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
-            connection.send_result(msg["id"], c.get_learned_schedule())
-        except Exception as err:
-            connection.send_error(msg["id"], "get_learned_schedule_failed", str(err))
+        await _run_coordinator_command(
+            hass, connection, msg, "get_learned_schedule_failed",
+            lambda c, _m: c.get_learned_schedule(),
+        )
 
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/train_schedule_model"})
     @websocket_api.async_response
     async def ws_train_schedule_model(hass, connection, msg):
-        try:
-            c = _get_coordinator(hass)
+        async def _train(c, _m):
             await c.async_train_presence_model()
-            connection.send_result(msg["id"], c.get_learned_schedule())
-        except Exception as err:
-            connection.send_error(msg["id"], "train_schedule_model_failed", str(err))
+            return c.get_learned_schedule()
+
+        await _run_coordinator_command(
+            hass, connection, msg, "train_schedule_model_failed",
+            _train,
+        )
 
     websocket_api.async_register_command(hass, ws_get_state)
     websocket_api.async_register_command(hass, ws_get_statistics)

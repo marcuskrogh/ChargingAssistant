@@ -20,7 +20,7 @@
 
 import { showToast } from '../utils.js';
 import { setPanelHash } from '../panel-hash.js';
-import { buildSmartChargingControl } from './overview.js';
+import { buildSmartChargingControl, wireSmartChargingControl } from '../ui-smart-charging.js';
 
 // ---------------------------------------------------------------------------
 // Teal line-art icons (same design language as the panel logo: teal strokes on

@@ -48,17 +48,7 @@ from .const import (
     CONF_PERSISTED_SCHEDULES,
     CONF_PERSISTED_SKIP_DATES,
     CONF_PERSISTED_SCHEDULE_SKIPS,
-    CONF_SCHEDULE_AWAY_END,
-    CONF_SCHEDULE_AWAY_START,
-    CONF_SCHEDULE_DATETIME,
-    CONF_SCHEDULE_DAYS,
-    CONF_SCHEDULE_DEPARTURE_AT_START,
-    CONF_SCHEDULE_ENABLED,
     CONF_SCHEDULE_ID,
-    CONF_SCHEDULE_RECURRING,
-    CONF_SCHEDULE_TARGET_SOC,
-    CONF_SCHEDULE_TIME,
-    CONF_SCHEDULE_TYPE,
     CONF_PLOT_FORECAST_HOURS,
     CONF_PLOT_HISTORY_HOURS,
     CONF_PRICE_ENTITY,
@@ -93,14 +83,11 @@ from .const import (
     DEFAULT_SMART_CHARGING_ENABLED,
     DEFAULT_TARGET_SOC,
     DEFAULT_UPDATE_INTERVAL,
-    DOMAIN,
     HISTORY_BUFFER_SIZE,
     LEARNING_MIN_COVERAGE,
     LEARNING_MIN_DAYS,
     LEARNING_TRAIN_HOUR,
     LEARNING_TRAIN_MINUTE,
-    SCHEDULE_TYPE_AWAY,
-    SCHEDULE_TYPE_DEPARTURE,
 )
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
@@ -111,7 +98,6 @@ from .presence_log import PresenceLog, PresenceModelStore, parse_event_ts
 from .schedule_learner import MODEL_VERSION, suggest_schedules, train_model
 from .statistics import (
     compute_all_period_stats,
-    estimate_daily_savings,
     local_date_str,
     merge_daily_rollups,
     rollup_history_to_daily,
@@ -134,6 +120,7 @@ from .schedule_model import (
     schedule_occurrences,
     validate_schedule,
 )
+from .panel_state import build_panel_state
 from .time_utils import parse_iso_timestamp
 
 _LOGGER = logging.getLogger(__name__)
@@ -237,7 +224,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._force_charge_until: Optional[datetime] = None
         self._session_energy_kwh: float = float(_get(CONF_SESSION_ENERGY, 0.0) or 0.0)
         self._session_cost: float = float(_get(CONF_SESSION_COST, 0.0) or 0.0)
-        self._session_start_soc: Optional[float] = None
 
         dep_raw = _get(CONF_DEPARTURE_TIME, None)
         if dep_raw:
@@ -306,7 +292,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             update_interval=timedelta(seconds=self._update_interval_s),
         )
         if self._needs_persist_migration:
-            self._persist_runtime_state()
+            self._persist_entry_state()
 
     # ------------------------------------------------------------------
     # Properties
@@ -704,18 +690,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     def _get_currency(self) -> str:
         return self._entities.get_currency()
 
-    def _today_savings(self, data: Dict[str, Any]) -> Optional[float]:
-        return estimate_daily_savings(
-            now=ha_dt.now(),
-            has_price_entity=bool(self._price_entity),
-            power_forecast=list(data.get("power_forecast", [])),
-            price_forecast=list(data.get("price_forecast", self._price_forecast)),
-            session_energy_kwh=float(data.get(ATTR_SESSION_ENERGY, self._session_energy_kwh)),
-            session_cost=float(data.get(ATTR_SESSION_COST, self._session_cost)),
-            update_interval_s=float(self._update_interval_s),
-            plan_start=data.get("plan_start"),
-        )
-
     # ------------------------------------------------------------------
     # Departure helpers (delegated to schedule_engine)
     # ------------------------------------------------------------------
@@ -839,7 +813,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         """Reset session energy and cost counters."""
         self._session_energy_kwh = 0.0
         self._session_cost = 0.0
-        self._session_start_soc = None
         self._persist_entry_state()
 
     def get_schedules(self) -> List[Dict]:
@@ -853,7 +826,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
     def save_schedules(self, schedules: List[Dict]) -> None:
         self._schedules = [validate_schedule(s) for s in schedules]
-        self._persist_runtime_state()
+        self._persist_entry_state()
 
     def skip_schedule_for_date(self, date_str: str) -> None:
         """Skip all schedules for a calendar day (legacy global API)."""
@@ -865,7 +838,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._schedule_skip_dates.append(date_str)
             self._schedule_skip_dates.sort()
         self._schedule_skips.sort(key=lambda x: (x["date"], x["schedule_id"]))
-        self._persist_runtime_state()
+        self._persist_entry_state()
 
     def resume_schedule_for_date(self, date_str: str) -> None:
         """Re-enable all schedules for a previously skipped day (legacy global API)."""
@@ -874,14 +847,14 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         ]
         if date_str in self._schedule_skip_dates:
             self._schedule_skip_dates.remove(date_str)
-        self._persist_runtime_state()
+        self._persist_entry_state()
 
     def skip_schedule_occurrence(self, schedule_id: str, date_str: str) -> None:
         """Skip a single schedule occurrence on a calendar day."""
         if not is_schedule_skipped(schedule_id, date_str, self._schedule_skips):
             self._schedule_skips.append({"schedule_id": schedule_id, "date": date_str})
             self._schedule_skips.sort(key=lambda x: (x["date"], x["schedule_id"]))
-            self._persist_runtime_state()
+            self._persist_entry_state()
 
     def resume_schedule_occurrence(self, schedule_id: str, date_str: str) -> None:
         """Re-enable a single schedule occurrence on a calendar day."""
@@ -891,7 +864,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             if not (s.get("schedule_id") == schedule_id and s.get("date") == date_str)
         ]
         if len(self._schedule_skips) != before:
-            self._persist_runtime_state()
+            self._persist_entry_state()
 
     # ------------------------------------------------------------------
     # Self-learning schedule prediction
@@ -958,10 +931,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 self._force_charge_until.isoformat() if self._force_charge_until else None
             ),
         })
-
-    def _persist_runtime_state(self) -> None:
-        """Backward-compatible alias for schedule persistence callers."""
-        self._persist_entry_state()
 
     def get_config(self) -> Dict[str, Any]:
         return {
@@ -1078,104 +1047,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             currency=self._currency,
         )
 
-    @staticmethod
-    def _anchor_soc_forecast_at_live(
-        forecast: List[float],
-        live_soc: Optional[float],
-    ) -> List[float]:
-        """Shift MPC SoC trajectory so its start matches live sensor SoC."""
-        if not forecast or live_soc is None:
-            return forecast
-        delta = live_soc - forecast[0]
-        if abs(delta) <= 0.5:
-            return forecast
-        return [float(np.clip(v + delta, 0.0, 100.0)) for v in forecast]
-
-    def _soc_forecast_for_panel(self, live_soc: Optional[float] = None) -> List[float]:
-        """Convert MPC SoC trajectory (0–1 fractions) to panel percent values."""
-        data = self.data or {}
-        raw = data.get("soc_forecast", [])
-        if not raw:
-            return [live_soc] if live_soc is not None else []
-        values = [float(v) for v in raw]
-        if max(values) <= 1.0:
-            values = [v * 100.0 for v in values]
-        return self._anchor_soc_forecast_at_live(values, live_soc)
-
-    def _history_for_panel(
-        self,
-        history: List[Dict[str, Any]],
-        live_soc: Optional[float],
-    ) -> List[Dict[str, Any]]:
-        """Append a NOW point at live SoC so plots bridge correctly on restart/reload."""
-        if live_soc is None:
-            return list(history)
-        data = self.data or {}
-        result = list(history)
-        result.append({
-            "t": ha_dt.now().isoformat(),
-            "soc": live_soc,
-            "power": float(data.get(ATTR_OPTIMAL_POWER, 0.0)),
-            "car_connected": self._read_car_connected(),
-            "price": self._read_current_price(),
-        })
-        return result
-
     def get_panel_state(self) -> Dict[str, Any]:
-        data = self.data or {}
-        live_soc = self._read_soc()
-        live_plugged = self._read_car_connected()
-        live_price = self._read_current_price()
-        currency = self._get_currency()
-        return {
-            "soc": live_soc,
-            "car_connected": live_plugged,
-            "plugged_in": live_plugged,
-            "car_reachable": self._is_car_reachable(),
-            "price_now": live_price if live_price is not None else data.get("price_forecast", [None])[0] if data.get("price_forecast") else None,
-            "currency": currency,
-            "optimal_power": data.get(ATTR_OPTIMAL_POWER, 0.0),
-            "session_energy": data.get(ATTR_SESSION_ENERGY, 0.0),
-            "session_cost": data.get(ATTR_SESSION_COST, 0.0),
-            "system_enabled": self._smart_charging_enabled,
-            "solve_time_ms": data.get(ATTR_SOLVE_TIME_MS, 0.0),
-            "ocp_status": data.get(ATTR_OCP_STATUS, "idle"),
-            "departure_time": data.get("departure_time"),
-            "target_soc_pct": data.get("target_soc_pct", self._target_soc_pct),
-            "min_soc_pct": data.get("min_soc_pct", self._min_soc_pct),
-            "car_max_soc_pct": self._car_max_soc_pct,
-            "force_charging": data.get("force_charging", False),
-            "soc_forecast": self._soc_forecast_for_panel(live_soc),
-            "power_forecast": data.get("power_forecast", []),
-            "price_forecast": data.get("price_forecast", []),
-            "history": self._history_for_panel(data.get("history", list(self._history)), live_soc),
-            "plan_start": data.get("plan_start"),
-            "update_interval_s": self._update_interval_s,
-            "horizon": self._horizon,
-            "plot_history_hours": self._plot_history_hours,
-            "plot_forecast_hours": self._plot_forecast_hours,
-            "battery_capacity_kwh": self._battery_capacity,
-            # Effective power (configured max capped by the charger connection
-            # type) — what the optimizer actually plans with.
-            "max_charge_power_kw": self._effective_max_charge_power(),
-            "ev_name": self._ev_name,
-            # Advisory mode flags
-            "advisory_mode": self.advisory_mode,
-            "has_soc_sensor": bool(self._soc_sensor),
-            "has_charger_entity": bool(self._charger_entity),
-            "has_car_connected_sensor": bool(self._car_connected_sensor),
-            "has_price_entity": bool(self._price_entity),
-            "manual_soc_set": self._manual_soc_pct is not None,
-            "schedules": self.get_schedules(),
-            "schedule_skips": list(self._schedule_skips),
-            "schedule_skip_dates": list(self._schedule_skip_dates),
-            "upcoming_departures": data.get("upcoming_departures", self._resolve_upcoming_departures(ha_dt.now())),
-            "today_schedule_occurrences": data.get(
-                "today_schedule_occurrences",
-                self._schedule_occurrences_for_panel(ha_dt.now()),
-            ),
-            "today_savings": self._today_savings(data),
-        }
+        """Return the panel-facing coordinator snapshot."""
+        return build_panel_state(self)
 
     def get_statistics(self) -> Dict[str, Any]:
         """Return aggregated charging statistics for all panel periods."""

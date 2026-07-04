@@ -111,15 +111,18 @@ def _register_services(hass: HomeAssistant, entry: ConfigEntry, coordinator) -> 
     async def _handle_set_smart_charging(call: ServiceCall) -> None:
         enabled = call.data.get("enabled", True)
         coordinator.set_smart_charging(enabled)
+        await coordinator.async_refresh()
 
     async def _handle_set_departure(call: ServiceCall) -> None:
         departure_time = call.data.get("departure_time")
         target_soc = call.data.get("target_soc", DEFAULT_TARGET_SOC)
         coordinator.set_departure(departure_time, float(target_soc))
+        await coordinator.async_refresh()
 
     async def _handle_force_charge(call: ServiceCall) -> None:
         duration_minutes = int(call.data.get("duration_minutes", 0))
         coordinator.force_charge(duration_minutes)
+        await coordinator.async_refresh()
 
     async def _handle_recalculate(call: ServiceCall) -> None:
         await coordinator.async_refresh()
