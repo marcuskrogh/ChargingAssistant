@@ -7,8 +7,11 @@
  * renderOverview().
  */
 
-import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr, forecastAnchorMs, showToast } from '../utils.js';
+import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, forecastAnchorMs, showToast } from '../utils.js';
+import { buildSmartChargingControl, wireSmartChargingControl } from '../ui-smart-charging.js';
+import { buildTodayScheduleCard, wireTodayScheduleButtons } from '../overview-schedule-today.js';
 import { computeKpis } from '../kpi-engine.js';
+import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
 import {
   computePlanKpis,
   computeDailySavings,
@@ -98,32 +101,9 @@ function buildPlanSummary(state, plan) {
   const anchorMs = forecastAnchorMs(state);
   const now = new Date();
 
-  // Block detection — all contiguous charging windows.
-  const blocks = [];
-  let inBlock = false, blockStart = 0;
-  for (let i = 0; i <= powerForecast.length; i++) {
-    const charging = i < powerForecast.length && Number(powerForecast[i]) > 0.01;
-    if (charging && !inBlock) { inBlock = true; blockStart = i; }
-    else if (!charging && inBlock) {
-      inBlock = false;
-      const startTime = new Date(anchorMs + blockStart * dtSeconds * 1000);
-      const endTime   = new Date(anchorMs + i * dtSeconds * 1000);
-      const bPrices   = priceForecast.slice(blockStart, i).map(Number).filter(v => !isNaN(v));
-      const bPowers   = powerForecast.slice(blockStart, i).map(Number).filter(v => !isNaN(v));
-      const avgPrice  = bPrices.length ? bPrices.reduce((a, b) => a + b, 0) / bPrices.length : null;
-      const energyKwh = bPowers.reduce((a, p) => a + p * dtSeconds / 3600, 0);
-      blocks.push({ startTime, endTime, avgPrice, energyKwh });
-    }
-  }
-
-  const isToday = d => d.toDateString() === now.toDateString();
-  const isTomorrow = d => {
-    const t = new Date(now); t.setDate(t.getDate() + 1);
-    return d.toDateString() === t.toDateString();
-  };
+  const blocks = detectChargingBlocks(powerForecast, priceForecast, dtSeconds, anchorMs);
   const fmtTime = d => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-  const fmtDay  = d => isToday(d) ? 'Today' : isTomorrow(d) ? 'Tomorrow'
-    : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const fmtDay = d => formatDayLabel(d, now);
 
   const navLink = `<a class="toggle-link" href="#price-forecast">View full price forecast &rarr;</a>`;
   const countLabel = `<span class="card-name__meta">${blocks.length} window${ blocks.length !== 1 ? 's' : '' }</span>`;
@@ -319,142 +299,6 @@ function settleStatusBarEnter(barEl) {
   window.setTimeout(finish, 900);
 }
 
-function isOccurrenceSkipped(scheduleId, dateStr, state) {
-  const skips = Array.isArray(state.schedule_skips) ? state.schedule_skips : [];
-  return skips.some(s => s.schedule_id === scheduleId && s.date === dateStr);
-}
-
-function scheduleLabel(state, scheduleId) {
-  const sched = (state.schedules || []).find(
-    s => (s.id || s.schedule_id) === scheduleId,
-  );
-  return sched?.name || '';
-}
-
-function todayOccurrences(state) {
-  const today = todayDateStr();
-  const all = Array.isArray(state.today_schedule_occurrences)
-    ? state.today_schedule_occurrences
-    : [];
-  return all.filter(o => (o.date || today) === today);
-}
-
-function formatOccurrenceDetail(occ, defaultTargetSoc = 80) {
-  if (occ.type === 'away') {
-    const start = occ.away_start || '—';
-    const end = occ.away_end || '—';
-    return `${start} – ${end}`;
-  }
-  const time = occ.time || '—';
-  const target = Math.round(occ.target_soc ?? defaultTargetSoc);
-  return `${time} → ${target}%`;
-}
-
-function overviewScheduleSummary(sched) {
-  if (sched.type === 'away') {
-    const start = sched.away_start || '';
-    const end = sched.away_end || '';
-    const days = Array.isArray(sched.days) && sched.days.length > 0
-      ? `${sched.days.length}d/wk`
-      : '';
-    const parts = ['Away'];
-    if (start && end) parts.push(`${start}–${end}`);
-    if (days) parts.push(days);
-    return parts.join(' · ');
-  }
-  const time = sched.time || '';
-  const soc = sched.target_soc != null ? `${Math.round(sched.target_soc)}%` : '';
-  const parts = ['Departure'];
-  if (time) parts.push(time);
-  if (soc) parts.push(`→ ${soc}`);
-  return parts.join(' · ');
-}
-
-function buildTodayScheduleCard(state) {
-  const today = todayDateStr();
-  const occurrences = todayOccurrences(state);
-
-  if (occurrences.length === 0) {
-    const allSchedules = Array.isArray(state.schedules) ? state.schedules : [];
-    const enabled = allSchedules.filter(s => s.enabled !== false);
-    if (enabled.length === 0) {
-      return `
-        <div class="card card--named ov-today-schedule" style="margin-bottom:16px;">
-          ${buildCardNameHtml('Today&rsquo;s Schedule')}
-          <div class="card-body">
-            <p class="ov-today-empty">No departures or away windows scheduled for today.</p>
-          </div>
-        </div>`;
-    }
-    const summaryItems = enabled.map(s => {
-      const typeLabel = s.type === 'away' ? 'Away' : 'Departure';
-      const name = s.name ? `<span class="ov-today-item__name">${s.name}</span>` : '';
-      return `
-        <div class="ov-today-item">
-          <div class="ov-today-item__main">
-            <span class="ov-today-item__type">${typeLabel}</span>
-            ${name}
-            <span class="ov-today-item__detail">${overviewScheduleSummary(s)}</span>
-          </div>
-          <div class="ov-today-item__actions">
-            <a class="btn-secondary btn-sm" href="#schedule/edit/${s.id || ''}">Edit</a>
-          </div>
-        </div>`;
-    }).join('');
-    return `
-      <div class="card card--named ov-today-schedule" style="margin-bottom:16px;">
-        ${buildCardNameHtml('Schedules')}
-        <div class="card-body">
-          <div class="ov-today-list">${summaryItems}</div>
-        </div>
-      </div>`;
-  }
-
-  const defaultTargetSoc = state.target_soc_pct ?? 80;
-  const items = occurrences.map(occ => {
-    const scheduleId = occ.schedule_id || '';
-    const skipped = isOccurrenceSkipped(scheduleId, today, state);
-    const typeLabel = occ.type === 'away' ? 'Away' : 'Departure';
-    const name = scheduleLabel(state, scheduleId);
-    const nameHtml = name
-      ? `<span class="ov-today-item__name">${name}</span>`
-      : '';
-    const skippedBadge = skipped
-      ? '<span class="ov-today-item__badge">Skipped</span>'
-      : '';
-    const itemClass = skipped ? ' ov-today-item--skipped' : '';
-
-    return `
-      <div class="ov-today-item${itemClass}" data-schedule-id="${scheduleId}">
-        <div class="ov-today-item__main">
-          <span class="ov-today-item__type">${typeLabel}</span>
-          ${nameHtml}
-          <span class="ov-today-item__detail">${formatOccurrenceDetail(occ, defaultTargetSoc)}</span>
-          ${skippedBadge}
-        </div>
-        <div class="ov-today-item__actions">
-          <button type="button"
-                  class="btn-secondary btn-sm ov-today-skip-btn"
-                  data-schedule-id="${scheduleId}"
-                  data-date="${today}"
-                  data-skipped="${skipped ? 'true' : 'false'}">
-            ${skipped ? 'Resume today' : 'Skip today'}
-          </button>
-          <a class="btn-secondary btn-sm"
-             href="#schedule/edit/${scheduleId}">Edit</a>
-        </div>
-      </div>`;
-  }).join('');
-
-  return `
-    <div class="card card--named ov-today-schedule" style="margin-bottom:16px;">
-      ${buildCardNameHtml('Today&rsquo;s Schedule')}
-      <div class="card-body">
-        <div class="ov-today-list">${items}</div>
-      </div>
-    </div>`;
-}
-
 // ── Departure inline card (WP2 — always-visible with inline edit) ──────────
 
 function buildDepartureInline(state, plan = null) {
@@ -540,68 +384,6 @@ function buildDepartureInline(state, plan = null) {
       </div>
     </div>
   `;
-}
-
-// ── Smart Charging power button (WP3) ──────────────────────────────────────
-
-export function buildSmartChargingControl(state, _conn) {
-  const enabled      = Boolean(state.system_enabled);
-  const hasPrice     = Boolean(state.has_price_entity);
-  const cannotEnable = !enabled && !hasPrice;
-  const toggleClass  = enabled ? 'smart-charging-bar__toggle--on' : 'smart-charging-bar__toggle--off';
-  const statusText   = enabled ? 'Smart charging on' : 'Smart charging off';
-  const tooltip      = cannotEnable
-    ? 'Configure an electricity price entity on the Configuration page to enable smart charging'
-    : (enabled ? 'Tap to turn off smart charging' : 'Tap to turn on smart charging');
-
-  // The overview re-renders this button on every state refresh, which would
-  // otherwise restart the pulse animation from 0% each time and cause a
-  // visible jerk mid-cycle. Phase-lock the animation to the wall clock so a
-  // freshly rendered button picks up exactly where the previous one left off.
-  const pulseStyle = enabled
-    ? ` style="animation-delay: -${Date.now() % 2000}ms;"`
-    : '';
-
-  return `
-    <div class="smart-charging-bar">
-      <span class="smart-charging-bar__label">Smart Charging</span>
-      <button type="button"
-              class="smart-charging-bar__toggle ${toggleClass}"
-              id="smart-charging-power-btn"
-              ${ cannotEnable ? 'disabled' : '' }
-              title="${tooltip}"
-              aria-label="${statusText}"${pulseStyle}>
-        ${ enabled ? 'ON' : 'OFF' }
-      </button>
-    </div>
-  `;
-}
-
-function wireSmartChargingControl(container, state, conn, onUpdated) {
-  const powerBtn = container.querySelector('#smart-charging-power-btn');
-  if (!powerBtn) return;
-
-  powerBtn.addEventListener('click', async () => {
-    const nowEnabled = Boolean(state.system_enabled);
-    const next       = !nowEnabled;
-
-    if (next && !state.has_price_entity) {
-      showToast('Configure an electricity price entity on the Configuration page to enable smart charging.', 'error');
-      return;
-    }
-
-    powerBtn.disabled = true;
-    try {
-      const result = await conn.setSmartCharging(next);
-      if (result == null) throw new Error('setSmartCharging failed');
-      showToast(`Smart charging ${ next ? 'enabled' : 'disabled' }.`);
-      const newState = await conn.getState();
-      onUpdated(newState);
-    } catch (e) {
-      showToast('Failed to update smart charging.', 'error');
-      powerBtn.disabled = !nowEnabled && !state.has_price_entity;
-    }
-  });
 }
 
 // ── Mode ladder (single status line) ───────────────────────────────────────
@@ -708,7 +490,9 @@ function buildAnswerRow(state, kpis, plan) {
     : null;
   const cellSaving = () => {
     if (!state.has_price_entity) return null;
-    const amount = computeDailySavings(state, kpis) ?? 0;
+    const amount = state.today_savings != null
+      ? state.today_savings
+      : (computeDailySavings(state, kpis) ?? 0);
     return cell('SAVED TODAY', `${amount.toFixed(2)} ${curLabel}`, amount > 0,
       'Compared to charging the same energy at today\u2019s average price');
   };
@@ -928,7 +712,7 @@ function buildOverviewMainHtml(state, kpis, conn, plan) {
     ${buildPlanSummary(state, plan)}
 
     <div class="ov-secondary-grid">
-      ${buildTodayScheduleCard(state)}
+      ${buildTodayScheduleCard(state, buildCardNameHtml)}
       ${buildDepartureInline(state, plan)}
       ${buildSessionCard(state, kpis, plan)}
     </div>
@@ -1035,34 +819,7 @@ function wireOverviewInteractions(container, state, conn, refresh) {
     }
   });
 
-  container.querySelectorAll('.ov-today-skip-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const scheduleId = btn.dataset.scheduleId;
-      const date = btn.dataset.date || todayDateStr();
-      const skipped = btn.dataset.skipped === 'true';
-      if (!scheduleId) return;
-
-      const prevLabel = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = 'Saving...';
-      try {
-        if (skipped) {
-          const result = await conn.resumeScheduleOccurrence(scheduleId, date);
-          if (result == null) throw new Error('resume failed');
-          showToast('Schedule resumed for today.');
-        } else {
-          const result = await conn.skipScheduleOccurrence(scheduleId, date);
-          if (result == null) throw new Error('skip failed');
-          showToast('Occurrence skipped for today.');
-        }
-        await refresh();
-      } catch {
-        showToast('Failed to update schedule.', 'error');
-        btn.disabled = false;
-        btn.textContent = prevLabel;
-      }
-    });
-  });
+  wireTodayScheduleButtons(container, conn, refresh);
 }
 
 function updateOverview(container, state, conn) {
@@ -1147,6 +904,17 @@ function mountOverview(container, state, conn) {
 }
 
 export function renderOverview(container, state, conn) {
+  if (state.panel_loaded === false) {
+    container.innerHTML = '<div id="ov-overview-root"><div class="loading">CONNECTING…</div></div>';
+    return {
+      update(newState) {
+        if (newState.panel_loaded === false) return;
+        const page = mountOverview(container, newState, conn);
+        this.update = page.update.bind(page);
+        if (page.destroy) this.destroy = page.destroy.bind(page);
+      },
+    };
+  }
   if (container.querySelector('#ov-overview-root')) {
     updateOverview(container, state, conn);
     return {

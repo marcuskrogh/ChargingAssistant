@@ -128,13 +128,16 @@ export function currencySymbol(state) {
  * Today's local calendar date as YYYY-MM-DD (for schedule skip dates).
  * @returns {string}
  */
-export function todayDateStr() {
-  const d = new Date();
+export function dateStrFromDate(d) {
   return [
     d.getFullYear(),
     String(d.getMonth() + 1).padStart(2, '0'),
     String(d.getDate()).padStart(2, '0'),
   ].join('-');
+}
+
+export function todayDateStr() {
+  return dateStrFromDate(new Date());
 }
 
 /**

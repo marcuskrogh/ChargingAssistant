@@ -27,4 +27,3 @@ Charging Assistant is a **single Home Assistant custom integration** (`custom_co
 
 ### Known caveats (not environment problems)
 - On startup `default_config` logs setup failures for `assist_pipeline`/`cloud`/`conversation`/`dhcp`/`go2rtc`/`mobile_app` (network-only deps like `pyspeex-noise`, and an `aiodns`/`pycares` version quirk). These are unrelated to Charging Assistant; the frontend, config UI, recorder, and the integration all load fine.
-- The panel's **Schedule** page currently throws a `todayDateStr is not defined` page error — this is a pre-existing bug in the panel JS, not an environment issue. Overview and Price Forecast pages render correctly.

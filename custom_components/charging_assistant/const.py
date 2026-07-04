@@ -36,6 +36,10 @@ CONF_TARGET_SOC = "target_soc"                   # % target SoC at departure
 CONF_MIN_SOC = "min_soc"                         # % minimum SoC to maintain at all times
 CONF_CAR_MAX_SOC = "car_max_soc"                 # % the car's own internal charge limit
 CONF_DEPARTURE_TIME = "departure_time"           # ISO datetime string for next departure
+CONF_SESSION_ENERGY = "session_energy_kwh"       # persisted in-session charging energy
+CONF_SESSION_COST = "session_cost"               # persisted in-session charging cost
+CONF_MANUAL_SOC = "manual_soc_pct"               # advisory-mode manual SoC override
+CONF_FORCE_CHARGE_UNTIL = "force_charge_until"   # ISO datetime when force-charge ends
 CONF_PERSISTED_SCHEDULES = "persisted_schedules" # list of recurring departure schedules
 CONF_SMART_CHARGING_ENABLED = "smart_charging_enabled"  # bool: MPC enabled
 

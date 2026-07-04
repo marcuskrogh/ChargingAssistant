@@ -9,15 +9,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .config_persistence import persist_config_updates
 from .const import DOMAIN
 from .coordinator import ChargingAssistantCoordinator
+from .entity_helpers import get_coordinator, get_ev_name
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: ChargingAssistantCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
-    ev_name = entry.data.get("ev_name", "EV")
+    coordinator = get_coordinator(hass, entry)
+    ev_name = get_ev_name(entry)
     async_add_entities([
         TargetSocNumber(coordinator, entry, ev_name),
         MinSocNumber(coordinator, entry, ev_name),
@@ -28,6 +30,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class _BaseNumber(CoordinatorEntity, NumberEntity):
     def __init__(self, coordinator, entry, ev_name, key, name, unit, min_val, max_val=None, step=1.0):
         super().__init__(coordinator)
+        self._entry = entry
         self._key = key
         self._attr_name = f"{ev_name} {name}"
         self._attr_unique_id = f"{DOMAIN}_{entry.entry_id}_{key}"
@@ -50,7 +53,9 @@ class TargetSocNumber(_BaseNumber):
         return self.coordinator._target_soc_pct
 
     async def async_set_native_value(self, value: float) -> None:
-        self.coordinator._target_soc_pct = float(value)
+        updates = {"target_soc": float(value)}
+        self.coordinator.update_config(updates)
+        persist_config_updates(self.hass, self._entry, updates)
         await self.coordinator.async_refresh()
 
 
@@ -65,8 +70,9 @@ class MinSocNumber(_BaseNumber):
         return self.coordinator._min_soc_pct
 
     async def async_set_native_value(self, value: float) -> None:
-        self.coordinator._min_soc_pct = float(value)
-        self.coordinator._battery.soc_min = float(value) / 100.0
+        updates = {"min_soc": float(value)}
+        self.coordinator.update_config(updates)
+        persist_config_updates(self.hass, self._entry, updates)
         await self.coordinator.async_refresh()
 
 
@@ -81,6 +87,7 @@ class GridLimitNumber(_BaseNumber):
         return self.coordinator._grid_limit
 
     async def async_set_native_value(self, value: float) -> None:
-        self.coordinator._grid_limit = float(value)
-        self.coordinator._controller.update_config(grid_limit_kw=float(value))
+        updates = {"grid_limit": float(value)}
+        self.coordinator.update_config(updates)
+        persist_config_updates(self.hass, self._entry, updates)
         await self.coordinator.async_refresh()

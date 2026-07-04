@@ -4,7 +4,7 @@
  */
 
 import { scheduleDayIndex, combineDateAndTime } from '../chart-helpers.js';
-import { showToast } from '../utils.js';
+import { dateStrFromDate, showToast } from '../utils.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -24,14 +24,6 @@ export function generateScheduleId() {
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
-}
-
-function dateStrFromDate(d) {
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
 }
 
 function isScheduleSkipped(scheduleId, dateStr, skips) {

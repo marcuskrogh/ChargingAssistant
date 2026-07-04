@@ -4,212 +4,40 @@
  *
  * Run: node tests/panel_state_refresh.harness.mjs
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  MockConnection,
+  MockRouter,
+  assert,
+  hashListeners,
+  installPanelGlobals,
+  loadPanelClass,
+  setConnected,
+} from './harness/panel-dom.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PANEL_PATH = join(
-  ROOT,
-  'custom_components/charging_assistant/www/charging-assistant-panel.js',
-);
-
-const hashListeners = new Map();
-let isConnected = true;
-
-function createShadowRoot() {
-  const elements = new Map();
-  const makeNode = (id) => ({
-    innerHTML: '',
-    id,
-    appendChild() {},
-    classList: {
-      _classes: new Set(),
-      toggle(name, force) {
-        if (force === undefined) {
-          if (this._classes.has(name)) this._classes.delete(name);
-          else this._classes.add(name);
-        } else if (force) {
-          this._classes.add(name);
-        } else {
-          this._classes.delete(name);
-        }
-        return this._classes.has(name);
-      },
-      remove(name) {
-        this._classes.delete(name);
-      },
-    },
-    setAttribute() {},
-    addEventListener() {},
-  });
-  return {
-    innerHTML: '',
-    getElementById(id) {
-      if (!elements.has(id)) {
-        elements.set(id, makeNode(id));
-      }
-      return elements.get(id);
-    },
-    querySelectorAll() {
-      return [];
-    },
-    querySelector() {
-      return null;
-    },
-  };
-}
-
-class MockElement {
-  constructor() {
-    this.shadowRoot = createShadowRoot();
-    this._connected = true;
-  }
-
-  attachShadow() {
-    return this.shadowRoot;
-  }
-
-  get isConnected() {
-    return isConnected && this._connected;
-  }
-
-  appendChild() {}
-  addEventListener() {}
-  removeEventListener() {}
-}
-
-class MockMenuButton extends MockElement {
-  set hass(value) {
-    this._hass = value;
-  }
-  set narrow(value) {
-    this._narrow = value;
-  }
-}
-
-globalThis.HTMLElement = MockElement;
-const definedElements = new Map();
-globalThis.customElements = {
-  define(name, ctor) {
-    definedElements.set(name, ctor);
-  },
-  get(name) {
-    return definedElements.get(name);
-  },
-};
-globalThis.document = {
-  currentScript: { src: '/ha-charging-assistant-panel/charging-assistant-panel.js?v=16' },
-  head: { prepend() {} },
-  createElement(tag) {
-    if (tag === 'ha-menu-button') {
-      return new MockMenuButton();
-    }
-    if (tag === 'app-toolbar') {
-      return new MockElement();
-    }
-    return new MockElement();
-  },
-  getElementById() {
-    return null;
-  },
-};
-globalThis.window = {
-  innerWidth: 1200,
-  location: { hash: '#overview' },
-  addEventListener(type, fn) {
-    const list = hashListeners.get(type) ?? [];
-    list.push(fn);
-    hashListeners.set(type, list);
-  },
-  removeEventListener(type, fn) {
-    const list = hashListeners.get(type) ?? [];
-    hashListeners.set(
-      type,
-      list.filter((listener) => listener !== fn),
-    );
-  },
-};
-
-class MockRouter {
-  constructor() {
-    this._started = false;
-    this._currentPage = 'overview';
-    this._callbacks = [];
-  }
-  start() {
-    this._started = true;
-    for (const cb of this._callbacks) cb('overview');
-  }
-  stop() {
-    this._started = false;
-  }
-  onNavigate(cb) {
-    this._callbacks.push(cb);
-  }
-  get currentPage() {
-    return this._currentPage;
-  }
-}
-
-class MockConnection {
-  constructor(hass) {
-    this._hass = hass;
-    this._calls = 0;
-  }
-  updateHass(hass) {
-    this._hass = hass;
-  }
-  async getState() {
-    this._calls += 1;
-    if (this._calls === 1) {
-      return {};
-    }
-    return {
-      system_enabled: true,
-      has_price_entity: true,
-      plugged_in: true,
-      car_connected: true,
-      car_reachable: true,
-      price_forecast: [0.1],
-      ev_name: 'Test EV',
-    };
-  }
-}
-
-const panelSource = readFileSync(PANEL_PATH, 'utf8');
-const panelModule = new Function(
-  'customElements',
-  'HTMLElement',
-  'document',
-  'window',
-  panelSource,
-);
-panelModule(
-  globalThis.customElements,
-  globalThis.HTMLElement,
-  globalThis.document,
-  globalThis.window,
-);
-const PanelClass = globalThis.customElements.get('ha-charging-assistant-panel');
-if (!PanelClass) {
-  throw new Error('panel script must register ha-charging-assistant-panel');
-}
-
-function assert(condition, message) {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
+installPanelGlobals({ panelVersion: '16' });
+const PanelClass = loadPanelClass();
 
 async function testStateUpdateRerendersCurrentPage() {
   hashListeners.clear();
-  isConnected = true;
+  setConnected(null, true);
 
   const panel = new PanelClass();
   panel._hass = { states: {}, connection: {} };
-  panel._conn = new MockConnection(panel._hass);
-  panel._router = new MockRouter();
+  panel._conn = new MockConnection(panel._hass, {
+    getState(calls) {
+      if (calls === 1) return {};
+      return {
+        system_enabled: true,
+        has_price_entity: true,
+        plugged_in: true,
+        car_connected: true,
+        car_reachable: true,
+        price_forecast: [0.1],
+        ev_name: 'Test EV',
+      };
+    },
+  });
+  panel._router = new MockRouter({ fireOnStart: true });
   panel._router.start();
 
   let renderCount = 0;

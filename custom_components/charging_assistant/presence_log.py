@@ -20,6 +20,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, PRESENCE_MAX_EVENTS, PRESENCE_RETENTION_DAYS
+from .storage_base import DebouncedJsonStore
+from .time_utils import parse_iso_timestamp
 
 STORAGE_VERSION = 1
 PRESENCE_SAVE_DELAY_S = 30.0
@@ -42,13 +44,7 @@ def model_storage_key(entry_id: str) -> str:
 
 def parse_event_ts(value: Any) -> Optional[datetime]:
     """Parse an event timestamp, coercing naive values to UTC."""
-    try:
-        dt = datetime.fromisoformat(str(value))
-    except (ValueError, TypeError):
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
+    return parse_iso_timestamp(value)
 
 
 def normalize_events(
@@ -82,7 +78,7 @@ class PresenceLog:
     """Store-backed plugged-in event log with debounced persistence."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        self._store = Store(hass, STORAGE_VERSION, storage_key(entry_id))
+        self._store = DebouncedJsonStore(hass, storage_key(entry_id))
         self._events: List[Dict[str, Any]] = []
         self._last_dt: Optional[datetime] = None
         self._last_state: Optional[bool] = None
@@ -154,14 +150,14 @@ class PresenceLog:
     @callback
     def async_schedule_save(self) -> None:
         """Debounced save so frequent samples do not thrash disk."""
-        self._store.async_delay_save(
+        self._store.async_schedule_save(
             lambda: {"events": list(self._events)},
             PRESENCE_SAVE_DELAY_S,
         )
 
     async def async_save_now(self) -> None:
         """Flush events immediately (e.g. on integration unload)."""
-        await self._store.async_save({"events": list(self._events)})
+        await self._store.async_save_now({"events": list(self._events)})
 
 
 class PresenceModelStore:

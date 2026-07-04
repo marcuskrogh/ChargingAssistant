@@ -295,6 +295,8 @@ async def test_mpc_runs_when_unplugged_with_smart_charging(
     assert panel["price_now"] == MOCK_PRICES[0]
     assert panel["power_forecast"] == MOCK_POWER
     assert panel["price_forecast"] == MOCK_PRICES
+    assert "today_savings" in panel
+    assert panel["today_savings"] is None or panel["today_savings"] >= 0
 
 
 @pytest.mark.asyncio
@@ -513,14 +515,18 @@ async def test_price_entity_listener_registered_on_setup(
 
     with patch(
         "custom_components.charging_assistant.coordinator.async_track_state_change_event",
-    ) as track_mock:
+    ) as track_price, patch(
+        "custom_components.charging_assistant.presence_orchestrator.async_track_state_change_event",
+    ) as track_presence:
         await coordinator.async_setup_listeners()
         # One listener for the price entity, one for the plugged-in sensor
         # (presence logging for the schedule learner).
-        assert track_mock.call_count == 2
-        tracked = [call[0][1] for call in track_mock.call_args_list]
-        assert ["sensor.electricity_price"] in tracked
-        assert ["binary_sensor.car_plugged_in"] in tracked
+        assert track_price.call_count == 1
+        assert track_presence.call_count == 1
+        price_tracked = [call[0][1] for call in track_price.call_args_list]
+        presence_tracked = [call[0][1] for call in track_presence.call_args_list]
+        assert ["sensor.electricity_price"] in price_tracked
+        assert ["binary_sensor.car_plugged_in"] in presence_tracked
 
 
 @pytest.mark.asyncio
@@ -785,7 +791,7 @@ def test_save_typed_schedules_round_trip_through_validate():
     entry.data = {}
     entry.options = {}
     coordinator = ChargingAssistantCoordinator(hass, entry)
-    coordinator._persist_runtime_state = MagicMock()
+    coordinator._persist_entry_state = MagicMock()
 
     raw_dep = {
         CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
@@ -811,7 +817,7 @@ def test_save_typed_schedules_round_trip_through_validate():
     assert CONF_SCHEDULE_TARGET_SOC not in dep
     assert away[CONF_SCHEDULE_AWAY_START] == "09:00"
     assert away[CONF_SCHEDULE_AWAY_END] == "17:00"
-    coordinator._persist_runtime_state.assert_called_once()
+    coordinator._persist_entry_state.assert_called_once()
 
 
 # ---------------------------------------------------------------------------

@@ -10,13 +10,14 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import ChargingAssistantCoordinator
+from .entity_helpers import get_coordinator, get_ev_name
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    coordinator: ChargingAssistantCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
-    ev_name = entry.data.get("ev_name", "EV")
+    coordinator = get_coordinator(hass, entry)
+    ev_name = get_ev_name(entry)
     async_add_entities([
         ForceChargeButton(coordinator, entry, ev_name),
         RecalculateButton(coordinator, entry, ev_name),

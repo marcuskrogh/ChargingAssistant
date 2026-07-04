@@ -5,11 +5,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, STATISTICS_RETENTION_DAYS
+from .storage_base import DebouncedJsonStore
 
-STORAGE_VERSION = 1
 STATISTICS_SAVE_DELAY_S = 30.0
 
 
@@ -83,7 +82,7 @@ class DailyStatisticsStore:
     """Persist daily charging statistics rollups across restarts."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        self._store = Store(hass, STORAGE_VERSION, storage_key(entry_id))
+        self._store = DebouncedJsonStore(hass, storage_key(entry_id))
 
     async def async_load(self) -> Dict[str, Dict[str, Any]]:
         """Load stored daily rollups keyed by YYYY-MM-DD."""
@@ -99,9 +98,12 @@ class DailyStatisticsStore:
     def async_schedule_save(self, daily_rollups: Dict[str, Dict[str, Any]]) -> None:
         """Debounced save so frequent coordinator updates do not thrash disk."""
         daily = [daily_rollups[key] for key in sorted(daily_rollups)]
-        self._store.async_delay_save(lambda: {"daily": daily}, STATISTICS_SAVE_DELAY_S)
+        self._store.async_schedule_save(
+            lambda: {"daily": daily},
+            STATISTICS_SAVE_DELAY_S,
+        )
 
     async def async_save_now(self, daily_rollups: Dict[str, Dict[str, Any]]) -> None:
         """Flush rollups immediately (e.g. on integration unload)."""
         daily = [daily_rollups[key] for key in sorted(daily_rollups)]
-        await self._store.async_save({"daily": daily})
+        await self._store.async_save_now({"daily": daily})

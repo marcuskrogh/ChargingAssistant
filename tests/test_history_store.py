@@ -101,11 +101,11 @@ async def test_plot_history_store_load_and_save():
             {"t": "2024-06-15T08:00:00+00:00", "soc": 50, "power": 0, "car_connected": False},
         ],
     })
-    store.async_save = AsyncMock()
-    store.async_delay_save = MagicMock()
+    store.async_save_now = AsyncMock()
+    store.async_schedule_save = MagicMock()
 
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(history_store, "Store", lambda _hass, _ver, _key: store)
+        mp.setattr(history_store, "DebouncedJsonStore", lambda _hass, _key: store)
         history = PlotHistoryStore(hass, "entry-1")
 
     loaded = await history.async_load()
@@ -118,12 +118,12 @@ async def test_plot_history_store_load_and_save():
         "power": 3.6,
         "car_connected": True,
     }])
-    store.async_save.assert_awaited_once()
-    saved = store.async_save.await_args.args[0]["history"]
+    store.async_save_now.assert_awaited_once()
+    saved = store.async_save_now.await_args.args[0]["history"]
     assert len(saved) == 2
 
     history.async_schedule_save(saved)
-    store.async_delay_save.assert_called_once()
+    store.async_schedule_save.assert_called_once()
 
 
 @pytest.mark.asyncio

@@ -55,9 +55,15 @@ function _ensureImportMap(version) {
     scopes: {
       [`${BASE_PATH}/js/pages/`]: {
         '../chart-helpers.js': tag('/js/chart-helpers.js'),
+        '../chart-primitives.js': tag('/js/chart-primitives.js'),
+        '../plan-kpis.js': tag('/js/plan-kpis.js'),
+        '../timeline-constraints.js': tag('/js/timeline-constraints.js'),
+        '../unified-timeline.js': tag('/js/unified-timeline.js'),
         '../utils.js': tag('/js/utils.js'),
         '../kpi-engine.js': tag('/js/kpi-engine.js'),
         '../panel-hash.js': tag('/js/panel-hash.js'),
+        '../ui-smart-charging.js': tag('/js/ui-smart-charging.js'),
+        '../overview-schedule-today.js': tag('/js/overview-schedule-today.js'),
         './overview.js': tag('/js/pages/overview.js'),
       },
       [`${BASE_PATH}/js/`]: {
@@ -108,6 +114,10 @@ class HaChargingAssistantPanel extends HTMLElement {
     // Paint immediately so sidebar navigation never shows a blank white host
     // while HA is wiring properties or dynamic imports are in flight.
     this._renderBootPlaceholder();
+  }
+
+  _panelState() {
+    return { ...this._state, panel_loaded: this._stateLoaded };
   }
 
   // ── HA lifecycle ────────────────────────────────────────────────────────
@@ -307,20 +317,20 @@ class HaChargingAssistantPanel extends HTMLElement {
       });
 
       const pageFactories = {
-        overview: (container) => renderOverview(container, this._state, this._conn),
+        overview: (container) => renderOverview(container, this._panelState(), this._conn),
         schedule: (container) => {
           const subRoute = this._router.getSubRoute() || '';
           const editMatch = subRoute.match(/^edit\/(.+)$/);
           const editScheduleId = editMatch ? editMatch[1] : null;
-          return renderSchedule(container, this._state, this._conn, { editScheduleId });
+          return renderSchedule(container, this._panelState(), this._conn, { editScheduleId });
         },
-        'price-forecast': (container) => renderPriceForecast(container, this._state, this._conn),
-        statistics: (container) => renderStatistics(container, this._state, this._conn),
-        tuning: (container) => renderTuning(container, this._state, this._conn),
+        'price-forecast': (container) => renderPriceForecast(container, this._panelState(), this._conn),
+        statistics: (container) => renderStatistics(container, this._panelState(), this._conn),
+        tuning: (container) => renderTuning(container, this._panelState(), this._conn),
         // hass is passed for the searchable entity pickers; the sub-route slug
         // selects the configuration sub-page (#configuration/<area>).
         configuration: (container) => renderConfiguration(
-          container, this._state, this._conn, this._hass, this._router.getSubRoute(),
+          container, this._panelState(), this._conn, this._hass, this._router.getSubRoute(),
         ),
       };
 
@@ -446,7 +456,15 @@ class HaChargingAssistantPanel extends HTMLElement {
 
   _stateKey(state) {
     try {
-      return JSON.stringify(state ?? {});
+      const copy = { ...(state ?? {}) };
+      // The backend appends a synthetic NOW history point with a fresh timestamp
+      // on every get_panel_state call; ignore it when detecting meaningful changes.
+      if (Array.isArray(copy.history) && copy.history.length > 0) {
+        copy.history = copy.history.map((point, index, arr) => (
+          index === arr.length - 1 ? { ...point, t: '' } : point
+        ));
+      }
+      return JSON.stringify(copy);
     } catch {
       return '';
     }
@@ -494,8 +512,10 @@ class HaChargingAssistantPanel extends HTMLElement {
 
     // Propagate new state to the currently-rendered page.
     if (this._currentPage && typeof this._currentPage.update === 'function') {
-      this._currentPage.update(this._state);
-      this._stateSnapshot = snapshot;
+      if (stateChanged) {
+        this._currentPage.update(this._panelState());
+        this._stateSnapshot = snapshot;
+      }
     } else if (this._router && stateChanged) {
       // Page modules render once at navigation time; when coordinator state
       // arrives after boot (or changes later) re-render the active page so KPIs
