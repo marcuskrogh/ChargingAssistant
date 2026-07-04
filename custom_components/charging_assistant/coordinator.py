@@ -15,7 +15,7 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
 )
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as ha_dt
 
 from .config_validation import normalize_config_value
@@ -93,8 +93,6 @@ from .const import (
     LEARNING_MIN_DAYS,
     LEARNING_TRAIN_HOUR,
     LEARNING_TRAIN_MINUTE,
-    UI_REFRESH_INTERVAL,
-    UPDATE_INTERVAL,
     SCHEDULE_TYPE_AWAY,
     SCHEDULE_TYPE_DEPARTURE,
 )

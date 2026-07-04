@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from .statistics_store import empty_daily_bucket
+from .time_utils import parse_iso_timestamp
 
 PERIOD_KEYS = (
     "last_24h",
@@ -25,15 +26,7 @@ PERIOD_LABELS = {
 
 def parse_ts(value: Any) -> Optional[datetime]:
     """Parse an ISO timestamp, coercing naive values to UTC."""
-    if value is None:
-        return None
-    try:
-        dt = datetime.fromisoformat(str(value))
-    except (ValueError, TypeError):
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
+    return parse_iso_timestamp(value)
 
 
 def local_date_str(dt: datetime) -> str:

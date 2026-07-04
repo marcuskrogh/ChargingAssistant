@@ -9,6 +9,7 @@
 
 import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, todayDateStr, forecastAnchorMs, showToast } from '../utils.js';
 import { computeKpis } from '../kpi-engine.js';
+import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
 import {
   computePlanKpis,
   computeDailySavings,
@@ -98,32 +99,9 @@ function buildPlanSummary(state, plan) {
   const anchorMs = forecastAnchorMs(state);
   const now = new Date();
 
-  // Block detection — all contiguous charging windows.
-  const blocks = [];
-  let inBlock = false, blockStart = 0;
-  for (let i = 0; i <= powerForecast.length; i++) {
-    const charging = i < powerForecast.length && Number(powerForecast[i]) > 0.01;
-    if (charging && !inBlock) { inBlock = true; blockStart = i; }
-    else if (!charging && inBlock) {
-      inBlock = false;
-      const startTime = new Date(anchorMs + blockStart * dtSeconds * 1000);
-      const endTime   = new Date(anchorMs + i * dtSeconds * 1000);
-      const bPrices   = priceForecast.slice(blockStart, i).map(Number).filter(v => !isNaN(v));
-      const bPowers   = powerForecast.slice(blockStart, i).map(Number).filter(v => !isNaN(v));
-      const avgPrice  = bPrices.length ? bPrices.reduce((a, b) => a + b, 0) / bPrices.length : null;
-      const energyKwh = bPowers.reduce((a, p) => a + p * dtSeconds / 3600, 0);
-      blocks.push({ startTime, endTime, avgPrice, energyKwh });
-    }
-  }
-
-  const isToday = d => d.toDateString() === now.toDateString();
-  const isTomorrow = d => {
-    const t = new Date(now); t.setDate(t.getDate() + 1);
-    return d.toDateString() === t.toDateString();
-  };
+  const blocks = detectChargingBlocks(powerForecast, priceForecast, dtSeconds, anchorMs);
   const fmtTime = d => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-  const fmtDay  = d => isToday(d) ? 'Today' : isTomorrow(d) ? 'Tomorrow'
-    : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const fmtDay = d => formatDayLabel(d, now);
 
   const navLink = `<a class="toggle-link" href="#price-forecast">View full price forecast &rarr;</a>`;
   const countLabel = `<span class="card-name__meta">${blocks.length} window${ blocks.length !== 1 ? 's' : '' }</span>`;

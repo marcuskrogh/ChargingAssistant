@@ -4,11 +4,10 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, HISTORY_BUFFER_SIZE
+from .storage_base import DebouncedJsonStore
 
-STORAGE_VERSION = 1
 HISTORY_SAVE_DELAY_S = 10.0
 
 
@@ -53,7 +52,7 @@ class PlotHistoryStore:
     """Persist timeline history across restarts and integration reloads."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        self._store = Store(hass, STORAGE_VERSION, storage_key(entry_id))
+        self._store = DebouncedJsonStore(hass, storage_key(entry_id))
 
     async def async_load(self) -> List[Dict[str, Any]]:
         """Load stored history points, or return an empty list."""
@@ -68,11 +67,11 @@ class PlotHistoryStore:
     @callback
     def async_schedule_save(self, history: List[Dict[str, Any]]) -> None:
         """Debounced save so frequent coordinator updates do not thrash disk."""
-        self._store.async_delay_save(
+        self._store.async_schedule_save(
             lambda: {"history": list(history)},
             HISTORY_SAVE_DELAY_S,
         )
 
     async def async_save_now(self, history: List[Dict[str, Any]]) -> None:
         """Flush history immediately (e.g. on integration unload)."""
-        await self._store.async_save({"history": list(history)})
+        await self._store.async_save_now({"history": list(history)})

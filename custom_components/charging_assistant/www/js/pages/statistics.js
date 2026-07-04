@@ -15,6 +15,7 @@ import {
   currencySymbol,
   priceCurrencyLabel,
 } from '../utils.js';
+import { buildKpiCard } from '../ui-kpi.js';
 
 const PERIOD_ORDER = [
   'last_24h',
@@ -23,15 +24,6 @@ const PERIOD_ORDER = [
   'month_to_date',
   'calendar_month',
 ];
-
-function kpiCard(label, value, unit = '', { valueClass = '', large = false } = {}) {
-  return `
-    <div class="kpi-card">
-      <div class="kpi-label">${label}</div>
-      <div class="kpi-value ${large ? 'kpi-value--lg' : ''} ${valueClass}">${value}</div>
-      ${unit ? `<div class="kpi-unit">${unit}</div>` : ''}
-    </div>`;
-}
 
 function hoursToDuration(hours) {
   return formatDuration(Math.round((hours || 0) * 3600));
@@ -79,31 +71,30 @@ function buildPeriodDetail(stats, periodKey, currency) {
 
   const totalsRow = `
     <div class="kpi-grid stats-kpi-grid--primary">
-      ${kpiCard('Total Charging Energy', formatEnergy(p.total_charging_energy_kwh), '', { large: true })}
-      ${kpiCard('Total Charging Cost', formatCost(p.total_charging_cost, currency), '', { large: true })}
-      ${kpiCard(
+      ${buildKpiCard('Total Charging Energy', formatEnergy(p.total_charging_energy_kwh), { large: true })}
+      ${buildKpiCard('Total Charging Cost', formatCost(p.total_charging_cost, currency), { large: true })}
+      ${buildKpiCard(
         'Estimated Savings',
         p.estimated_savings != null ? formatCost(p.estimated_savings, currency) : '—',
-        'vs average market price',
-        { valueClass: 'text-green' },
+        { unit: 'vs average market price', valueClass: 'text-green' },
       )}
     </div>`;
 
   const priceRow = `
     <div class="kpi-grid stats-kpi-grid--secondary">
-      ${kpiCard('Avg Energy Price', p.avg_energy_price != null ? formatPrice(p.avg_energy_price, currency) : '—')}
-      ${kpiCard('Avg Charging Price', p.avg_charging_price != null ? formatPrice(p.avg_charging_price, currency) : '—')}
-      ${kpiCard('Price Low', p.price_min != null ? formatPrice(p.price_min, currency) : '—', '', { valueClass: 'text-green' })}
-      ${kpiCard('Price High', p.price_max != null ? formatPrice(p.price_max, currency) : '—', '', { valueClass: 'text-red' })}
+      ${buildKpiCard('Avg Energy Price', p.avg_energy_price != null ? formatPrice(p.avg_energy_price, currency) : '—')}
+      ${buildKpiCard('Avg Charging Price', p.avg_charging_price != null ? formatPrice(p.avg_charging_price, currency) : '—')}
+      ${buildKpiCard('Price Low', p.price_min != null ? formatPrice(p.price_min, currency) : '—', { valueClass: 'text-green' })}
+      ${buildKpiCard('Price High', p.price_max != null ? formatPrice(p.price_max, currency) : '—', { valueClass: 'text-red' })}
     </div>`;
 
   const activityRow = `
     <div class="kpi-grid stats-kpi-grid--secondary">
-      ${kpiCard('Charging Time', hoursToDuration(p.charging_hours))}
-      ${kpiCard('Plugged In', hoursToDuration(p.connected_hours))}
-      ${kpiCard('Charging Sessions', String(p.charging_sessions ?? 0))}
-      ${kpiCard('Peak Power', formatPower(p.max_power_kw))}
-      ${kpiCard('Avg Charge Rate', p.avg_charging_power_kw != null ? formatPower(p.avg_charging_power_kw) : '—')}
+      ${buildKpiCard('Charging Time', hoursToDuration(p.charging_hours))}
+      ${buildKpiCard('Plugged In', hoursToDuration(p.connected_hours))}
+      ${buildKpiCard('Charging Sessions', String(p.charging_sessions ?? 0))}
+      ${buildKpiCard('Peak Power', formatPower(p.max_power_kw))}
+      ${buildKpiCard('Avg Charge Rate', p.avg_charging_power_kw != null ? formatPower(p.avg_charging_power_kw) : '—')}
     </div>`;
 
   return `

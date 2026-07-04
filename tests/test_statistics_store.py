@@ -60,8 +60,8 @@ async def test_daily_statistics_store_load_and_save():
             {"date": "2024-06-01", "charging_energy_kwh": 4.2, "charging_cost": 0.8},
         ]
     })
-    store.async_save = AsyncMock()
-    store.async_delay_save = MagicMock()
+    store.async_save_now = AsyncMock()
+    store.async_schedule_save = MagicMock()
 
     stats_store = DailyStatisticsStore(hass, "entry-1")
     stats_store._store = store
@@ -70,7 +70,7 @@ async def test_daily_statistics_store_load_and_save():
     assert loaded["2024-06-01"]["charging_energy_kwh"] == 4.2
 
     stats_store.async_schedule_save(loaded)
-    store.async_delay_save.assert_called_once()
+    store.async_schedule_save.assert_called_once()
 
     await stats_store.async_save_now(loaded)
-    store.async_save.assert_awaited_once()
+    store.async_save_now.assert_awaited_once()

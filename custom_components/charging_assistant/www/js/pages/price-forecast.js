@@ -3,25 +3,10 @@
  * Electricity Price Forecast page — 48h bar chart, stats, charging windows.
  */
 
-import { formatPrice, formatTime, mean, currencySymbol, priceCurrencyLabel, forecastAnchorMs } from '../utils.js';
-import { buildPriceChartLegend, buildUnifiedTimeline } from '../chart-helpers.js';
-
-// ── Stats helper ───────────────────────────────────────────────────────────
-
-function formatPriceNumber(value) {
-  const num = parseFloat(value);
-  return isNaN(num) ? '—' : num.toFixed(2);
-}
-
-function priceKpiCard(label, value, currency, { valueClass = '' } = {}) {
-  const unit = `${priceCurrencyLabel(currency)}/kWh`;
-  return `
-    <div class="kpi-card">
-      <div class="kpi-label">${label}</div>
-      <div class="kpi-value ${valueClass}">${formatPriceNumber(value)}</div>
-      <div class="kpi-unit">${unit}</div>
-    </div>`;
-}
+import { formatPrice, formatTime, currencySymbol, priceCurrencyLabel, forecastAnchorMs } from '../utils.js';
+import { buildPriceChartLegend, buildUnifiedTimeline, cheapestWindowStartMs } from '../chart-helpers.js';
+import { buildPriceKpiCard } from '../ui-kpi.js';
+import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
 
 // ── Price timeline chart ───────────────────────────────────────────────────
 // Rendered by the shared buildUnifiedTimeline (price-only mode) so it is
@@ -35,55 +20,6 @@ function buildPriceChart(state, validPrices) {
     ${buildPriceChartLegend()}
     ${buildUnifiedTimeline(state, null, null, { plots: 'price', idPrefix: 'pf' })}
   `;
-}
-
-// ── Charging windows detection ─────────────────────────────────────────────
-
-function detectChargingWindows(powerForecast, priceForecast, dtSeconds, startMs = Date.now()) {
-  const windows = [];
-  let inWindow  = false;
-  let start     = 0;
-  const now     = startMs;
-
-  for (let i = 0; i <= powerForecast.length; i++) {
-    const pw = parseFloat(powerForecast[i]);
-    const charging = !isNaN(pw) && pw > 0.05;
-    if (charging && !inWindow) {
-      inWindow = true;
-      start    = i;
-    } else if (!charging && inWindow) {
-      inWindow = false;
-      const end      = i;
-      const slicePrices = priceForecast.slice(start, end).map(Number).filter(v => !isNaN(v));
-      const avgPrice    = mean(slicePrices) ?? 0;
-      const energyKwh   = powerForecast.slice(start, end)
-        .map(Number)
-        .filter(v => !isNaN(v))
-        .reduce((s, v) => s + v * (dtSeconds / 3600), 0);
-      const startTime = new Date(now + start * dtSeconds * 1000);
-      const endTime   = new Date(now + end   * dtSeconds * 1000);
-      windows.push({
-        startTime: startTime.toISOString(),
-        endTime:   endTime.toISOString(),
-        avgPrice,
-        energyKwh,
-        steps: end - start,
-      });
-    }
-  }
-  return windows;
-}
-
-// ── Day label helper ───────────────────────────────────────────────────────
-
-function dayLabel(isoString) {
-  const d = new Date(isoString);
-  const now = new Date();
-  const todayStr    = now.toDateString();
-  const tomorrowStr = new Date(now.getTime() + 86400000).toDateString();
-  if (d.toDateString() === todayStr)    return 'Today';
-  if (d.toDateString() === tomorrowStr) return 'Tomorrow';
-  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 // ── Main render ────────────────────────────────────────────────────────────
@@ -101,34 +37,30 @@ function renderInto(container, state, conn) {
   const dtSeconds     = state.update_interval_s || 1800;
   const unplugged     = !(state.plugged_in ?? state.car_connected);
   const anchorMs      = forecastAnchorMs(state);
+  const dtMs          = dtSeconds * 1000;
 
   const minP     = validPrices.length ? Math.min(...validPrices) : null;
   const maxP     = validPrices.length ? Math.max(...validPrices) : null;
-  const avgP     = mean(validPrices);
+  const avgP     = validPrices.length
+    ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length
+    : null;
   const nowP     = (() => {
     const p = Number(state.price_now);
     return !isNaN(p) ? p : (validPrices.length ? validPrices[0] : null);
   })();
 
-  let cheapestStart = null;
-  if (validPrices.length >= 3) {
-    let bestMean = Infinity;
-    let bestIdx  = 0;
-    for (let i = 0; i <= prices.length - 3; i++) {
-      const slice = prices.slice(i, i + 3).filter(v => !isNaN(v));
-      if (slice.length < 3) continue;
-      const m = slice.reduce((a, b) => a + b, 0) / 3;
-      if (m < bestMean) { bestMean = m; bestIdx = i; }
-    }
-    if (bestMean < Infinity) {
-      cheapestStart = new Date(anchorMs + bestIdx * dtSeconds * 1000).toISOString();
-    }
-  }
+  const cheapestMs = cheapestWindowStartMs(prices, dtMs, anchorMs, 3);
+  const cheapestStart = cheapestMs != null ? new Date(cheapestMs).toISOString() : null;
 
-  const chargingWindows = detectChargingWindows(powerForecast, prices, dtSeconds, anchorMs);
-  const windowsTitle    = unplugged ? 'Recommended Plug-in Windows' : 'Planned Charging Windows';
+  const chargingBlocks = detectChargingBlocks(
+    powerForecast,
+    prices,
+    dtSeconds,
+    anchorMs,
+    { powerThreshold: 0.05 },
+  );
+  const windowsTitle = unplugged ? 'Recommended Plug-in Windows' : 'Planned Charging Windows';
 
-  // ── No-price banner (compact left-bordered strip) ──────────────────────
   const noPriceBanner = validPrices.length === 0 ? `
     <div class="banner-error">
       <strong class="banner-error__title">No price data</strong> — configure a price entity on the
@@ -138,27 +70,26 @@ function renderInto(container, state, conn) {
 
   const statsRow = `
     <div class="kpi-grid">
-      ${priceKpiCard('Min', minP, currency, { valueClass: 'text-green' })}
-      ${priceKpiCard('Now', nowP, currency, { valueClass: 'kpi-value--lg' })}
-      ${priceKpiCard('Avg', avgP, currency)}
-      ${priceKpiCard('Max', maxP, currency, { valueClass: 'text-red' })}
+      ${buildPriceKpiCard('Min', minP, currency, { valueClass: 'text-green' })}
+      ${buildPriceKpiCard('Now', nowP, currency, { large: true })}
+      ${buildPriceKpiCard('Avg', avgP, currency)}
+      ${buildPriceKpiCard('Max', maxP, currency, { valueClass: 'text-red' })}
       <div class="kpi-card">
         <div class="kpi-label">Cheapest Window</div>
         <div class="kpi-value text-green" style="font-size:18px;">${cheapestStart ? formatTime(cheapestStart) : '—'}</div>
       </div>
     </div>`;
 
-  // ── Pill-style charging windows ────────────────────────────────────────
-  const windowsHtml = chargingWindows.length
+  const windowsHtml = chargingBlocks.length
     ? `<div style="display:flex;flex-direction:column;gap:8px;">
-        ${chargingWindows.map(w => `
+        ${chargingBlocks.map((w) => `
           <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg-elevated,#2a2f38);border-radius:4px;border-left:3px solid #00d4aa;">
             <div style="flex:1;">
-              <div style="font-size:10px;color:#6b7280;">${dayLabel(w.startTime)}</div>
+              <div style="font-size:10px;color:#6b7280;">${formatDayLabel(w.startTime)}</div>
               <div style="font-family:monospace;font-size:14px;font-weight:600;color:#e8eaed;">${formatTime(w.startTime)} – ${formatTime(w.endTime)}</div>
             </div>
             <div style="font-size:11px;color:#9aa0a8;white-space:nowrap;">~${w.energyKwh.toFixed(2)} kWh</div>
-            <div class="mono-value text-green" style="font-size:12px;white-space:nowrap;">${formatPrice(w.avgPrice, currency)}</div>
+            <div class="mono-value text-green" style="font-size:12px;white-space:nowrap;">${formatPrice(w.avgPrice ?? 0, currency)}</div>
           </div>`).join('')}
       </div>`
     : unplugged
@@ -188,7 +119,7 @@ function renderInto(container, state, conn) {
     <div class="card">
       <div class="card-header">
         <span class="card-title">${windowsTitle}</span>
-        <span style="font-size:11px;color:#6b7280;">${chargingWindows.length} window${ chargingWindows.length !== 1 ? 's' : ''}</span>
+        <span style="font-size:11px;color:#6b7280;">${chargingBlocks.length} window${ chargingBlocks.length !== 1 ? 's' : ''}</span>
       </div>
       <div class="card-body">${windowsHtml}</div>
     </div>

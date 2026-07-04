@@ -48,10 +48,10 @@ def _make_log() -> PresenceLog:
     hass = MagicMock()
     store = MagicMock()
     store.async_load = AsyncMock(return_value=None)
-    store.async_save = AsyncMock()
-    store.async_delay_save = MagicMock()
+    store.async_save_now = AsyncMock()
+    store.async_schedule_save = MagicMock()
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(presence_log, "Store", lambda _hass, _ver, _key: store)
+        mp.setattr(presence_log, "DebouncedJsonStore", lambda _hass, _key: store)
         log = PresenceLog(hass, "entry-1")
     log._test_store = store
     return log
@@ -92,7 +92,7 @@ def test_record_stores_transitions_and_thins_heartbeats():
         False, NOW + timedelta(minutes=6, seconds=MIN_SAME_STATE_SPACING_S + 1)
     ) is True
     assert len(log.events()) == 3
-    log._test_store.async_delay_save.assert_called()
+    log._test_store.async_schedule_save.assert_called()
 
 
 def test_record_ignores_out_of_order_samples():
@@ -140,8 +140,8 @@ async def test_save_now_flushes_events():
     log = _make_log()
     log.record(True, NOW)
     await log.async_save_now()
-    log._test_store.async_save.assert_awaited_once()
-    saved = log._test_store.async_save.await_args.args[0]["events"]
+    log._test_store.async_save_now.assert_awaited_once()
+    saved = log._test_store.async_save_now.await_args.args[0]["events"]
     assert len(saved) == 1
 
 
