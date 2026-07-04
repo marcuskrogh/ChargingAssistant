@@ -53,7 +53,7 @@ class FakeAnchor {
   }
 }
 
-const NAV_HREFS = ['#overview', '#schedule', '#price-forecast', '#tuning', '#configuration'];
+const NAV_HREFS = ['#overview', '#schedule', '#price-forecast', '#statistics', '#tuning', '#configuration'];
 
 function createShadowRoot() {
   const elements = new Map();
@@ -205,7 +205,7 @@ async function main() {
 
   // Click through a realistic sequence, ending back on tuning, and assert the
   // router + active-link state matches the clicked page every single time.
-  const sequence = ['#schedule', '#tuning', '#price-forecast', '#configuration', '#tuning', '#overview', '#tuning'];
+  const sequence = ['#schedule', '#tuning', '#price-forecast', '#statistics', '#configuration', '#tuning', '#overview', '#tuning'];
   for (const href of sequence) {
     findLink(href).click();
     await new Promise((r) => setTimeout(r, 20));

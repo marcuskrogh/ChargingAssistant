@@ -105,6 +105,7 @@ globalThis.__imp = async (spec) => {
     return import(pathToFileURL(join(WWW, 'js/chart-helpers.js')).href);
   }
   if (spec.includes('/pages/price-forecast.js')) return { renderPriceForecast: stub('price') };
+  if (spec.includes('/pages/statistics.js')) return { renderStatistics: stub('statistics') };
   if (spec.includes('/pages/tuning.js')) return { renderTuning: stub('tuning') };
   if (spec.includes('/pages/configuration.js')) return { renderConfiguration: stub('config') };
   throw new Error('unknown import ' + spec);

@@ -23,7 +23,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '28';
+  return '29';
 })();
 
 const IMPORT_MAP_ID = 'charging-assistant-importmap';
@@ -276,6 +276,7 @@ class HaChargingAssistantPanel extends HTMLElement {
         { renderPriceForecast },
         { renderTuning },
         { renderConfiguration },
+        { renderStatistics },
       ] = await Promise.all([
         import(`${BASE_PATH}/js/ha-connection.js?v=${PANEL_VERSION}`),
         import(`${BASE_PATH}/js/router.js?v=${PANEL_VERSION}`),
@@ -284,6 +285,7 @@ class HaChargingAssistantPanel extends HTMLElement {
         import(`${BASE_PATH}/js/pages/price-forecast.js?v=${PANEL_VERSION}`),
         import(`${BASE_PATH}/js/pages/tuning.js?v=${PANEL_VERSION}`),
         import(`${BASE_PATH}/js/pages/configuration.js?v=${PANEL_VERSION}`),
+        import(`${BASE_PATH}/js/pages/statistics.js?v=${PANEL_VERSION}`),
       ]);
 
       if (generation !== this._bootGeneration || !this.isConnected) {
@@ -299,6 +301,7 @@ class HaChargingAssistantPanel extends HTMLElement {
         overview: '#overview',
         schedule: '#schedule',
         'price-forecast': '#price-forecast',
+        statistics: '#statistics',
         tuning: '#tuning',
         configuration: '#configuration',
       });
@@ -312,6 +315,7 @@ class HaChargingAssistantPanel extends HTMLElement {
           return renderSchedule(container, this._state, this._conn, { editScheduleId });
         },
         'price-forecast': (container) => renderPriceForecast(container, this._state, this._conn),
+        statistics: (container) => renderStatistics(container, this._state, this._conn),
         tuning: (container) => renderTuning(container, this._state, this._conn),
         // hass is passed for the searchable entity pickers; the sub-route slug
         // selects the configuration sub-page (#configuration/<area>).
@@ -547,6 +551,7 @@ class HaChargingAssistantPanel extends HTMLElement {
             <a class="panel-nav__link" href="#overview">OVERVIEW</a>
             <a class="panel-nav__link" href="#schedule">SCHEDULE</a>
             <a class="panel-nav__link" href="#price-forecast">PRICE FORECAST</a>
+            <a class="panel-nav__link" href="#statistics">STATISTICS</a>
             <a class="panel-nav__link" href="#tuning">TUNING</a>
             <a class="panel-nav__link" href="#configuration">CONFIGURATION</a>
           </div>

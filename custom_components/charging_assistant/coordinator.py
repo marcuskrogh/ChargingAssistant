@@ -104,6 +104,8 @@ from .electricity_price import build_price_forecast, extract_currency
 from .history_store import PlotHistoryStore
 from .presence_log import PresenceLog, PresenceModelStore, parse_event_ts
 from .schedule_learner import MODEL_VERSION, suggest_schedules, train_model
+from .statistics import compute_all_period_stats, local_date_str, merge_daily_rollups, rollup_history_to_daily
+from .statistics_store import DailyStatisticsStore
 from .schedule_model import (
     is_schedule_skipped,
     migrate_schedules,
@@ -217,6 +219,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._session_start_soc: Optional[float] = None
         self._history: deque = deque(maxlen=HISTORY_BUFFER_SIZE)
         self._history_store = PlotHistoryStore(hass, entry.entry_id)
+        self._daily_stats: Dict[str, Dict[str, Any]] = {}
+        self._statistics_store = DailyStatisticsStore(hass, entry.entry_id)
         self._unsub_price_entity: Optional[Callable[[], None]] = None
 
         # Self-learning schedule prediction: long-horizon plugged-in log plus
@@ -275,11 +279,39 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     self._current_soc_pct = float(last_soc)
         await self._presence_log.async_load()
         self._presence_model = await self._presence_model_store.async_load()
+        self._daily_stats = await self._statistics_store.async_load()
+        self._rebuild_daily_statistics()
+
+    def _rebuild_daily_statistics(self) -> None:
+        """Backfill daily rollups from the plot history buffer."""
+        now = ha_dt.now()
+        today = local_date_str(now)
+        from_history = rollup_history_to_daily(
+            list(self._history),
+            charge_efficiency=self._charge_efficiency,
+            default_dt_s=float(self._update_interval_s),
+            exclude_dates={today},
+        )
+        self._daily_stats = merge_daily_rollups(self._daily_stats, from_history)
+
+    def _update_daily_statistics(self, now: datetime) -> None:
+        """Refresh today's rollup from the history buffer and persist."""
+        today = local_date_str(now)
+        from_history = rollup_history_to_daily(
+            list(self._history),
+            charge_efficiency=self._charge_efficiency,
+            default_dt_s=float(self._update_interval_s),
+            exclude_dates=set(),
+        )
+        if today in from_history:
+            self._daily_stats[today] = from_history[today]
+        self._statistics_store.async_schedule_save(self._daily_stats)
 
     async def async_save_persisted_state(self) -> None:
         """Flush plot history to HA storage (called on integration unload)."""
         await self._history_store.async_save_now(list(self._history))
         await self._presence_log.async_save_now()
+        await self._statistics_store.async_save_now(self._daily_stats)
 
     async def async_setup_listeners(self) -> None:
         """Register entity listeners so late-loading integrations are picked up."""
@@ -538,6 +570,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "price": self._current_price,
         })
         self._history_store.async_schedule_save(list(self._history))
+        self._update_daily_statistics(now)
 
         return self._build_data_dict(optimal_power_kw, now, grid_start)
 
@@ -1506,3 +1539,17 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 self._schedule_occurrences_for_panel(ha_dt.now()),
             ),
         }
+
+    def get_statistics(self) -> Dict[str, Any]:
+        """Return aggregated charging statistics for all panel periods."""
+        data = self.data or {}
+        history = list(data.get("history", self._history))
+        return compute_all_period_stats(
+            now=ha_dt.now(),
+            history=history,
+            daily_rollups=self._daily_stats,
+            charge_efficiency=self._charge_efficiency,
+            default_dt_s=float(self._update_interval_s),
+            currency=self._get_currency(),
+            has_price_entity=bool(self._price_entity),
+        )

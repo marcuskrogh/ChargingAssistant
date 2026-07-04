@@ -182,7 +182,7 @@ async function main() {
 
   // Stub out the page factories; this harness only asserts routing.
   panel._pageFactories = Object.fromEntries(
-    ['overview', 'schedule', 'price-forecast', 'tuning', 'configuration'].map(
+    ['overview', 'schedule', 'price-forecast', 'statistics', 'tuning', 'configuration'].map(
       (key) => [key, (container) => { container.innerHTML = `page-${key}`; return null; }],
     ),
   );

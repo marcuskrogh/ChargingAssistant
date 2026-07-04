@@ -3770,3 +3770,102 @@ input[type="checkbox"].toggle:checked::after {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Statistics page ─────────────────────────────────────────────────────── */
+
+.stats-page__header {
+  margin-bottom: 16px;
+}
+
+.stats-page__title {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0 0 4px;
+  color: var(--text-primary);
+}
+
+.stats-page__subtitle {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 0;
+}
+
+.stats-period-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.stats-period-tabs__btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.stats-period-tabs__btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(0, 212, 170, 0.35);
+}
+
+.stats-period-tabs__btn--active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(0, 212, 170, 0.08);
+}
+
+.stats-section-label {
+  margin: 18px 0 10px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.stats-kpi-grid--primary {
+  margin-bottom: 4px;
+}
+
+.stats-kpi-grid--secondary {
+  margin-bottom: 0;
+}
+
+.stats-period-range {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
+
+.stats-detail-card {
+  margin-top: 16px;
+}
+
+.stats-comparison-card {
+  margin-top: 16px;
+}
+
+.stats-comparison-wrap {
+  overflow-x: auto;
+}
+
+.stats-comparison-table td,
+.stats-comparison-table th {
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .stats-period-tabs__btn {
+    flex: 1 1 calc(50% - 8px);
+    text-align: center;
+  }
+}
