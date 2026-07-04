@@ -13,6 +13,7 @@ from homeassistant.components import websocket_api
 from homeassistant.util import dt as ha_dt
 import voluptuous as vol
 
+from .config_persistence import UPDATE_CONFIG_CONF_MAP, persist_config_updates
 from .const import (
     DOMAIN,
     NAME,
@@ -67,39 +68,11 @@ from .const import (
     SERVICE_RECALCULATE,
     ATTR_SYSTEM_ENABLED,
 )
+from .config_persistence import UPDATE_CONFIG_CONF_MAP, persist_config_updates
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["sensor", "switch", "number", "button", "datetime"]
-
-# Maps tuning-page update keys to their CONF_* constants for persistence
-_UPDATE_CONFIG_CONF_MAP = {
-    "price_entity": CONF_PRICE_ENTITY,
-    "price_net_tariff": CONF_PRICE_NET_TARIFF,
-    "price_spot_surcharge": CONF_PRICE_SPOT_SURCHARGE,
-    "target_soc": CONF_TARGET_SOC,
-    "min_soc": CONF_MIN_SOC,
-    "car_max_soc": CONF_CAR_MAX_SOC,
-    "grid_limit": CONF_GRID_LIMIT,
-    "departure_penalty": CONF_DEPARTURE_PENALTY,
-    "time_penalty": CONF_TIME_PENALTY,
-    "update_interval": CONF_UPDATE_INTERVAL,
-    "horizon": CONF_HORIZON,
-    "plot_history_hours": CONF_PLOT_HISTORY_HOURS,
-    "plot_forecast_hours": CONF_PLOT_FORECAST_HOURS,
-    "currency": CONF_CURRENCY,
-    # Vehicle / sensor configuration (managed from the panel Configuration page)
-    "ev_name": CONF_EV_NAME,
-    "charger_entity": CONF_CHARGER_ENTITY,
-    "soc_sensor": CONF_SOC_SENSOR,
-    "car_connected_sensor": CONF_CAR_CONNECTED_SENSOR,
-    "battery_capacity": CONF_BATTERY_CAPACITY,
-    "max_charge_power": CONF_MAX_CHARGE_POWER,
-    "min_charge_power": CONF_MIN_CHARGE_POWER,
-    "charge_efficiency": CONF_CHARGE_EFFICIENCY,
-    "charger_type": CONF_CHARGER_TYPE,
-}
-
 
 def _get_coordinator(hass: HomeAssistant):
     """Return the active coordinator or raise RuntimeError."""
@@ -190,9 +163,6 @@ def _register_services(hass: HomeAssistant, entry: ConfigEntry, coordinator) -> 
     async def _handle_set_smart_charging(call: ServiceCall) -> None:
         enabled = call.data.get("enabled", True)
         coordinator.set_smart_charging(enabled)
-        hass.config_entries.async_update_entry(
-            entry, data={**entry.data, CONF_SMART_CHARGING_ENABLED: enabled}
-        )
 
     async def _handle_set_departure(call: ServiceCall) -> None:
         departure_time = call.data.get("departure_time")
@@ -264,10 +234,6 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
             c = _get_coordinator(hass)
             enabled = bool(msg["enabled"])
             c.set_smart_charging(enabled)
-            entry = c._entry
-            hass.config_entries.async_update_entry(
-                entry, data={**entry.data, CONF_SMART_CHARGING_ENABLED: enabled}
-            )
             await c.async_refresh()
             connection.send_result(msg["id"], {"ok": True})
         except Exception as err:
@@ -325,13 +291,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
             ]
             updates = {k: msg[k] for k in update_keys if k in msg}
             c.update_config(updates)
-            # Persist to config entry so settings survive restarts
-            entry = c._entry
-            new_data = {**entry.data}
-            for k, v in updates.items():
-                if k in _UPDATE_CONFIG_CONF_MAP:
-                    new_data[_UPDATE_CONFIG_CONF_MAP[k]] = v
-            hass.config_entries.async_update_entry(entry, data=new_data)
+            persist_config_updates(hass, c._entry, updates)
             # Re-read sensors and recompute so entity/vehicle changes apply live
             await c.async_refresh()
             connection.send_result(msg["id"], {"ok": True})

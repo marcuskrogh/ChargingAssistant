@@ -446,7 +446,15 @@ class HaChargingAssistantPanel extends HTMLElement {
 
   _stateKey(state) {
     try {
-      return JSON.stringify(state ?? {});
+      const copy = { ...(state ?? {}) };
+      // The backend appends a synthetic NOW history point with a fresh timestamp
+      // on every get_panel_state call; ignore it when detecting meaningful changes.
+      if (Array.isArray(copy.history) && copy.history.length > 0) {
+        copy.history = copy.history.map((point, index, arr) => (
+          index === arr.length - 1 ? { ...point, t: '' } : point
+        ));
+      }
+      return JSON.stringify(copy);
     } catch {
       return '';
     }
@@ -494,8 +502,10 @@ class HaChargingAssistantPanel extends HTMLElement {
 
     // Propagate new state to the currently-rendered page.
     if (this._currentPage && typeof this._currentPage.update === 'function') {
-      this._currentPage.update(this._state);
-      this._stateSnapshot = snapshot;
+      if (stateChanged) {
+        this._currentPage.update(this._state);
+        this._stateSnapshot = snapshot;
+      }
     } else if (this._router && stateChanged) {
       // Page modules render once at navigation time; when coordinator state
       // arrives after boot (or changes later) re-render the active page so KPIs

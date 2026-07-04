@@ -18,6 +18,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as ha_dt
 
+from .config_persistence import persist_entry_fields
 from .config_validation import normalize_config_value
 from .const import (
     ATTR_CAR_CONNECTED,
@@ -64,6 +65,11 @@ from .const import (
     CONF_PRICE_NET_TARIFF,
     CONF_PRICE_SPOT_SURCHARGE,
     CONF_CURRENCY,
+    CONF_DEPARTURE_TIME,
+    CONF_FORCE_CHARGE_UNTIL,
+    CONF_MANUAL_SOC,
+    CONF_SESSION_COST,
+    CONF_SESSION_ENERGY,
     CONF_SMART_CHARGING_ENABLED,
     CONF_SOC_SENSOR,
     CONF_TARGET_SOC,
@@ -112,6 +118,7 @@ from .schedule_model import (
     schedule_occurrences,
     validate_schedule,
 )
+from .time_utils import parse_iso_timestamp
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -212,9 +219,35 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._last_solution: Optional[MPCSolution] = None
         self._departure_time: Optional[datetime] = None
         self._force_charge_until: Optional[datetime] = None
-        self._session_energy_kwh: float = 0.0
-        self._session_cost: float = 0.0
+        self._session_energy_kwh: float = float(_get(CONF_SESSION_ENERGY, 0.0) or 0.0)
+        self._session_cost: float = float(_get(CONF_SESSION_COST, 0.0) or 0.0)
         self._session_start_soc: Optional[float] = None
+
+        dep_raw = _get(CONF_DEPARTURE_TIME, None)
+        if dep_raw:
+            dep = parse_iso_timestamp(dep_raw)
+            if dep is not None:
+                if dep.tzinfo is None:
+                    dep = dep.replace(tzinfo=ha_dt.now().tzinfo)
+                if dep > ha_dt.now():
+                    self._departure_time = dep
+
+        force_raw = _get(CONF_FORCE_CHARGE_UNTIL, None)
+        if force_raw:
+            force_until = parse_iso_timestamp(force_raw)
+            if force_until is not None:
+                if force_until.tzinfo is None:
+                    force_until = force_until.replace(tzinfo=ha_dt.now().tzinfo)
+                if force_until > ha_dt.now():
+                    self._force_charge_until = force_until
+
+        manual_soc = _get(CONF_MANUAL_SOC, None)
+        if manual_soc is not None and not self._soc_sensor:
+            try:
+                self._manual_soc_pct = float(manual_soc)
+                self._current_soc_pct = self._manual_soc_pct
+            except (TypeError, ValueError):
+                pass
         self._history: deque = deque(maxlen=HISTORY_BUFFER_SIZE)
         self._history_store = PlotHistoryStore(hass, entry.entry_id)
         self._daily_stats: Dict[str, Dict[str, Any]] = {}
@@ -281,7 +314,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._rebuild_daily_statistics()
 
     def _rebuild_daily_statistics(self) -> None:
-        """Backfill daily rollups from the plot history buffer."""
+        """Backfill daily rollups for dates missing from persisted storage."""
         now = ha_dt.now()
         today = local_date_str(now)
         from_history = rollup_history_to_daily(
@@ -290,7 +323,13 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             default_dt_s=float(self._update_interval_s),
             exclude_dates={today},
         )
-        self._daily_stats = merge_daily_rollups(self._daily_stats, from_history)
+        missing = {
+            date: bucket
+            for date, bucket in from_history.items()
+            if date not in self._daily_stats
+        }
+        if missing:
+            self._daily_stats = merge_daily_rollups(self._daily_stats, missing)
 
     def _update_daily_statistics(self, now: datetime) -> None:
         """Refresh today's rollup from the history buffer and persist."""
@@ -306,7 +345,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._statistics_store.async_schedule_save(self._daily_stats)
 
     async def async_save_persisted_state(self) -> None:
-        """Flush plot history to HA storage (called on integration unload)."""
+        """Flush runtime and store-backed state (called on integration unload)."""
+        self._persist_entry_state()
         await self._history_store.async_save_now(list(self._history))
         await self._presence_log.async_save_now()
         await self._statistics_store.async_save_now(self._daily_stats)
@@ -755,6 +795,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     ))
             else:
                 self._departure_time = None
+                self._persist_entry_state()
 
         if not self._schedules:
             results.sort(key=lambda x: x[0])
@@ -1088,6 +1129,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 return self._departure_time
             else:
                 self._departure_time = None
+                self._persist_entry_state()
 
         if not self._schedules:
             return None
@@ -1164,6 +1206,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
     def set_smart_charging(self, enabled: bool) -> None:
         self._smart_charging_enabled = enabled
+        self._persist_entry_state()
 
     def set_departure(self, departure_time_str: str, target_soc_pct: float) -> None:
         try:
@@ -1174,6 +1217,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         except (ValueError, TypeError) as exc:
             _LOGGER.warning("Charging Assistant: invalid departure time '%s': %s", departure_time_str, exc)
         self._target_soc_pct = float(np.clip(target_soc_pct, 0.0, self._car_max_soc_pct))
+        self._persist_entry_state()
 
     def force_charge(self, duration_minutes: int) -> None:
         now = ha_dt.now()
@@ -1181,21 +1225,25 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._force_charge_until = now + timedelta(hours=24)
         else:
             self._force_charge_until = now + timedelta(minutes=duration_minutes)
+        self._persist_entry_state()
 
     def cancel_force_charge(self) -> None:
         self._force_charge_until = None
+        self._persist_entry_state()
 
     def set_manual_soc(self, soc_pct: float) -> None:
         """Manually set the current SoC when no SoC sensor is configured."""
         self._manual_soc_pct = float(np.clip(soc_pct, 0.0, 100.0))
         self._current_soc_pct = self._manual_soc_pct
         self._battery.soc = self._manual_soc_pct / 100.0
+        self._persist_entry_state()
 
     def reset_session(self) -> None:
         """Reset session energy and cost counters."""
         self._session_energy_kwh = 0.0
         self._session_cost = 0.0
         self._session_start_soc = None
+        self._persist_entry_state()
 
     def get_schedules(self) -> List[Dict]:
         return [validate_schedule(s) for s in self._schedules]
@@ -1295,16 +1343,28 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "min_coverage": LEARNING_MIN_COVERAGE,
         }
 
-    def _persist_runtime_state(self) -> None:
-        """Write schedules and skip dates back to the config entry."""
-        entry = self._entry
-        new_data = {
-            **entry.data,
+    def _persist_entry_state(self) -> None:
+        """Write schedules and runtime UI state back to the config entry."""
+        persist_entry_fields(self.hass, self._entry, {
             CONF_PERSISTED_SCHEDULES: list(self._schedules),
             CONF_PERSISTED_SCHEDULE_SKIPS: list(self._schedule_skips),
             CONF_PERSISTED_SKIP_DATES: list(self._schedule_skip_dates),
-        }
-        self.hass.config_entries.async_update_entry(entry, data=new_data)
+            CONF_DEPARTURE_TIME: (
+                self._departure_time.isoformat() if self._departure_time else None
+            ),
+            CONF_SESSION_ENERGY: round(self._session_energy_kwh, 3),
+            CONF_SESSION_COST: round(self._session_cost, 4),
+            CONF_SMART_CHARGING_ENABLED: self._smart_charging_enabled,
+            CONF_TARGET_SOC: self._target_soc_pct,
+            CONF_MANUAL_SOC: self._manual_soc_pct,
+            CONF_FORCE_CHARGE_UNTIL: (
+                self._force_charge_until.isoformat() if self._force_charge_until else None
+            ),
+        })
+
+    def _persist_runtime_state(self) -> None:
+        """Backward-compatible alias for schedule persistence callers."""
+        self._persist_entry_state()
 
     def get_config(self) -> Dict[str, Any]:
         return {
@@ -1510,7 +1570,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "soc_forecast": self._soc_forecast_for_panel(live_soc),
             "power_forecast": data.get("power_forecast", []),
             "price_forecast": data.get("price_forecast", []),
-            "history": self._history_for_panel(data.get("history", []), live_soc),
+            "history": self._history_for_panel(data.get("history", list(self._history)), live_soc),
             "plan_start": data.get("plan_start"),
             "update_interval_s": self._update_interval_s,
             "horizon": self._horizon,

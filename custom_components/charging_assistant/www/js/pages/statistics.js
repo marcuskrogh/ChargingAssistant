@@ -175,10 +175,12 @@ export function renderStatistics(container, state, conn) {
   let loading = true;
   let fetchGeneration = 0;
 
-  async function fetchStats() {
+  async function fetchStats({ background = false } = {}) {
     const generation = ++fetchGeneration;
-    loading = true;
-    paint();
+    if (!background) {
+      loading = true;
+      paint();
+    }
     const result = await conn.getStatistics();
     if (generation !== fetchGeneration) return;
     statsData = result;
@@ -241,7 +243,11 @@ export function renderStatistics(container, state, conn) {
   return {
     update(newState) {
       state = newState;
-      fetchStats();
+      if (!statsData) {
+        fetchStats();
+        return;
+      }
+      fetchStats({ background: true });
     },
   };
 }
