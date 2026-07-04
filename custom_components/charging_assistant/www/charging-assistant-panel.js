@@ -55,6 +55,10 @@ function _ensureImportMap(version) {
     scopes: {
       [`${BASE_PATH}/js/pages/`]: {
         '../chart-helpers.js': tag('/js/chart-helpers.js'),
+        '../chart-primitives.js': tag('/js/chart-primitives.js'),
+        '../plan-kpis.js': tag('/js/plan-kpis.js'),
+        '../timeline-constraints.js': tag('/js/timeline-constraints.js'),
+        '../unified-timeline.js': tag('/js/unified-timeline.js'),
         '../utils.js': tag('/js/utils.js'),
         '../kpi-engine.js': tag('/js/kpi-engine.js'),
         '../panel-hash.js': tag('/js/panel-hash.js'),
