@@ -110,6 +110,15 @@ from .presence_log import PresenceLog, PresenceModelStore, parse_event_ts
 from .schedule_learner import MODEL_VERSION, suggest_schedules, train_model
 from .statistics import compute_all_period_stats, local_date_str, merge_daily_rollups, rollup_history_to_daily
 from .statistics_store import DailyStatisticsStore
+from .schedule_engine import (
+    ScheduleEngineConfig,
+    compute_availability as engine_compute_availability,
+    compute_departure_constraints as engine_compute_departure_constraints,
+    is_charging_allowed_at as engine_is_charging_allowed_at,
+    resolve_departures_in_horizon as engine_resolve_departures_in_horizon,
+    resolve_next_departure as engine_resolve_next_departure,
+    resolve_upcoming_departures as engine_resolve_upcoming_departures,
+)
 from .schedule_model import (
     is_schedule_skipped,
     migrate_schedules,
@@ -721,296 +730,56 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             _LOGGER.warning("Charging Assistant: failed to apply charging command: %s", exc)
 
     # ------------------------------------------------------------------
-    # Departure helpers
+    # Departure helpers (delegated to schedule_engine)
     # ------------------------------------------------------------------
 
-    def _compute_departure_step(self, now: datetime) -> Optional[int]:
-        """Legacy single-departure step index (kept for compatibility)."""
-        constraints = self._compute_departure_constraints(now)
-        if not constraints:
-            return None
-        return constraints[0][0]
+    def _schedule_engine_config(self) -> ScheduleEngineConfig:
+        return ScheduleEngineConfig(
+            schedules=self._schedules,
+            schedule_skips=self._schedule_skips,
+            schedule_skip_dates=self._schedule_skip_dates,
+            target_soc_pct=self._target_soc_pct,
+            min_soc_pct=self._min_soc_pct,
+            horizon=self._horizon,
+            update_interval_s=self._update_interval_s,
+            car_connected=self._car_connected,
+        )
 
-    def _horizon_end(self, now: datetime, grid_start: Optional[datetime] = None) -> datetime:
-        anchor = grid_start if grid_start is not None else now
-        return anchor + timedelta(seconds=self._update_interval_s * self._horizon)
-
-    def _schedule_departure_target_pct(self, sched: Dict[str, Any]) -> float:
-        """Resolve the target SoC for a schedule entry.
-
-        Recurring departures and away windows with departure-at-start use the
-        integration's configured target SoC. One-off departures may optionally
-        override it with a per-trip target_soc.
-        """
-        if sched.get(CONF_SCHEDULE_TYPE) == SCHEDULE_TYPE_AWAY:
-            return self._target_soc_pct
-        if not sched.get(CONF_SCHEDULE_RECURRING, True):
-            raw = sched.get(CONF_SCHEDULE_TARGET_SOC)
-            if raw is not None:
-                return float(raw)
-        return self._target_soc_pct
-
-    def _away_start_specs(self) -> List[Tuple[str, List[int], str, float]]:
-        """Away window starts that need an MPC SoC constraint at ``away_start``.
-
-        With ``departure_at_start``, the optimizer plans toward the configured
-        target SoC. Otherwise it plans for at least the configured minimum SoC
-        when the car leaves for the away period.
-        """
-        specs: List[Tuple[str, List[int], str, float]] = []
-        for sched in self._schedules:
-            if not sched.get(CONF_SCHEDULE_ENABLED, True):
-                continue
-            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_AWAY:
-                continue
-            time_str = sched.get(CONF_SCHEDULE_AWAY_START)
-            if not time_str:
-                continue
-            if sched.get(CONF_SCHEDULE_DEPARTURE_AT_START, False):
-                target_pct = self._target_soc_pct
-            else:
-                target_pct = self._min_soc_pct
-            specs.append((
-                sched.get(CONF_SCHEDULE_ID, ""),
-                sched.get(CONF_SCHEDULE_DAYS, list(range(7))),
-                str(time_str),
-                float(target_pct),
-            ))
-        return specs
+    def _clear_manual_departure_if_needed(self, cleared: bool) -> None:
+        if cleared and self._departure_time is not None:
+            self._departure_time = None
+            self._persist_entry_state()
 
     def _resolve_departures_in_horizon(
         self, now: datetime, grid_start: Optional[datetime] = None,
     ) -> List[Tuple[datetime, float, str]]:
-        """All departure occurrences within the MPC horizon, sorted by time."""
-        horizon_end = self._horizon_end(now, grid_start)
-        results: List[Tuple[datetime, float, str]] = []
-
-        if self._departure_time is not None:
-            if self._departure_time > now:
-                if self._departure_time <= horizon_end:
-                    results.append((
-                        self._departure_time,
-                        self._target_soc_pct / 100.0,
-                        "manual",
-                    ))
-            else:
-                self._departure_time = None
-                self._persist_entry_state()
-
-        if not self._schedules:
-            results.sort(key=lambda x: x[0])
-            return results
-
-        max_days = int(self._horizon * self._update_interval_s / 86400) + 2
-        for sched in self._schedules:
-            if not sched.get(CONF_SCHEDULE_ENABLED, True):
-                continue
-            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_DEPARTURE:
-                continue
-            schedule_id = sched.get(CONF_SCHEDULE_ID, "")
-            target = self._schedule_departure_target_pct(sched) / 100.0
-
-            if not sched.get(CONF_SCHEDULE_RECURRING, True):
-                dt_str = sched.get(CONF_SCHEDULE_DATETIME)
-                if not dt_str:
-                    continue
-                try:
-                    candidate = datetime.fromisoformat(dt_str)
-                except (ValueError, TypeError):
-                    continue
-                if candidate.tzinfo is None and now.tzinfo is not None:
-                    candidate = candidate.replace(tzinfo=now.tzinfo)
-                if candidate <= now or candidate > horizon_end:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                results.append((candidate, target, schedule_id))
-                continue
-
-            days = sched.get(CONF_SCHEDULE_DAYS, sched.get("days", list(range(7))))
-            time_str = sched.get(CONF_SCHEDULE_TIME, sched.get("time", "07:00"))
-            parsed = self._parse_hhmm(time_str)
-            if parsed is None:
-                continue
-            h, m = parsed
-            for offset in range(max_days):
-                candidate = (now + timedelta(days=offset)).replace(
-                    hour=h, minute=m, second=0, microsecond=0,
-                )
-                if candidate <= now:
-                    continue
-                if candidate > horizon_end:
-                    break
-                if candidate.weekday() not in days:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                results.append((candidate, target, schedule_id))
-
-        # Away window starts: target SoC or minimum SoC depending on flag.
-        for schedule_id, days, time_str, target_pct in self._away_start_specs():
-            parsed = self._parse_hhmm(time_str)
-            if parsed is None:
-                continue
-            h, m = parsed
-            for offset in range(max_days):
-                candidate = (now + timedelta(days=offset)).replace(
-                    hour=h, minute=m, second=0, microsecond=0,
-                )
-                if candidate <= now:
-                    continue
-                if candidate > horizon_end:
-                    break
-                if candidate.weekday() not in days:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                results.append((candidate, target_pct / 100.0, schedule_id))
-
-        results.sort(key=lambda x: x[0])
-        return results
+        departures, cleared = engine_resolve_departures_in_horizon(
+            self._schedule_engine_config(),
+            now,
+            grid_start,
+            self._departure_time,
+        )
+        self._clear_manual_departure_if_needed(cleared)
+        return departures
 
     def _compute_departure_constraints(
         self, now: datetime, grid_start: Optional[datetime] = None,
     ) -> List[Tuple[int, float]]:
-        """Map resolved departures to MPC step indices and target SoC fractions.
-
-        Step indices are measured from ``grid_start`` (the fixed wall-clock
-        grid boundary), not ``now``, so a departure lands in the same slot
-        regardless of exactly when within the current interval the solve runs.
-
-        A terminal constraint at the horizon end is always included so the
-        optimizer plans toward the configured target SoC within the window,
-        even when nearer schedule constraints exist.
-        """
-        anchor = grid_start if grid_start is not None else now
-        departures = self._resolve_departures_in_horizon(now, grid_start)
-        dt_s = float(self._update_interval_s)
-        by_step: Dict[int, float] = {}
-        for dep_dt, target, _ in departures:
-            delta_s = (dep_dt - anchor).total_seconds()
-            if delta_s <= 0:
-                continue
-            step = min(int(delta_s / dt_s), self._horizon)
-            if step >= 1:
-                by_step[step] = max(by_step.get(step, 0.0), target)
-
-        terminal_target = self._target_soc_pct / 100.0
-        by_step[self._horizon] = max(by_step.get(self._horizon, 0.0), terminal_target)
-
-        return sorted(by_step.items())
+        constraints, cleared = engine_compute_departure_constraints(
+            self._schedule_engine_config(),
+            now,
+            grid_start,
+            self._departure_time,
+        )
+        self._clear_manual_departure_if_needed(cleared)
+        return constraints
 
     def _resolve_upcoming_departures(self, now: datetime) -> List[Dict[str, Any]]:
-        """Departures within the next 7 days for panel display."""
-        window_end = now + timedelta(days=7)
-        upcoming: List[Dict[str, Any]] = []
-
-        if self._departure_time is not None and now < self._departure_time <= window_end:
-            upcoming.append({
-                "schedule_id": "manual",
-                "datetime": self._departure_time.isoformat(),
-                "target_soc": self._target_soc_pct,
-                "recurring": False,
-            })
-
-        max_days = 8
-        for sched in self._schedules:
-            if not sched.get(CONF_SCHEDULE_ENABLED, True):
-                continue
-            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_DEPARTURE:
-                continue
-            schedule_id = sched.get(CONF_SCHEDULE_ID, "")
-            target = self._schedule_departure_target_pct(sched)
-            recurring = bool(sched.get(CONF_SCHEDULE_RECURRING, True))
-
-            if not recurring:
-                dt_str = sched.get(CONF_SCHEDULE_DATETIME)
-                if not dt_str:
-                    continue
-                try:
-                    candidate = datetime.fromisoformat(dt_str)
-                except (ValueError, TypeError):
-                    continue
-                if candidate.tzinfo is None and now.tzinfo is not None:
-                    candidate = candidate.replace(tzinfo=now.tzinfo)
-                if candidate <= now or candidate > window_end:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                upcoming.append({
-                    "schedule_id": schedule_id,
-                    "datetime": candidate.isoformat(),
-                    "target_soc": target,
-                    "recurring": False,
-                })
-                continue
-
-            days = sched.get(CONF_SCHEDULE_DAYS, list(range(7)))
-            time_str = sched.get(CONF_SCHEDULE_TIME, "07:00")
-            parsed = self._parse_hhmm(time_str)
-            if parsed is None:
-                continue
-            h, m = parsed
-            for offset in range(max_days):
-                candidate = (now + timedelta(days=offset)).replace(
-                    hour=h, minute=m, second=0, microsecond=0,
-                )
-                if candidate <= now:
-                    continue
-                if candidate > window_end:
-                    break
-                if candidate.weekday() not in days:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                upcoming.append({
-                    "schedule_id": schedule_id,
-                    "datetime": candidate.isoformat(),
-                    "target_soc": target,
-                    "recurring": True,
-                })
-
-        # Away window starts within the upcoming window.
-        away_schedules = {
-            s.get(CONF_SCHEDULE_ID, ""): s
-            for s in self._schedules
-            if s.get(CONF_SCHEDULE_ENABLED, True)
-            and s.get(CONF_SCHEDULE_TYPE) == SCHEDULE_TYPE_AWAY
-        }
-        for schedule_id, days, time_str, target_pct in self._away_start_specs():
-            sched = away_schedules.get(schedule_id, {})
-            departure_at_start = bool(sched.get(CONF_SCHEDULE_DEPARTURE_AT_START, False))
-            parsed = self._parse_hhmm(time_str)
-            if parsed is None:
-                continue
-            h, m = parsed
-            for offset in range(max_days):
-                candidate = (now + timedelta(days=offset)).replace(
-                    hour=h, minute=m, second=0, microsecond=0,
-                )
-                if candidate <= now:
-                    continue
-                if candidate > window_end:
-                    break
-                if candidate.weekday() not in days:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                entry: Dict[str, Any] = {
-                    "schedule_id": schedule_id,
-                    "datetime": candidate.isoformat(),
-                    "target_soc": target_pct,
-                    "recurring": True,
-                    "away_start": True,
-                }
-                if departure_at_start:
-                    entry["away_departure"] = True
-                else:
-                    entry["away_minimum"] = True
-                upcoming.append(entry)
-
-        upcoming.sort(key=lambda x: x["datetime"])
-        return upcoming
+        return engine_resolve_upcoming_departures(
+            self._schedule_engine_config(),
+            now,
+            self._departure_time,
+        )
 
     def _schedule_occurrences_for_panel(self, now: datetime) -> List[Dict[str, Any]]:
         """Expanded schedule occurrences for today through 7 days ahead."""
@@ -1020,185 +789,26 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         result.sort(key=lambda x: (x.get("date", ""), x.get("schedule_id", "")))
         return result
 
-    def _away_window_bounds(
-        self, sched: Dict, dt: datetime,
-    ) -> Optional[Tuple[datetime, datetime]]:
-        """Return (start, end) datetimes for the away occurrence containing dt."""
-        away_start = sched.get(CONF_SCHEDULE_AWAY_START) or sched.get("away_start")
-        away_end = sched.get(CONF_SCHEDULE_AWAY_END) or sched.get("away_end")
-        if not away_start or not away_end:
-            return None
-        start_parsed = self._parse_hhmm(away_start)
-        end_parsed = self._parse_hhmm(away_end)
-        if start_parsed is None or end_parsed is None:
-            return None
-
-        sh, sm = start_parsed
-        eh, em = end_parsed
-        day = dt.replace(hour=0, minute=0, second=0, microsecond=0)
-
-        if sh * 60 + sm <= eh * 60 + em:
-            win_start = day.replace(hour=sh, minute=sm)
-            win_end = day.replace(hour=eh, minute=em)
-            if win_start <= dt < win_end:
-                return win_start, win_end
-        else:
-            # Overnight window: e.g. 22:00 – 06:00
-            win_end_today = day.replace(hour=eh, minute=em)
-            win_start_today = day.replace(hour=sh, minute=sm)
-            if dt < win_end_today:
-                win_start = (day - timedelta(days=1)).replace(hour=sh, minute=sm)
-                return win_start, win_end_today
-            if dt >= win_start_today:
-                win_end = (day + timedelta(days=1)).replace(hour=eh, minute=em)
-                return win_start_today, win_end
-        return None
-
-    def _dt_in_away_window(self, sched: Dict, dt: datetime) -> bool:
-        return self._away_window_bounds(sched, dt) is not None
-
-    @staticmethod
-    def _parse_hhmm(time_str: str) -> Optional[tuple]:
-        """Parse 'HH:MM' into (hour, minute) or None."""
-        try:
-            parts = str(time_str).split(":")
-            return int(parts[0]), int(parts[1])
-        except (ValueError, AttributeError, IndexError):
-            return None
-
-    def _is_schedule_skipped_on_date(self, dt: datetime) -> bool:
-        """Legacy global skip check (backward compat when only old skip dates exist)."""
-        return dt.strftime("%Y-%m-%d") in self._schedule_skip_dates
-
-    def _is_schedule_skipped(self, schedule_id: str, dt: datetime) -> bool:
-        date_str = dt.strftime("%Y-%m-%d")
-        if schedule_id and is_schedule_skipped(schedule_id, date_str, self._schedule_skips):
-            return True
-        return self._is_schedule_skipped_on_date(dt)
-
     def _is_charging_allowed_at(self, dt: datetime, now: datetime) -> bool:
-        """False when dt falls inside an active away window."""
-        for sched in self._schedules:
-            if not sched.get(CONF_SCHEDULE_ENABLED, True):
-                continue
-            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_AWAY:
-                continue
-            schedule_id = sched.get(CONF_SCHEDULE_ID, "")
-            weekday = dt.weekday()
-            days = sched.get(CONF_SCHEDULE_DAYS, sched.get("days", list(range(7))))
-            if weekday not in days:
-                continue
-            if schedule_id and self._is_schedule_skipped(schedule_id, dt):
-                continue
-            elif not schedule_id and self._is_schedule_skipped_on_date(dt):
-                continue
-
-            bounds = self._away_window_bounds(sched, dt)
-            if bounds is None:
-                continue
-            away_start, away_end = bounds
-
-            if now < away_start:
-                return False
-            if now >= away_end:
-                continue
-            if self._car_connected and now <= dt < away_end:
-                continue
-            return False
-        return True
+        return engine_is_charging_allowed_at(
+            self._schedule_engine_config(), dt, now,
+        )
 
     def _compute_availability(
         self, now: datetime, grid_start: Optional[datetime] = None,
     ) -> List[bool]:
-        """Per-horizon-step mask: False when charging is blocked by an away window.
-
-        Step timestamps are measured from ``grid_start`` (the fixed grid
-        boundary) so they line up with the same slots used by the LP and
-        the departure constraints.
-        """
-        anchor = grid_start if grid_start is not None else now
-        dt_s = self._update_interval_s
-        return [
-            self._is_charging_allowed_at(anchor + timedelta(seconds=i * dt_s), now)
-            for i in range(self._horizon)
-        ]
+        return engine_compute_availability(
+            self._schedule_engine_config(), now, grid_start,
+        )
 
     def _resolve_next_departure(self, now: datetime) -> Optional[datetime]:
-        if self._departure_time is not None:
-            if self._departure_time > now:
-                return self._departure_time
-            else:
-                self._departure_time = None
-                self._persist_entry_state()
-
-        if not self._schedules:
-            return None
-
-        best: Optional[datetime] = None
-        for sched in self._schedules:
-            if not sched.get(CONF_SCHEDULE_ENABLED, True):
-                continue
-            if sched.get(CONF_SCHEDULE_TYPE) != SCHEDULE_TYPE_DEPARTURE:
-                continue
-            schedule_id = sched.get(CONF_SCHEDULE_ID, "")
-
-            if not sched.get(CONF_SCHEDULE_RECURRING, True):
-                dt_str = sched.get(CONF_SCHEDULE_DATETIME)
-                if not dt_str:
-                    continue
-                try:
-                    candidate = datetime.fromisoformat(dt_str)
-                except (ValueError, TypeError):
-                    continue
-                if candidate.tzinfo is None and now.tzinfo is not None:
-                    candidate = candidate.replace(tzinfo=now.tzinfo)
-                if candidate <= now:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                if best is None or candidate < best:
-                    best = candidate
-                continue
-
-            days = sched.get(CONF_SCHEDULE_DAYS, sched.get("days", list(range(7))))
-            time_str = sched.get(CONF_SCHEDULE_TIME, sched.get("time", "07:00"))
-            parsed = self._parse_hhmm(time_str)
-            if parsed is None:
-                continue
-            h, m = parsed
-            for offset in range(8):
-                candidate = (now + timedelta(days=offset)).replace(
-                    hour=h, minute=m, second=0, microsecond=0
-                )
-                if candidate <= now:
-                    continue
-                if candidate.weekday() not in days:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                if best is None or candidate < best:
-                    best = candidate
-                break
-
-        for schedule_id, days, time_str, _target in self._away_start_specs():
-            parsed = self._parse_hhmm(time_str)
-            if parsed is None:
-                continue
-            h, m = parsed
-            for offset in range(8):
-                candidate = (now + timedelta(days=offset)).replace(
-                    hour=h, minute=m, second=0, microsecond=0
-                )
-                if candidate <= now:
-                    continue
-                if candidate.weekday() not in days:
-                    continue
-                if self._is_schedule_skipped(schedule_id, candidate):
-                    continue
-                if best is None or candidate < best:
-                    best = candidate
-                break
-        return best
+        next_dep, cleared = engine_resolve_next_departure(
+            self._schedule_engine_config(),
+            now,
+            self._departure_time,
+        )
+        self._clear_manual_departure_if_needed(cleared)
+        return next_dep
 
     # ------------------------------------------------------------------
     # Public API

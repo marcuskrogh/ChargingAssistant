@@ -65,6 +65,8 @@ UPDATE_CONFIG_CONF_MAP: Dict[str, str] = {
     "charger_type": CONF_CHARGER_TYPE,
 }
 
+CONFIG_UPDATE_KEYS = list(UPDATE_CONFIG_CONF_MAP.keys())
+
 
 def persist_config_updates(
     hass: HomeAssistant,

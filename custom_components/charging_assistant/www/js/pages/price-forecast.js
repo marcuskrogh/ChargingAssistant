@@ -7,6 +7,7 @@ import { formatPrice, formatTime, currencySymbol, priceCurrencyLabel, forecastAn
 import { buildPriceChartLegend, buildUnifiedTimeline, cheapestWindowStartMs } from '../chart-helpers.js';
 import { buildPriceKpiCard } from '../ui-kpi.js';
 import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
+import { createFullRenderPage } from '../page-base.js';
 
 // ── Price timeline chart ───────────────────────────────────────────────────
 // Rendered by the shared buildUnifiedTimeline (price-only mode) so it is
@@ -25,8 +26,7 @@ function buildPriceChart(state, validPrices) {
 // ── Main render ────────────────────────────────────────────────────────────
 
 export function renderPriceForecast(container, state, conn) {
-  renderInto(container, state, conn);
-  return { update: (newState) => renderInto(container, newState, conn) };
+  return createFullRenderPage(container, state, conn, renderInto);
 }
 
 function renderInto(container, state, conn) {
