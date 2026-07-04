@@ -1,9 +1,10 @@
 # VECTOR — A Design Language for the Assistant Family
 
-> **Status:** Design revision plan — revision K (**state you can see**: the
-> neutral ladder lifts, the earth triad brightens, sage carries system state
-> across the UI — SoC-bar fill, battery line, power readout, app-bar status —
-> and the Overview gains a Today day-strip), building on revisions B–J.
+> **Status:** Design revision plan — revision L (**the chromatic ladder**:
+> neutrals separate in hue and chroma, not just lightness — espresso page,
+> chocolate panels, golden-umber fields — and the triad brightens again),
+> building on revisions B–K. From this revision on, each iteration is
+> reviewed on the **foundations sheet alone** (§10).
 > **Scope:** Charging Assistant panel UI first; written to be applied unchanged to
 > Heating Assistant and any future Assistant apps and integrations.
 > **Deliverables in this folder:** this document, a reference stylesheet
@@ -73,11 +74,13 @@ pass all ten.
    answers its questions with the fewest elements that remain legible. If a
    label restates what the value already says, remove the label.
 
-2. **A tonal ladder with full steps.** Page background (`--bg`), panel
-   surface (`--surface`), and control field (`--field`) sit a **full,
-   unmistakable step apart** — a panel must never blend into the page, a
-   chip must never blend into its panel. All three are flat. No gradient
-   washes, no fourth nesting level, no elevation stack.
+2. **The chromatic ladder.** Page background (`--bg`), panel surface
+   (`--surface`) and control field (`--field`) differ in **lightness AND
+   chroma** — a near-neutral espresso page, chocolate panels, golden-umber
+   fields — so the three planes read as different *materials*, never as one
+   grey. A panel must never blend into the page, a chip must never blend
+   into its panel. All three are flat. No gradient washes, no fourth
+   nesting level, no elevation stack.
 
 3. **Panels and hairlines carry structure.** Every section of a page is a
    panel: a flat `--surface` rectangle with a single hairline border and a
@@ -113,17 +116,17 @@ pass all ten.
 
 7. **The earth triad — three hues, one meaning each.** The palette is
    deliberately not rich: warm neutrals plus exactly three quiet earth hues.
-   - `--accent` (caramel `#EDB577`) = *energy / plan / action / goal*;
+   - `--accent` (caramel `#F2B26A`) = *energy / plan / action / goal*;
      `--amber` (deep caramel) is its darker step for target markers and
      advisories.
-   - `--good` (sage `#AFCF83`) = *state: alive / healthy / on* — and it is
+   - `--good` (sage `#B7DA83`) = *state: alive / healthy / on* — and it is
      deliberately **widespread** so the system's state is readable at a
      glance: the SoC-bar fill, the battery chart line, the live power
      readout, the app-bar status, live dots, active status chips, toggle-on,
      solver Optimal, positive outcomes (savings). If it answers "is it
      working?", it's sage; if it answers "what's the plan?", it's caramel.
-   - `--red` (terracotta `#E08063`) = *limit violated / error* — rare by design.
-   - `--data` (cream-gold `#F7E7BB`) draws the price series; the battery
+   - `--red` (terracotta `#E9805C`) = *limit violated / error* — rare by design.
+   - `--data` (cream-gold `#FBECBE`) draws the price series; the battery
      series is sage (it *is* system state). Both are the brightest strokes
      on screen.
    A hue may colour text, a dot, a tick, a 1.5–3px rule, or a sanctioned
@@ -157,34 +160,34 @@ apps; only `--accent` (and its derivatives) may vary per app (§7).
 
 ### 3.1 Colour
 
-VECTOR is **dark-only** (§2 rule 9) and **warm**. The field is a dark
-greige with a brown undertone — never blue, never slate — and the palette
-is deliberately poor: warm neutrals plus two quiet hue families (caramel,
-terracotta). Revision I pulls the tones **apart**: each neutral sits a full
-step from its neighbours so panels, chips and fills are unmistakably
-distinct from the page, and every band/zone value is an **opaque mix**
-(hex, not rgba) with a clear edge.
+VECTOR is **dark-only** (§2 rule 9) and **warm** — never blue, never
+slate. The palette is deliberately poor in hue count but no longer poor in
+contrast: revision L separates the neutral levels in **hue and chroma**
+(the chromatic ladder, §2 rule 2) — a near-neutral espresso page, chocolate
+panels, golden-umber fields — so nothing shares a tone with its parent.
+Every band/zone value is an **opaque mix** (hex, not rgba) with a clear
+edge.
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#14110D` | Page background — deep warm near-black |
-| `--surface` | `#2A251E` | Section panels, app bar — a full step up |
-| `--field` | `#3B342A` | Form fields, status chips, slider tracks, day-strip lane — another full step |
-| `--hairline` | `#514738` | 1px structural rules, panel borders |
-| `--hairline-strong` | `#776A54` | Emphasised rules (table heads, ghost-button borders) |
-| `--text` | `#F7F1E6` | Warm ivory — primary text and hero numerals |
-| `--text-2` | `#C3B8A4` | Secondary text, units |
-| `--text-3` | `#988B79` | Labels, axes, de-emphasis |
-| `--accent` | `#EDB577` | Caramel — energy / plan / primary action |
-| `--accent-band` | `#6B4D36` | **Opaque** caramel mix — chart plan band |
-| `--on-accent` | `#2A1D0D` | Text on accent fills |
-| `--good` | `#AFCF83` | Sage — system state: SoC-bar fill, battery line, power readout, live dots, toggle-on, positive values |
-| `--on-good` | `#202B12` | Thumb/text on sage fills |
-| `--data` | `#F7E7BB` | Cream-gold — the price series; battery series uses `--good` |
-| `--amber` | `#CE9350` | Deep caramel — target markers, advisories (accent's darker step) |
-| `--red` | `#E08063` | Terracotta — violation / error |
-| `--now-marker` | `#C09B6E` | Warm tan — NOW rules in charts and day strip |
-| `--away` | `#8A7965` | Solid away-period pill on the week instrument and day strip |
+| `--bg` | `#161210` | Espresso — page background, near-neutral (lowest chroma) |
+| `--surface` | `#322A20` | Chocolate — section panels, app bar; a full step up in lightness *and* chroma |
+| `--field` | `#483B29` | Golden umber — fields, status chips, slider tracks, day-strip lane; a third material |
+| `--hairline` | `#61503A` | 1px structural rules, panel borders |
+| `--hairline-strong` | `#8B7454` | Emphasised rules (table heads, ghost-button borders) |
+| `--text` | `#FAF4E8` | Warm ivory — primary text and hero numerals |
+| `--text-2` | `#CFC0A8` | Secondary text, units |
+| `--text-3` | `#A08F78` | Labels, axes, de-emphasis |
+| `--accent` | `#F2B26A` | Caramel — energy / plan / primary action |
+| `--accent-band` | `#7C5732` | **Opaque** caramel mix — chart plan band |
+| `--on-accent` | `#2B1C0A` | Text on accent fills |
+| `--good` | `#B7DA83` | Sage — system state: SoC-bar fill, battery line, power readout, live dots, toggle-on, positive values |
+| `--on-good` | `#23320F` | Thumb/text on sage fills |
+| `--data` | `#FBECBE` | Cream-gold — the price series; battery series uses `--good` |
+| `--amber` | `#D89441` | Deep caramel — target markers, advisories (accent's darker step) |
+| `--red` | `#E9805C` | Terracotta — violation / error |
+| `--now-marker` | `#CE9F67` | Warm tan — NOW rules in charts and day strip |
+| `--away` | `#8E8272` | Stone — away pills; desaturated so absence reads apart from the warm ladder |
 
 Usage rules:
 
@@ -196,8 +199,8 @@ Usage rules:
   values, never alpha washes — a fill must hold its own edge against the
   surface beneath it.
 - New hues must stay inside the **earth band**: caramel/amber 25–45°,
-  terracotta 5–20°, sage 75–95° (HSL hue), all at 30–45% saturation and
-  55–75% lightness. Nothing vibrant, nothing cool, nothing candy — if a
+  terracotta 5–20°, sage 75–95° (HSL hue), at 40–60% saturation and 55–75%
+  lightness. Distinct beats dainty — but nothing cool, nothing candy: if a
   colour draws the eye harder than the hero numeral, mute it.
 - The glow tokens (`--soc-*-glow`) are **transparent by rule** — they exist
   only for production markup parity.
@@ -643,7 +646,7 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 | KPI boxes with borders and shadows | Label-over-value stats separated by 2px dividers |
 | Cards with tint + border + shadow + hover accent | One flat panel per section: surface, hairline, soft radius — nothing else |
 | Sections blending into one another | Panels on the page background with 20px gaps |
-| Vibrant or cool accents (`#00D4AA`, mint, blue) | The earth triad: caramel `#DFA763`, sage `#A6BD7E`, terracotta `#D4715A` on warm greige |
+| Vibrant or cool accents (`#00D4AA`, mint, blue) | The earth triad: caramel `#F2B26A`, sage `#B7DA83`, terracotta `#E9805C` on the chromatic ladder |
 | Green-means-go semaphore across random elements | Sage strictly for *state* (alive/on/healthy); caramel for plan; one meaning per hue |
 | Monospace for every number | Grotesque with tabular numerals, light weight when large |
 | Uppercase tracking on every label | Tracked caps at exactly one level (section labels) |
@@ -651,8 +654,8 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 | Glowing SoC capsule, always shimmering | The charging bar (§4.5): opaque zones, flat caramel fill, sweep only while energy flows |
 | Hairline-thin data strokes | 2.5–3px data lines — the boldest marks on screen |
 | Uniformly quiet pages where nothing leads | One large focal element per panel; labels recede |
-| Translucent zone washes that melt into the page | Opaque pre-mixed fills with clear edges (plan band `#52422C`, away pills `#7A6A52`) |
-| Background, panel and control in near-identical tones | A full tonal step per level: `#110F0B` → `#24201A` → `#322C24` |
+| Translucent zone washes that melt into the page | Opaque pre-mixed fills with clear edges (plan band `#7C5732`, away pills `#8E8272`) |
+| Background, panel and control in near-identical tones | The chromatic ladder — espresso `#161210` → chocolate `#322A20` → golden umber `#483B29`: different materials, not one grey |
 | Saturated red/green price zone tinting | Quiet opaque cheap/expensive backdrops (§5.2) + one caramel plan band |
 | `border-color: var(--accent)` on hover everywhere | Hover raises text colour only |
 | Sharp corners, mixed radii, badge chips | Soft consistent rounding: 16px panels, 10px controls, pill toggles |
@@ -731,13 +734,18 @@ Each iteration is stored in `shots/manifest.json` so you can compare revisions
 in the gallery dropdown. Use `--revision <next-id> --label "…"` for the next
 iteration.
 
-**Mandatory workflow:** after every design iteration, the agent MUST:
-1. Run `python Docs/design-language/build_screenshots.py --revision <id>`
-2. Embed the key screenshots (at minimum Overview desktop + mobile, plus any
-   pages changed) in the response to the user
-3. Point to `review.html` for the full gallery
+**Mandatory workflow (revision L onward):** design iterations are reviewed
+on the **foundations sheet alone** — it now carries the palette, type,
+controls, the charging bar and all plot instruments, so it is the complete
+visual representation of the language.
+1. Update `VECTOR.md` and `mockups/foundations.html` (plus `vector.css` /
+   `vector-charts.js` tokens and primitives they exercise)
+2. Render **only** `foundations.html` into `shots/<revision>/` and register
+   it in `shots/manifest.json`
+3. Show the user that one screenshot
 
-Never end a design iteration without showing the user the new screenshots.
+The page mockups remain in `mockups/` as reference implementations; they
+inherit token changes automatically but are re-rendered only on request.
 
 ---
 
@@ -754,3 +762,4 @@ Never end a design iteration without showing the user the new screenshots.
 | I | Distinct tones: full-step neutral ladder, chroma up a notch, all band/zone fills opaque (no alpha washes), solid away pills, status chips on `--field`, 12px controls (review feedback) |
 | J | The earth triad: sage `--good` for alive/healthy/on (dots, toggle-on, savings), hues pushed further apart, cream-gold data stroke, plan-row ticks; §4.5 rewritten to match the implemented SoC bar; §5 rewritten as three named plot styles incl. the week instrument; follow-up pass purged every stale meter/unified-timeline reference from rules 9, §3.4–3.5, §6, §8, §9 so the whole document describes the shipped charging bar and plots (review feedback) |
 | K | State you can see: neutral ladder lifted, triad brightened; sage spread wide — SoC-bar fill, battery chart line, power readout, app-bar status; day-strip variant of the week instrument added as the Overview's `Today` section (review feedback) |
+| L | The chromatic ladder: neutrals separate in hue+chroma (espresso `#161210` / chocolate `#322A20` / golden umber `#483B29`), triad brightened, away goes stone; foundations sheet extended with the charging bar and all plot instruments and becomes the sole per-iteration render (review feedback) |

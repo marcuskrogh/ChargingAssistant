@@ -3,11 +3,11 @@
  * See Docs/design-language/VECTOR.md. This file is the visual contract:
  * tokens (§3), components (§4), chart rules (§5).
  *
- * Revision K: lighter and louder — the neutral ladder lifts (still dark),
- * the earth triad brightens a step, and sage carries SYSTEM STATE across
- * the UI: the SoC-bar fill, the battery chart line, the live power readout
- * and the app-bar status are sage when the system is alive and healthy.
- * Caramel = plan/action; terracotta = limits. Fills remain opaque.
+ * Revision L: the chromatic ladder — the monotone is broken by separating
+ * the neutral levels in HUE and CHROMA, not just lightness: a near-neutral
+ * espresso page, chocolate panels, golden-umber fields. The earth triad
+ * brightens again. Sage = state, caramel = plan/action, terracotta = limits.
+ * Fills remain opaque.
  *
  * VECTOR is dark-only by decree (§2 rule 9). There is no light theme.
  */
@@ -15,35 +15,36 @@
 /* ── Tokens (§3) ─────────────────────────────────────────────────────────── */
 
 :root {
-  /* Colour — warm neutrals, lifted: a FULL tonal step between each level so
-     elements never blend into the page (bg → surface → field → hairline) */
-  --bg: #14110d;
-  --surface: #2a251e;
-  --field: #3b342a;
-  --hairline: #514738;
-  --hairline-strong: #776a54;
-  --text: #f7f1e6;
-  --text-2: #c3b8a4;
-  --text-3: #988b79;
-  /* The earth triad, brightened: caramel (energy/plan/action) · sage
+  /* Colour — the chromatic ladder: each level steps in LIGHTNESS and in
+     CHROMA, so planes read as different materials, never one grey:
+     near-neutral espresso page → chocolate panels → golden-umber fields */
+  --bg: #161210;
+  --surface: #322a20;
+  --field: #483b29;
+  --hairline: #61503a;
+  --hairline-strong: #8b7454;
+  --text: #faf4e8;
+  --text-2: #cfc0a8;
+  --text-3: #a08f78;
+  /* The earth triad, brightened again: caramel (energy/plan/action) · sage
      (state: alive/on) · terracotta (limits/errors). One meaning per hue. */
-  --accent: #edb577;
-  --accent-band: #6b4d36;          /* opaque caramel mix — never an alpha wash */
-  --on-accent: #2a1d0d;
-  --good: #afcf83;                 /* sage — active, healthy, on */
-  --on-good: #202b12;
-  --data: #f7e7bb;                 /* cream-gold — reads as data, not text */
-  --amber: #ce9350;
-  --red: #e08063;
-  --now-marker: #c09b6e;
-  --away: #8a7965;                 /* solid away-period band (schedule) */
+  --accent: #f2b26a;
+  --accent-band: #7c5732;          /* opaque caramel mix — never an alpha wash */
+  --on-accent: #2b1c0a;
+  --good: #b7da83;                 /* sage — active, healthy, on */
+  --on-good: #23320f;
+  --data: #fbecbe;                 /* cream-gold — reads as data, not text */
+  --amber: #d89441;
+  --red: #e9805c;
+  --now-marker: #ce9f67;
+  --away: #8e8272;                 /* stone — away reads apart by desaturation */
 
   /* Chart aliases — mirror production industrial.css token names.
      Zone fills are opaque mixes over --surface, not alpha washes. */
   --text-dim: var(--text-3);
-  --chart-zone-cheap: #3d3327;
+  --chart-zone-cheap: #493a29;
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: #433228;
+  --chart-zone-expensive: #583b2c;
   --chart-now-line: var(--now-marker);
   --chart-price-line: var(--data);
   --chart-soc: var(--good);        /* battery = state = sage */
@@ -52,21 +53,21 @@
 
   /* SoC bar — the FILL is sage (battery state); the charge-ahead extension
      stays caramel (the plan). Opaque mixes; glow tokens transparent by rule. */
-  --soc-zone-rest: #332d24;
+  --soc-zone-rest: #3b3227;
   --soc-zone-rest-border: rgba(255, 255, 255, 0.05);
-  --soc-zone-range: #493c2c;
-  --soc-zone-range-border: rgba(237, 181, 119, 0.35);
-  --soc-below-stripe-a: #6e4632;
-  --soc-below-stripe-b: #a2664b;
-  --soc-below-border: rgba(224, 128, 99, 0.40);
-  --soc-fill-from: #93ae6c;
+  --soc-zone-range: #58452f;
+  --soc-zone-range-border: rgba(242, 178, 106, 0.40);
+  --soc-below-stripe-a: #7a4a31;
+  --soc-below-stripe-b: #b26a48;
+  --soc-below-border: rgba(233, 128, 92, 0.45);
+  --soc-fill-from: #9cbf6e;
   --soc-fill-glow: transparent;
-  --soc-fill-above-to: #c9e09b;
+  --soc-fill-above-to: #d2eba3;
   --soc-fill-above-glow: transparent;
-  --soc-fill-below-from: #c06a4e;
+  --soc-fill-below-from: #cc6e4b;
   --soc-fill-below-glow: transparent;
-  --soc-ext-bg: #554532;
-  --soc-flow-mid: rgba(237, 181, 119, 0.40);
+  --soc-ext-bg: #6c5336;
+  --soc-flow-mid: rgba(242, 178, 106, 0.45);
 
   /* Type */
   --font: 'Roboto Flex', 'Roboto', system-ui, sans-serif;

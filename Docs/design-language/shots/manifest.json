@@ -110,6 +110,19 @@
       ]
     },
     {
+      "id": "revision-l",
+      "label": "Revision L — chromatic ladder: espresso/chocolate/golden-umber, foundations-only reviews",
+      "date": "2026-07-04",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-l/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        }
+      ]
+    },
+    {
       "id": "revision-c",
       "label": "Revision C — state variants, setup pages, component gaps",
       "date": "2026-07-03",
@@ -1025,5 +1038,5 @@
       ]
     }
   ],
-  "latest": "revision-k"
+  "latest": "revision-l"
 }
