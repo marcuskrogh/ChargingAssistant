@@ -686,7 +686,9 @@ function buildAnswerRow(state, kpis, plan) {
     : null;
   const cellSaving = () => {
     if (!state.has_price_entity) return null;
-    const amount = computeDailySavings(state, kpis) ?? 0;
+    const amount = state.today_savings != null
+      ? state.today_savings
+      : (computeDailySavings(state, kpis) ?? 0);
     return cell('SAVED TODAY', `${amount.toFixed(2)} ${curLabel}`, amount > 0,
       'Compared to charging the same energy at today\u2019s average price');
   };
@@ -1125,6 +1127,17 @@ function mountOverview(container, state, conn) {
 }
 
 export function renderOverview(container, state, conn) {
+  if (state.panel_loaded === false) {
+    container.innerHTML = '<div id="ov-overview-root"><div class="loading">CONNECTING…</div></div>';
+    return {
+      update(newState) {
+        if (newState.panel_loaded === false) return;
+        const page = mountOverview(container, newState, conn);
+        this.update = page.update.bind(page);
+        if (page.destroy) this.destroy = page.destroy.bind(page);
+      },
+    };
+  }
   if (container.querySelector('#ov-overview-root')) {
     updateOverview(container, state, conn);
     return {

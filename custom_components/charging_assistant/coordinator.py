@@ -104,11 +104,18 @@ from .const import (
 )
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
-from .electricity_price import build_price_forecast, extract_currency
+from .electricity_price import build_price_forecast
+from .entity_io import EntityIO
 from .history_store import PlotHistoryStore
 from .presence_log import PresenceLog, PresenceModelStore, parse_event_ts
 from .schedule_learner import MODEL_VERSION, suggest_schedules, train_model
-from .statistics import compute_all_period_stats, local_date_str, merge_daily_rollups, rollup_history_to_daily
+from .statistics import (
+    compute_all_period_stats,
+    estimate_daily_savings,
+    local_date_str,
+    merge_daily_rollups,
+    rollup_history_to_daily,
+)
 from .statistics_store import DailyStatisticsStore
 from .schedule_engine import (
     ScheduleEngineConfig,
@@ -259,6 +266,17 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 pass
         self._history: deque = deque(maxlen=HISTORY_BUFFER_SIZE)
         self._history_store = PlotHistoryStore(hass, entry.entry_id)
+        self._entities = EntityIO(
+            hass,
+            soc_sensor=self._soc_sensor,
+            car_connected_sensor=self._car_connected_sensor,
+            charger_entity=self._charger_entity,
+            price_entity=self._price_entity,
+            price_net_tariff=self._price_net_tariff,
+            price_spot_surcharge=self._price_spot_surcharge,
+            max_charge_power=self._max_charge_power,
+            currency=self._currency,
+        )
         self._daily_stats: Dict[str, Dict[str, Any]] = {}
         self._statistics_store = DailyStatisticsStore(hass, entry.entry_id)
         self._unsub_price_entity: Optional[Callable[[], None]] = None
@@ -656,78 +674,47 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         }
 
     # ------------------------------------------------------------------
-    # HA entity reads/writes
+    # HA entity reads/writes (delegated to entity_io)
     # ------------------------------------------------------------------
 
     def _read_soc(self) -> float:
-        """Read SoC sensor, return percent (0-100). Falls back to manual override then last known."""
-        if self._soc_sensor:
-            state = self.hass.states.get(self._soc_sensor)
-            if state is not None and state.state not in ("unknown", "unavailable"):
-                try:
-                    return float(np.clip(float(state.state), 0.0, 100.0))
-                except (ValueError, TypeError):
-                    pass
-        # No sensor or read failed — use manual override if set, else hold last known
-        if self._manual_soc_pct is not None:
-            return self._manual_soc_pct
-        return self._current_soc_pct
+        return self._entities.read_soc(
+            current_soc_pct=self._current_soc_pct,
+            manual_soc_pct=self._manual_soc_pct,
+        )
 
     def _is_car_reachable(self) -> bool:
-        """True when SoC is available from a sensor or manual override."""
-        if self._manual_soc_pct is not None:
-            return True
-        if self._soc_sensor:
-            state = self.hass.states.get(self._soc_sensor)
-            if state is not None and state.state not in ("unknown", "unavailable"):
-                try:
-                    float(state.state)
-                    return True
-                except (ValueError, TypeError):
-                    pass
-        return False
+        return self._entities.is_car_reachable(manual_soc_pct=self._manual_soc_pct)
 
     def _read_car_connected(self) -> bool:
-        """Read car-connected binary sensor. Assumes connected when no sensor is configured."""
-        if not self._car_connected_sensor:
-            return True
-        state = self.hass.states.get(self._car_connected_sensor)
-        if state is None or state.state in ("unknown", "unavailable"):
-            return self._car_connected
-        return state.state == "on"
+        return self._entities.read_car_connected(last_known=self._car_connected)
 
     def _read_presence_sample(self) -> Optional[bool]:
-        """Current plugged-in state for the learner, or None when unknown.
-
-        Unlike ``_read_car_connected`` this never falls back to an assumed or
-        last-known value — the presence log must only contain real readings.
-        """
-        if not self._car_connected_sensor:
-            return None
-        state = self.hass.states.get(self._car_connected_sensor)
-        if state is None or state.state in ("unknown", "unavailable"):
-            return None
-        return state.state == "on"
+        return self._entities.read_presence_sample()
 
     async def _apply_charging_power(self, power_kw: float) -> None:
-        """Send charging command to the charger entity. Silent no-op in advisory mode."""
-        if not self._charger_entity:
-            return
-        domain = self._charger_entity.split(".")[0]
-        try:
-            if domain == "switch":
-                if power_kw > 0.01:
-                    await self.hass.services.async_call("switch", "turn_on", {"entity_id": self._charger_entity})
-                else:
-                    await self.hass.services.async_call("switch", "turn_off", {"entity_id": self._charger_entity})
-            elif domain in ("number", "input_number"):
-                val = float(np.clip(power_kw, 0.0, self._max_charge_power))
-                await self.hass.services.async_call(
-                    domain, "set_value",
-                    {"entity_id": self._charger_entity, "value": round(val, 2)},
-                )
-        except Exception as exc:
-            _LOGGER.warning("Charging Assistant: failed to apply charging command: %s", exc)
+        await self._entities.apply_charging_power(power_kw)
+
+    def _read_current_price(self) -> Optional[float]:
+        return self._entities.read_current_price(
+            price_forecast=self._price_forecast,
+            current_price=self._current_price,
+        )
+
+    def _get_currency(self) -> str:
+        return self._entities.get_currency()
+
+    def _today_savings(self, data: Dict[str, Any]) -> Optional[float]:
+        return estimate_daily_savings(
+            now=ha_dt.now(),
+            has_price_entity=bool(self._price_entity),
+            power_forecast=list(data.get("power_forecast", [])),
+            price_forecast=list(data.get("price_forecast", self._price_forecast)),
+            session_energy_kwh=float(data.get(ATTR_SESSION_ENERGY, self._session_energy_kwh)),
+            session_cost=float(data.get(ATTR_SESSION_COST, self._session_cost)),
+            update_interval_s=float(self._update_interval_s),
+            plan_start=data.get("plan_start"),
+        )
 
     # ------------------------------------------------------------------
     # Departure helpers (delegated to schedule_engine)
@@ -1080,35 +1067,16 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             time_penalty=self._time_penalty,
         )
 
-    def _read_current_price(self) -> Optional[float]:
-        """Read the current electricity price from the configured entity."""
-        if self._price_forecast:
-            return self._price_forecast[0]
-        if not self._price_entity:
-            return self._current_price
-        state = self.hass.states.get(self._price_entity)
-        if state is None or state.state in ("unknown", "unavailable"):
-            return self._current_price
-        try:
-            return max(0.0, float(state.state) + self._price_net_tariff + self._price_spot_surcharge)
-        except (ValueError, TypeError):
-            attrs = getattr(state, "attributes", None) or {}
-            current = attrs.get("current_price")
-            if current is not None:
-                try:
-                    return max(0.0, float(current) + self._price_net_tariff + self._price_spot_surcharge)
-                except (ValueError, TypeError):
-                    pass
-            return self._current_price
-
-    def _get_currency(self) -> str:
-        """Return the display currency symbol (config override or auto-detect)."""
-        if self._currency:
-            return self._currency
-        if self._price_entity:
-            state = self.hass.states.get(self._price_entity)
-            return extract_currency(state)
-        return "€"
+        self._entities.update_config(
+            soc_sensor=self._soc_sensor,
+            car_connected_sensor=self._car_connected_sensor,
+            charger_entity=self._charger_entity,
+            price_entity=self._price_entity,
+            price_net_tariff=self._price_net_tariff,
+            price_spot_surcharge=self._price_spot_surcharge,
+            max_charge_power=self._max_charge_power,
+            currency=self._currency,
+        )
 
     @staticmethod
     def _anchor_soc_forecast_at_live(
@@ -1206,6 +1174,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 "today_schedule_occurrences",
                 self._schedule_occurrences_for_panel(ha_dt.now()),
             ),
+            "today_savings": self._today_savings(data),
         }
 
     def get_statistics(self) -> Dict[str, Any]:

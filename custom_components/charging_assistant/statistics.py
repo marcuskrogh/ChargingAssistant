@@ -373,6 +373,94 @@ def compute_period_stats(
     return _finalize_period_stats(period, start, end, totals)
 
 
+def estimate_daily_savings(
+    *,
+    now: datetime,
+    has_price_entity: bool,
+    power_forecast: List[float],
+    price_forecast: List[float],
+    session_energy_kwh: float,
+    session_cost: float,
+    update_interval_s: float,
+    plan_start: Any = None,
+) -> Optional[float]:
+    """Estimate savings vs charging the same energy at today's average forecast price.
+
+    Mirrors the panel's ``computeDailySavings()`` so Overview and Statistics agree.
+    Returns ``None`` when price data is unavailable, ``0`` when there is no energy
+    today but prices exist, and a non-negative float otherwise.
+    """
+    if not has_price_entity:
+        return None
+    if not power_forecast or not price_forecast:
+        return None
+
+    dt_seconds = float(update_interval_s) if update_interval_s > 0 else 1800.0
+    dt_hours = dt_seconds / 3600.0
+    dt_ms = dt_seconds * 1000.0
+
+    anchor = parse_ts(plan_start) if plan_start else None
+    anchor_ms = anchor.timestamp() * 1000.0 if anchor is not None else now.timestamp() * 1000.0
+
+    local_now = now.astimezone()
+    end_ms = (
+        local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+        + timedelta(days=1)
+    ).timestamp() * 1000.0
+
+    planned_energy = 0.0
+    planned_cost = 0.0
+    today_prices: List[float] = []
+
+    for i, power_raw in enumerate(power_forecast):
+        slot_start = anchor_ms + i * dt_ms
+        if slot_start >= end_ms:
+            break
+
+        price_raw = price_forecast[i] if i < len(price_forecast) else None
+        try:
+            price = float(price_raw) if price_raw is not None else None
+        except (TypeError, ValueError):
+            price = None
+        if price is not None:
+            today_prices.append(price)
+
+        try:
+            power = float(power_raw)
+        except (TypeError, ValueError):
+            continue
+        if power <= 0:
+            continue
+        energy = power * dt_hours
+        planned_energy += energy
+        if price is not None:
+            planned_cost += energy * price
+
+    session_energy = max(0.0, float(session_energy_kwh or 0.0))
+    session_cost_val = max(0.0, float(session_cost or 0.0))
+    total_energy = session_energy + planned_energy
+    total_cost = session_cost_val + planned_cost
+
+    avg_price: Optional[float] = None
+    if today_prices:
+        avg_price = sum(today_prices) / len(today_prices)
+    elif price_forecast:
+        valid = []
+        for raw in price_forecast:
+            try:
+                valid.append(float(raw))
+            except (TypeError, ValueError):
+                continue
+        if valid:
+            avg_price = sum(valid) / len(valid)
+
+    if avg_price is None:
+        return None
+    if total_energy <= 0.001:
+        return 0.0
+    return round(max(0.0, total_energy * avg_price - total_cost), 4)
+
+
 def compute_all_period_stats(
     *,
     now: datetime,

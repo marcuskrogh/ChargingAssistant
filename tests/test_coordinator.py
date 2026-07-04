@@ -295,6 +295,8 @@ async def test_mpc_runs_when_unplugged_with_smart_charging(
     assert panel["price_now"] == MOCK_PRICES[0]
     assert panel["power_forecast"] == MOCK_POWER
     assert panel["price_forecast"] == MOCK_PRICES
+    assert "today_savings" in panel
+    assert panel["today_savings"] is None or panel["today_savings"] >= 0
 
 
 @pytest.mark.asyncio

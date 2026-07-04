@@ -110,6 +110,10 @@ class HaChargingAssistantPanel extends HTMLElement {
     this._renderBootPlaceholder();
   }
 
+  _panelState() {
+    return { ...this._state, panel_loaded: this._stateLoaded };
+  }
+
   // ── HA lifecycle ────────────────────────────────────────────────────────
 
   _resetStaleBoot() {
@@ -307,20 +311,20 @@ class HaChargingAssistantPanel extends HTMLElement {
       });
 
       const pageFactories = {
-        overview: (container) => renderOverview(container, this._state, this._conn),
+        overview: (container) => renderOverview(container, this._panelState(), this._conn),
         schedule: (container) => {
           const subRoute = this._router.getSubRoute() || '';
           const editMatch = subRoute.match(/^edit\/(.+)$/);
           const editScheduleId = editMatch ? editMatch[1] : null;
-          return renderSchedule(container, this._state, this._conn, { editScheduleId });
+          return renderSchedule(container, this._panelState(), this._conn, { editScheduleId });
         },
-        'price-forecast': (container) => renderPriceForecast(container, this._state, this._conn),
-        statistics: (container) => renderStatistics(container, this._state, this._conn),
-        tuning: (container) => renderTuning(container, this._state, this._conn),
+        'price-forecast': (container) => renderPriceForecast(container, this._panelState(), this._conn),
+        statistics: (container) => renderStatistics(container, this._panelState(), this._conn),
+        tuning: (container) => renderTuning(container, this._panelState(), this._conn),
         // hass is passed for the searchable entity pickers; the sub-route slug
         // selects the configuration sub-page (#configuration/<area>).
         configuration: (container) => renderConfiguration(
-          container, this._state, this._conn, this._hass, this._router.getSubRoute(),
+          container, this._panelState(), this._conn, this._hass, this._router.getSubRoute(),
         ),
       };
 
@@ -503,7 +507,7 @@ class HaChargingAssistantPanel extends HTMLElement {
     // Propagate new state to the currently-rendered page.
     if (this._currentPage && typeof this._currentPage.update === 'function') {
       if (stateChanged) {
-        this._currentPage.update(this._state);
+        this._currentPage.update(this._panelState());
         this._stateSnapshot = snapshot;
       }
     } else if (this._router && stateChanged) {
