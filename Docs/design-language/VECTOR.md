@@ -135,7 +135,8 @@ pass all ten.
    numeric table columns right-align. If two things almost align, make them align.
 
 9. **Motion is information.** 160ms ease-out on opacity/transform for state
-   changes; 400ms for meter fills. Nothing loops (except the live dot). Nothing
+   changes; 400ms for fill widths. Nothing loops except the two sanctioned
+   loops of rule 4 (live dot; charge-flow sweep while charging). Nothing else
    sweeps, flows, or pulses to look busy. `prefers-reduced-motion` disables
    even the dot. And the instrument is **always dark** — there is no light
    theme, in any Assistant app, ever. One field, one look.
@@ -166,7 +167,7 @@ distinct from the page, and every band/zone value is an **opaque mix**
 |---|---|---|
 | `--bg` | `#110F0B` | Page background — deep warm near-black |
 | `--surface` | `#24201A` | Section panels, app bar — a full step up |
-| `--field` | `#322C24` | Form fields, chips, meter tracks — another full step |
+| `--field` | `#322C24` | Form fields, status chips, slider tracks — another full step |
 | `--hairline` | `#453D31` | 1px structural rules, panel borders |
 | `--hairline-strong` | `#665B48` | Emphasised rules (table heads, ghost-button borders) |
 | `--text` | `#F2ECE1` | Warm ivory — primary text and hero numerals |
@@ -236,18 +237,19 @@ Line-height: 1.45 body, 1.0 numerals/display.
 
 ### 3.4 Shape, line weight and depth
 
-- **Radius — soft, friendly, consistent:** `16px` on panels, `10px` on
-  buttons/inputs, full pill on toggles, `4px` capsule on meters/sliders,
-  `1–2px` on chart marks. One radius per element class; never mix on
-  siblings.
+- **Radius — soft, friendly, consistent:** `16px` on panels, `14px` on
+  status chips, `12px` on buttons/inputs, full pill on toggles, `7px`
+  capsule on the charging bar (§4.5), `4px` on sliders, `1–2px` on chart
+  marks. One radius per element class; never mix on siblings.
 - **Line-weight ladder** (be deliberate — one weight per job):
   - `1px` — structural hairlines: panel borders, row separators, gridlines
   - `1.5px` — interactive borders (ghost buttons, inputs, toggles) and
     dotted reference lines
   - `2px` — emphasis rules: section-head rule, table-header rule, stat
     dividers, NOW marker
-  - `2.5–3px` — data strokes and state marks: chart series, meter ticks,
-    week-timeline departure ticks
+  - `2.5–3px` — data strokes: chart series (§5.1)
+  - `4–5px` — solid state marks with round caps: week-instrument departure
+    ticks, plan-row ticks (§4.10)
 - **Depth:** none. Overlays get one shadow (`0 8px 24px rgba(0,0,0,.35)`) +
   hairline; everything else is flat.
 
@@ -256,9 +258,11 @@ Line-height: 1.45 body, 1.0 numerals/display.
 | Purpose | Spec |
 |---|---|
 | State/hover/focus | 160ms `ease-out`, opacity & colour only |
-| Meter / bar fills | 400ms `cubic-bezier(.22,1,.36,1)`, width/offset |
+| Charging-bar / fill widths | 400–800ms `cubic-bezier(.22,1,.36,1)`, width only |
 | Page transitions | none (instant), content fade-in 160ms permitted |
-| Live dot | 2.4s opacity 1→0.35→1 loop — the only loop in the system |
+| Live dot | 2.4s opacity 1→0.35→1 loop |
+| Charge-flow sweep (§4.5) | 1.6s gradient sweep across the charge-ahead extension — only while energy flows |
+| Anything else that loops | forbidden |
 | `prefers-reduced-motion` | all of the above → none |
 
 ### 3.6 Iconography and language
@@ -428,8 +432,9 @@ session breakdown, force-charge action slot.
 ### 4.14 Manual SoC (`.manual-soc`)
 
 When `!has_soc_sensor`: a dedicated numbered section (`02 — Manual charge
-level` or renumber downstream sections) with an 8px range track matching
-`.meter` styling, a narrow number field, and one primary `Set level` button.
+level` or renumber downstream sections) with an 8px `--field` range track
+(4px capsule, round caramel thumb — `.manual-soc__slider`), a narrow number
+field, and one primary `Set level` button.
 Badge `manual` in `--amber` Micro label beside the hero unit. No card tint.
 
 ### 4.15 Mobile navigation
@@ -525,44 +530,45 @@ central, shared part of the design.
 
 ## 6. Page-by-page redesign instructions
 
-Mockups: `mockups/overview.html`, `mockups/price-forecast.html`,
-`mockups/schedule.html`, `mockups/tuning.html`, foundations sheet
-`mockups/foundations.html`. Screenshots in `shots/`.
+Mockups for every page and state variant are listed in §10; screenshots per
+revision in `shots/`. The instructions below match the current mockups.
 
 ### 6.1 Overview
 
 | Section | Instruction |
 |---|---|
-| `01 — Status` | Hero SoC numeral left; right-aligned column of 3–4 stats (`Ready by`, `Estimated cost`, `Saving`, `Price now`). Below the numeral: the status line (dot + sentence) and the meter with min/target ticks. Smart-charging toggle top-right of the section, labelled `Smart charging`. Advisory/no-price notices are status lines at the very top — never tinted banners. |
-| `02 — Battery & plan` | The unified timeline per §5: measured line, dotted forecast, plan bands, price step, NOW/DEP rules, margin-labelled target/min. Height ~260px desktop. |
-| `03 — Charge windows` | Hairline rows: `Today · 07:14 – 08:44` left, `5.4 kWh · 0.09 kr/kWh` right; totals row beneath (`Planned 9.0 kWh ≈ 0.85 kr`); Text link `Full price forecast →`. |
-| `04 — Departure / Session` | Two-column zone. Departure: key value (`Mon 11:14`), Small meta (`in 4 h 59 m — target 80%`), `Edit`/`Skip` Text buttons. Session: three inline stats (energy, cost, avg price), `Details` Text toggle. |
-| Footer | One Micro line: `MPC · HiGHS optimal · solved in 3.2 ms · updated 12:04`. The nerd data earns its place by being tiny. |
+| `01 — Status` | Hero SoC numeral (76px) with the live power readout beside it; smart-charging toggle top-right. Below: the four-cell **status grid** (§4.5b — solid chips with sage dots for active states), then the **charging bar** (§4.5), then the stat row (`Ready by` in caramel, `Estimated cost`, `Saving` in sage, `Price now`). Advisory/no-price notices are `.notices` status lines above the panel — never tinted banners. |
+| `02 — Charging plan` | The **stacked time-series** per §5.2: Price plot over Battery-level plot on a shared axis, plan bands on both, NOW rule, dashed average and target lines. |
+| `03 — Charge windows` | Hairline rows with a leading caramel plan tick (§4.10): `07:14 – 08:44` + context line left, `5.4 kWh · 0.09 kr/kWh` right; totals row beneath (`Planned 9.0 kWh ≈ 0.85 kr`); Text link `Full price forecast →`. |
+| `04 — Departure / 05 — Session` | Two-column zone. Departure: key value (`Today 11:14`, 26px), Small meta (`in 4 h 41 m — target 80%`), `Edit`/`Skip` Text buttons. Session: three inline stats (energy, cost, avg price), `Details` disclosure. |
+| Footer | One Micro line: `MPC · HiGHS optimal · solved in 3.2 ms · updated 06:32`. The nerd data earns its place by being tiny. |
 
 ### 6.2 Schedule
 
 Sections `01 — Week`, `02 — Departures`, `03 — Away`, `04 — Learned schedule`.
-The 7-day timeline becomes a quiet instrument: 7 hairline rows (Mon–Sun),
-vertical hairlines at 06/12/18 only, departures = 3px accent tick + Micro
-time label, away = solid `--away` pill (opaque, full-radius ends), now = `--hairline-strong` rule.
-Departure/away lists are §4.10 rows (day chips = plain text `Mon–Fri`, no
-capsule chips); add-forms per §4.9 revealed by a ghost `Add departure` button.
-Learned suggestions: rows with `Apply` Text buttons — no card soup.
+`01 — Week` is the **week instrument** exactly per §5.4 — caramel round-cap
+departure ticks, solid `--away` pills, NOW rule on today's row.
+Departure/away lists are §4.10 rows (day ranges as plain text `Mon – Fri`,
+no capsule chips) with sage toggles; add-forms per §4.9 revealed by a ghost
+`Add departure` button. Learned suggestions: rows with `Apply` Text buttons
+— below-confidence rows dimmed to `--text-3`. No card soup.
 
 ### 6.3 Price forecast
 
-`01 — Prices` stat strip (Min/Now/Avg/Max/Cheapest window) per §4.6;
-`02 — 48-hour forecast` bar instrument per §5.9 with NOW rule and plan hours
-in accent; `03 — Planned charging windows` rows as on Overview;
-`04 — Hourly breakdown` table per §4.10 (time, price, vs-avg %, right-aligned).
+`01 — Prices` stat strip (Now/Min/Avg/Max/Cheapest window) per §4.6, the
+cheapest window in caramel; `02 — 24-hour forecast` **price bar instrument**
+per §5.3; `03 — Planned charging windows` rows with plan ticks as on
+Overview; `04 — Hourly breakdown` table per §4.10 (time, price, vs-avg %,
+right-aligned) with caramel dots marking plan hours.
 
 ### 6.4 Tuning
 
 `01 — Controller` form grid (horizon, update interval, penalty, efficiency,
 tariff) per §4.9 with one primary `Save parameters`; `02 — Solver` definition
 rows (solver, status, solve time, variables, last run) — status word gets the
-dot, values tabular; `03 — Effect on plan` keeps a mini chart per §5. Delete
-the KPI boxes and the boxed status card.
+dot (sage for `Optimal`), values tabular; `03 — Effect on plan` is a
+plan-only **stacked time-series** per §5.2 (forecast only — no history).
+Delete the KPI boxes and the boxed status card.
 
 ### 6.5 Configuration
 
@@ -582,7 +588,7 @@ Each row below has a dedicated mockup under `mockups/`; screenshots belong in
 
 | State | Mockup file | Visual differentiators |
 |---|---|---|
-| Plugged · charging | `overview.html` | Accent live dot, 4 KPIs incl. saving, history+forecast timeline |
+| Plugged · charging | `overview.html` | Sage live dots, charge-flow sweep on the bar, 4 stats incl. sage saving, stacked plots with history + forecast |
 | Plugged · smart idle | `overview-idle.html` | Idle sentence, cheap-window band ahead, session disclosure |
 | Unplugged | `overview-unplugged.html` | Stale SoC (`--text-2`), grey fill, cheapest-window KPI, NOW at left |
 | Advisory mode | `overview-advisory.html` | `.notices` amber row, no saving KPI, toggle disabled |
@@ -628,13 +634,13 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 | Green-means-go semaphore across random elements | Sage strictly for *state* (alive/on/healthy); caramel for plan; one meaning per hue |
 | Monospace for every number | Grotesque with tabular numerals, light weight when large |
 | Uppercase tracking on every label | Tracked caps at exactly one level (section labels) |
-| Pulsing toggles, sweeping nav, flowing bars | One breathing live dot; 160ms state fades |
-| Capsule SoC bar with zones + hatching | 8px meter, 2px min/target ticks |
+| Pulsing toggles, sweeping nav, decorative shimmer | Two informational loops only: live dot + charge-flow while charging |
+| Glowing SoC capsule, always shimmering | The charging bar (§4.5): opaque zones, flat caramel fill, sweep only while energy flows |
 | Hairline-thin data strokes | 2.5–3px data lines — the boldest marks on screen |
 | Uniformly quiet pages where nothing leads | One large focal element per panel; labels recede |
-| Translucent zone washes that melt into the page | Opaque pre-mixed fills with clear edges (plan band `#4E4029`, away pills `#6E5F4B`) |
+| Translucent zone washes that melt into the page | Opaque pre-mixed fills with clear edges (plan band `#52422C`, away pills `#7A6A52`) |
 | Background, panel and control in near-identical tones | A full tonal step per level: `#110F0B` → `#24201A` → `#322C24` |
-| Tri-zone price tinting (cheap/normal/expensive) | One accent plan band; price encodes itself by height |
+| Saturated red/green price zone tinting | Quiet opaque cheap/expensive backdrops (§5.2) + one caramel plan band |
 | `border-color: var(--accent)` on hover everywhere | Hover raises text colour only |
 | Sharp corners, mixed radii, badge chips | Soft consistent rounding: 16px panels, 10px controls, pill toggles |
 | A light theme | Always dark |
@@ -649,14 +655,15 @@ Phased so the panel stays shippable at every step:
 1. **Phase 0 — Tokens (1 PR).** Introduce `vector.css` tokens alongside
    `industrial.css`; map old token names to new values where 1:1
    (`--bg-primary→--bg`, `--bg-card→--surface`, `--border→--hairline`,
-   accent/status hues → the warm caramel/terracotta set, text scale). Shadows → none.
+   accent/status hues → the earth triad, text scale). Shadows → none.
    This alone removes most of the industrial feel.
-2. **Phase 1 — Chrome & primitives (1–2 PRs).** App bar, section header,
-   buttons, forms, toggle, stat, status line, meter. Delete all keyframes
-   except the live dot. Pages still render with old layouts on new primitives.
-3. **Phase 2 — Charts (1 PR).** Rewrite `chart-helpers.js` styling per §5
-   (strokes, plan band, margin labels, dotted forecast). Geometry/data code
-   stays.
+2. **Phase 1 — Chrome & primitives (1–2 PRs).** App bar, section panels,
+   buttons, forms, toggles, stats, status lines, status chips, the charging
+   bar (§4.5). Delete all keyframes except the two sanctioned loops (§2
+   rule 4). Pages still render with old layouts on new primitives.
+3. **Phase 2 — Charts (1 PR).** Restyle the three plot instruments per §5
+   (stacked time-series §5.2, price bars §5.3, week instrument §5.4) in
+   `chart-helpers.js`. Geometry/data code stays.
 4. **Phase 3 — Pages (1 PR each).** Overview → Price Forecast → Schedule →
    Tuning → Configuration per §6, updating the QA preview harness screenshots
    as the acceptance artefact for each.
@@ -697,7 +704,7 @@ Screenshots of primary pages are committed under `shots/<revision>/`. Regenerate
 every design change:
 
 ```bash
-python Docs/design-language/build_screenshots.py --revision revision-c
+python Docs/design-language/build_screenshots.py --revision <revision-id>
 ```
 
 Browse all iterations in the review gallery (requires a local server):
@@ -708,7 +715,7 @@ cd Docs/design-language && python -m http.server 8787
 ```
 
 Each iteration is stored in `shots/manifest.json` so you can compare revisions
-in the gallery dropdown. Use `--revision revision-d --label "…"` for the next
+in the gallery dropdown. Use `--revision <next-id> --label "…"` for the next
 iteration.
 
 **Mandatory workflow:** after every design iteration, the agent MUST:
@@ -732,4 +739,4 @@ Never end a design iteration without showing the user the new screenshots.
 | E–G | Plot colour/zone fixes, calmer pastels, variant parity, production-parity SoC bar |
 | H | Warm minimalism: two-hue caramel/terracotta palette on warm greige, 16/10px rounding, pill toggles, 76px hero, one focal element per panel, glow tokens zeroed (review feedback) |
 | I | Distinct tones: full-step neutral ladder, chroma up a notch, all band/zone fills opaque (no alpha washes), solid away pills, status chips on `--field`, 12px controls (review feedback) |
-| J | The earth triad: sage `--good` for alive/healthy/on (dots, toggle-on, savings), hues pushed further apart, cream-gold data stroke, plan-row ticks; §4.5 rewritten to match the implemented SoC bar; §5 rewritten as three named plot styles incl. the week instrument (review feedback) |
+| J | The earth triad: sage `--good` for alive/healthy/on (dots, toggle-on, savings), hues pushed further apart, cream-gold data stroke, plan-row ticks; §4.5 rewritten to match the implemented SoC bar; §5 rewritten as three named plot styles incl. the week instrument; follow-up pass purged every stale meter/unified-timeline reference from rules 9, §3.4–3.5, §6, §8, §9 so the whole document describes the shipped charging bar and plots (review feedback) |
