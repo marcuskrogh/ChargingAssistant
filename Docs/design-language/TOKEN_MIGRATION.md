@@ -15,24 +15,24 @@
 
 | `industrial.css` (legacy) | VECTOR (canonical) | Notes |
 |---|---|---|
-| `--bg-primary` | `--bg` | `#1a1d23` → `#110F0B` — deep warm near-black |
-| `--bg-card` | `--surface` | `#22262e` → `#24201A` — panel fill, a full step off --bg |
-| `--bg-elevated` | `--field` | `#2a2f38` → `#322C24` — inputs, chips, meter tracks |
-| `--border` | `--hairline` | `#363b44` → `#453D31` |
-| *(none)* | `--hairline-strong` | `#665B48` — ghost buttons, table heads |
-| `--text-primary` | `--text` | `#e8eaed` → `#F2ECE1` — warm ivory |
-| `--text-secondary` | `--text-2` | `#9aa0a8` → `#B5AB9A` |
-| `--text-dim` | `--text-3` | `#6b7280` → `#8A8070` |
-| `--accent` | `--accent` | `#00d4aa` → `#DFA763` — caramel, warm and distinct |
-| `--good` / `--status-green` | `--good` | `#6b9e7a` → `#A6BD7E` — sage: alive / healthy / on (shared across apps) |
+| `--bg-primary` | `--bg` | `#1a1d23` → `#14110D` — deep warm near-black |
+| `--bg-card` | `--surface` | `#22262e` → `#2A251E` — panel fill, a full step off --bg |
+| `--bg-elevated` | `--field` | `#2a2f38` → `#3B342A` — inputs, chips, slider tracks, day-strip lane |
+| `--border` | `--hairline` | `#363b44` → `#514738` |
+| *(none)* | `--hairline-strong` | `#776A54` — ghost buttons, table heads |
+| `--text-primary` | `--text` | `#e8eaed` → `#F7F1E6` — warm ivory |
+| `--text-secondary` | `--text-2` | `#9aa0a8` → `#C3B8A4` |
+| `--text-dim` | `--text-3` | `#6b7280` → `#988B79` |
+| `--accent` | `--accent` | `#00d4aa` → `#EDB577` — caramel, warm and distinct |
+| `--good` / `--status-green` | `--good` | `#6b9e7a` → `#AFCF83` — sage: system state, spread wide (shared across apps) |
 | `--accent-dim` | *(delete)* | Tinted backgrounds abolished — use `--accent-band` in charts only |
 | `--accent-hover` | *(delete)* | Hover = border/text shift, not accent wash |
-| `--on-accent` | `--on-accent` | *(new)* `#221809` — text on accent button |
+| `--on-accent` | `--on-accent` | *(new)* `#2A1D0D` — text on accent button |
 | `--good` / `--status-green` | *(delete for UI)* | Status = dot/rule/text only |
-| `--warning` / `--status-amber` | `--amber` | `#c9a227` → `#BC8544` — deep caramel (accent's darker step) |
-| `--alarm` / `--status-red` | `--red` | `#c75c5c` → `#D4715A` — terracotta |
+| `--warning` / `--status-amber` | `--amber` | `#c9a227` → `#CE9350` — deep caramel (accent's darker step) |
+| `--alarm` / `--status-red` | `--red` | `#c75c5c` → `#E08063` — terracotta |
 | `--good-bg`, `--warning-bg`, `--alarm-bg` | *(delete)* | No tinted status panels |
-| `--chart-soc` | `--data` | `#4fc3f7` → `#F2DFB0` — cream-gold SoC line |
+| `--chart-soc` | `--data` | `#4fc3f7` → `#AFCF83` — sage battery line (price line: `--data` `#F7E7BB`) |
 | `--chart-power` | `--accent` | Power/plan uses accent hue |
 | `--chart-price-line` | `--text-3` | Faint step line |
 | `--chart-zone-cheap` | `--accent-band` | Zone tints → single plan band |

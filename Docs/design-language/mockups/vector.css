@@ -3,11 +3,11 @@
  * See Docs/design-language/VECTOR.md. This file is the visual contract:
  * tokens (§3), components (§4), chart rules (§5).
  *
- * Revision J: the earth triad — sage (--good) joins caramel and terracotta
- * as the third natural hue, meaning exactly one thing: ALIVE / HEALTHY / ON.
- * Dots, toggle-on and positive values are sage; energy/plan/action stay
- * caramel; limits/errors stay terracotta. Hues sit further apart, the data
- * stroke turns cream-gold so it reads as data, and fills remain opaque.
+ * Revision K: lighter and louder — the neutral ladder lifts (still dark),
+ * the earth triad brightens a step, and sage carries SYSTEM STATE across
+ * the UI: the SoC-bar fill, the battery chart line, the live power readout
+ * and the app-bar status are sage when the system is alive and healthy.
+ * Caramel = plan/action; terracotta = limits. Fills remain opaque.
  *
  * VECTOR is dark-only by decree (§2 rule 9). There is no light theme.
  */
@@ -15,58 +15,58 @@
 /* ── Tokens (§3) ─────────────────────────────────────────────────────────── */
 
 :root {
-  /* Colour — warm neutrals with a FULL tonal step between each level so
+  /* Colour — warm neutrals, lifted: a FULL tonal step between each level so
      elements never blend into the page (bg → surface → field → hairline) */
-  --bg: #110f0b;
-  --surface: #24201a;
-  --field: #322c24;
-  --hairline: #453d31;
-  --hairline-strong: #665b48;
-  --text: #f2ece1;
-  --text-2: #b5ab9a;
-  --text-3: #8a8070;
-  /* The earth triad: caramel (energy/plan/action) · sage (state: alive/on)
-     · terracotta (limits/errors). One meaning per hue, everywhere. */
-  --accent: #dfa763;
-  --accent-band: #52422c;          /* opaque caramel mix — never an alpha wash */
-  --on-accent: #221809;
-  --good: #a6bd7e;                 /* sage — active, healthy, on */
-  --on-good: #1c2410;
-  --data: #f2dfb0;                 /* cream-gold — reads as data, not text */
-  --amber: #bc8544;
-  --red: #d4715a;
-  --now-marker: #b29066;
-  --away: #7a6a52;                 /* solid away-period band (schedule) */
+  --bg: #14110d;
+  --surface: #2a251e;
+  --field: #3b342a;
+  --hairline: #514738;
+  --hairline-strong: #776a54;
+  --text: #f7f1e6;
+  --text-2: #c3b8a4;
+  --text-3: #988b79;
+  /* The earth triad, brightened: caramel (energy/plan/action) · sage
+     (state: alive/on) · terracotta (limits/errors). One meaning per hue. */
+  --accent: #edb577;
+  --accent-band: #6b4d36;          /* opaque caramel mix — never an alpha wash */
+  --on-accent: #2a1d0d;
+  --good: #afcf83;                 /* sage — active, healthy, on */
+  --on-good: #202b12;
+  --data: #f7e7bb;                 /* cream-gold — reads as data, not text */
+  --amber: #ce9350;
+  --red: #e08063;
+  --now-marker: #c09b6e;
+  --away: #8a7965;                 /* solid away-period band (schedule) */
 
   /* Chart aliases — mirror production industrial.css token names.
      Zone fills are opaque mixes over --surface, not alpha washes. */
   --text-dim: var(--text-3);
-  --chart-zone-cheap: #322b1e;
+  --chart-zone-cheap: #3d3327;
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: #3e2a20;
+  --chart-zone-expensive: #433228;
   --chart-now-line: var(--now-marker);
   --chart-price-line: var(--data);
-  --chart-soc: var(--data);
+  --chart-soc: var(--good);        /* battery = state = sage */
   --chart-grid-major: var(--hairline);
   --chart-grid-minor: rgba(255, 255, 255, 0.035);
 
-  /* SoC bar — opaque caramel/terracotta mixes (mirrors production ov-soc-bar).
-     Glow tokens are transparent by rule: flat light, no halos. */
-  --soc-zone-rest: #2d2820;
+  /* SoC bar — the FILL is sage (battery state); the charge-ahead extension
+     stays caramel (the plan). Opaque mixes; glow tokens transparent by rule. */
+  --soc-zone-rest: #332d24;
   --soc-zone-rest-border: rgba(255, 255, 255, 0.05);
-  --soc-zone-range: #453823;
-  --soc-zone-range-border: rgba(223, 167, 99, 0.32);
-  --soc-below-stripe-a: #63402d;
-  --soc-below-stripe-b: #925a40;
-  --soc-below-border: rgba(212, 113, 90, 0.35);
-  --soc-fill-from: #cd9a58;
+  --soc-zone-range: #493c2c;
+  --soc-zone-range-border: rgba(237, 181, 119, 0.35);
+  --soc-below-stripe-a: #6e4632;
+  --soc-below-stripe-b: #a2664b;
+  --soc-below-border: rgba(224, 128, 99, 0.40);
+  --soc-fill-from: #93ae6c;
   --soc-fill-glow: transparent;
-  --soc-fill-above-to: #edc487;
+  --soc-fill-above-to: #c9e09b;
   --soc-fill-above-glow: transparent;
-  --soc-fill-below-from: #b4614a;
+  --soc-fill-below-from: #c06a4e;
   --soc-fill-below-glow: transparent;
-  --soc-ext-bg: #4a3c22;
-  --soc-flow-mid: rgba(223, 167, 99, 0.35);
+  --soc-ext-bg: #554532;
+  --soc-flow-mid: rgba(237, 181, 119, 0.40);
 
   /* Type */
   --font: 'Roboto Flex', 'Roboto', system-ui, sans-serif;
@@ -157,6 +157,10 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   color: var(--text-2);
   white-space: nowrap;
 }
+
+.appbar__status--good { color: var(--good); }
+
+.text-good { color: var(--good); }
 
 /* ── Live dot (§2 rule 4 — the one loop) ────────────────────────────────── */
 
@@ -424,7 +428,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   left: 0;
   height: 100%;
   border-radius: 7px;
-  background: linear-gradient(90deg, var(--soc-fill-from), var(--accent));
+  background: linear-gradient(90deg, var(--soc-fill-from), var(--good));
   z-index: 2;
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
   box-shadow: 0 0 10px var(--soc-fill-glow);
@@ -436,7 +440,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .ov-soc-bar__fill--above {
-  background: linear-gradient(90deg, var(--accent), var(--soc-fill-above-to));
+  background: linear-gradient(90deg, var(--good), var(--soc-fill-above-to));
   box-shadow:
     0 0 12px var(--soc-fill-above-glow),
     inset 0 0 0 1px rgba(255, 255, 255, 0.12);
@@ -534,7 +538,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   font-size: 32px;
   font-weight: 300;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: var(--good);
   line-height: 1;
   white-space: nowrap;
 }

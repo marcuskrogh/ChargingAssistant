@@ -24,7 +24,7 @@
     <a class="appbar__item" href="tuning.html"><span class="idx">04</span>Tuning</a>
     <a class="appbar__item" href="configuration.html"><span class="idx">05</span>Setup</a>
   </nav>
-  <span class="appbar__status"><span class="dot dot--good dot--live"></span>Optimising</span>
+  <span class="appbar__status appbar__status--good"><span class="dot dot--good dot--live"></span>Optimising</span>
 </header>
 
 <main class="page">
@@ -91,9 +91,24 @@
     </div>
   </section>
 
+  <!-- 02 — TODAY (day strip — week instrument collapsed to today) -->
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">02</span>Charging plan</span>
+      <span class="section__label"><span class="idx">02</span>Today</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">Thursday 3 July</span>
+    </header>
+    <div class="chart-legend">
+      <span><b style="color:var(--accent)">▎</b> departure</span>
+      <span><b style="color:var(--away)">▮</b> away</span>
+      <span><b style="color:var(--now-marker)">│</b> now</span>
+    </div>
+    <div id="day-strip"></div>
+  </section>
+
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">03</span>Charging plan</span>
       <span class="section__rule"></span>
     </header>
     <div class="empty-chart">No forecast data yet — the plan appears after the next optimisation cycle.</div>
@@ -101,7 +116,7 @@
 
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">03</span>Charge windows</span>
+      <span class="section__label"><span class="idx">04</span>Charge windows</span>
       <span class="section__rule"></span>
     </header>
     <div class="row">
@@ -115,5 +130,15 @@
 
   <p class="footline foot">MPC · waiting for data · updated 06:30</p>
 </main>
+<script type="module">
+  import { renderDayStrip } from './vector-charts.js';
+
+  renderDayStrip(document.getElementById('day-strip'), {
+    departures: [{ h: 11.23, label: '11:14' }],
+    away: [],
+    now: 6.53,
+  });
+</script>
+
 </body>
 </html>

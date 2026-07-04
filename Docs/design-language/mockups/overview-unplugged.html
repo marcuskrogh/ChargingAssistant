@@ -103,9 +103,24 @@
     </div>
   </section>
 
+  <!-- 02 — TODAY (day strip — week instrument collapsed to today) -->
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">02</span>Charging plan</span>
+      <span class="section__label"><span class="idx">02</span>Today</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">Thursday 3 July</span>
+    </header>
+    <div class="chart-legend">
+      <span><b style="color:var(--accent)">▎</b> departure</span>
+      <span><b style="color:var(--away)">▮</b> away</span>
+      <span><b style="color:var(--now-marker)">│</b> now</span>
+    </div>
+    <div id="day-strip"></div>
+  </section>
+
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">03</span>Charging plan</span>
       <span class="section__rule"></span>
       <span class="section__meta">forecast only</span>
     </header>
@@ -114,7 +129,7 @@
 
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">03</span>Charge windows</span>
+      <span class="section__label"><span class="idx">04</span>Charge windows</span>
       <span class="section__rule"></span>
       <span class="section__meta">2 planned</span>
     </header>
@@ -134,7 +149,7 @@
   <div class="cols-2">
     <section class="section">
       <header class="section__head">
-        <span class="section__label"><span class="idx">04</span>Departure</span>
+        <span class="section__label"><span class="idx">05</span>Departure</span>
         <span class="section__rule"></span>
       </header>
       <div class="kv">Today 11:14</div>
@@ -146,7 +161,7 @@
     </section>
     <section class="section">
       <header class="section__head">
-        <span class="section__label"><span class="idx">05</span>Session</span>
+        <span class="section__label"><span class="idx">06</span>Session</span>
         <span class="section__rule"></span>
       </header>
       <p style="font-size:13px;color:var(--text-3)">No active session — plug in to start charging.</p>
@@ -157,7 +172,7 @@
 </main>
 
 <script type="module">
-  import { renderStackedPlots } from './vector-charts.js';
+  import { renderStackedPlots, renderDayStrip } from './vector-charts.js';
   const prices = [0.24,0.22,0.20,0.19,0.18,0.17,0.16,0.18,0.14,0.10,0.09,0.11,0.22,0.28,0.24,0.08,0.09,0.10,0.12];
   const t0 = 6.533;
   const priceSteps = prices.map((p, i) => [t0 + i * 0.5, t0 + (i + 1) * 0.5, p]);
@@ -168,6 +183,12 @@
     socFc: [[6.533,55],[7.233,55],[8.733,80],[10.233,80],[11.233,92],[12.233,92]],
     bands: [{ t0: 7.233, t1: 8.733 }, { t0: 10.233, t1: 11.233 }],
     xTicks: [[7,'07:00'],[9,'09:00'],[11,'11:00']],
+  });
+
+  renderDayStrip(document.getElementById('day-strip'), {
+    departures: [{ h: 11.23, label: '11:14' }],
+    away: [],
+    now: 6.53,
   });
 </script>
 </body>

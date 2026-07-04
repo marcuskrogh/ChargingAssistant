@@ -24,7 +24,7 @@
     <a class="appbar__item" href="tuning.html"><span class="idx">04</span>Tuning</a>
     <a class="appbar__item" href="configuration.html"><span class="idx">05</span>Setup</a>
   </nav>
-  <span class="appbar__status"><span class="dot dot--good dot--live"></span>Optimising</span>
+  <span class="appbar__status appbar__status--good"><span class="dot dot--good dot--live"></span>Optimising</span>
 </header>
 
 <main class="page">
@@ -117,9 +117,24 @@
     <p class="fieldset__help" style="margin-top:10px">Last set manually at 06:28</p>
   </section>
 
+  <!-- 03 — TODAY (day strip — week instrument collapsed to today) -->
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">03</span>Charging plan</span>
+      <span class="section__label"><span class="idx">03</span>Today</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">Thursday 3 July</span>
+    </header>
+    <div class="chart-legend">
+      <span><b style="color:var(--accent)">▎</b> departure</span>
+      <span><b style="color:var(--away)">▮</b> away</span>
+      <span><b style="color:var(--now-marker)">│</b> now</span>
+    </div>
+    <div id="day-strip"></div>
+  </section>
+
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">04</span>Charging plan</span>
       <span class="section__rule"></span>
     </header>
     <div id="plots"></div>
@@ -127,7 +142,7 @@
 
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">04</span>Charge windows</span>
+      <span class="section__label"><span class="idx">05</span>Charge windows</span>
       <span class="section__rule"></span>
     </header>
     <div class="row">
@@ -147,7 +162,7 @@
 </main>
 
 <script type="module">
-  import { renderStackedPlots } from './vector-charts.js';
+  import { renderStackedPlots, renderDayStrip } from './vector-charts.js';
   const t0 = 6.533;
   renderStackedPlots(document.getElementById('plots'), {
     tMin: t0, tMax: 12.233, now: t0,
@@ -155,6 +170,12 @@
     socFc: [[6.533,50],[8.833,80],[11.233,92],[12.233,92]],
     bands: [{ t0: 7.233, t1: 8.833 }],
     xTicks: [[8,'08:00'],[10,'10:00'],[12,'12:00']],
+  });
+
+  renderDayStrip(document.getElementById('day-strip'), {
+    departures: [{ h: 11.23, label: '11:14' }],
+    away: [],
+    now: 6.53,
   });
 </script>
 </body>

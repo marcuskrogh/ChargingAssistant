@@ -29,7 +29,7 @@
     <a class="appbar__item" href="configuration.html"><span class="idx">05</span>Setup</a>
   </nav>
   <button type="button" class="appbar__menu">Menu</button>
-  <span class="appbar__status"><span class="dot dot--good dot--live"></span>Optimising</span>
+  <span class="appbar__status appbar__status--good"><span class="dot dot--good dot--live"></span>Optimising</span>
 </header>
 
 <main class="page">
@@ -106,9 +106,24 @@
   </section>
 
   <!-- 02 — CHARGING PLAN (two stacked plots — production structure) -->
+  <!-- 02 — TODAY (day strip — week instrument collapsed to today) -->
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">02</span>Charging plan</span>
+      <span class="section__label"><span class="idx">02</span>Today</span>
+      <span class="section__rule"></span>
+      <span class="section__meta">Thursday 3 July</span>
+    </header>
+    <div class="chart-legend">
+      <span><b style="color:var(--accent)">▎</b> departure</span>
+      <span><b style="color:var(--away)">▮</b> away</span>
+      <span><b style="color:var(--now-marker)">│</b> now</span>
+    </div>
+    <div id="day-strip"></div>
+  </section>
+
+  <section class="section">
+    <header class="section__head">
+      <span class="section__label"><span class="idx">03</span>Charging plan</span>
       <span class="section__rule"></span>
       <span class="section__meta">history 4 h · plan 6 h</span>
     </header>
@@ -118,7 +133,7 @@
   <!-- 03 — CHARGE WINDOWS -->
   <section class="section">
     <header class="section__head">
-      <span class="section__label"><span class="idx">03</span>Charge windows</span>
+      <span class="section__label"><span class="idx">04</span>Charge windows</span>
       <span class="section__rule"></span>
       <span class="section__meta">2 planned</span>
     </header>
@@ -147,7 +162,7 @@
   <div class="cols-2">
     <section class="section">
       <header class="section__head">
-        <span class="section__label"><span class="idx">04</span>Departure</span>
+        <span class="section__label"><span class="idx">05</span>Departure</span>
         <span class="section__rule"></span>
       </header>
       <div class="kv">Today 11:14</div>
@@ -159,7 +174,7 @@
     </section>
     <section class="section">
       <header class="section__head">
-        <span class="section__label"><span class="idx">05</span>Session</span>
+        <span class="section__label"><span class="idx">06</span>Session</span>
         <span class="section__rule"></span>
       </header>
       <div class="stats" style="margin-bottom:14px">
@@ -184,7 +199,7 @@
 </main>
 
 <script type="module">
-  import { renderStackedPlots } from './vector-charts.js';
+  import { renderStackedPlots, renderDayStrip } from './vector-charts.js';
 
   const prices = [0.24,0.22,0.20,0.19,0.18,0.17,0.16,0.18,0.14,
                   0.10,0.09,0.11, 0.22,0.28,0.24, 0.08,0.09, 0.10,0.12];
@@ -199,6 +214,12 @@
     socFc: [[6.533,55],[7.233,55],[8.733,80],[10.233,80],[11.233,92],[12.233,92]],
     bands: [{ t0: 7.233, t1: 8.733 }, { t0: 10.233, t1: 11.233 }],
     xTicks: [[4,'04:00'],[6,'06:00'],[8,'08:00'],[10,'10:00'],[12,'12:00']],
+  });
+
+  renderDayStrip(document.getElementById('day-strip'), {
+    departures: [{ h: 11.23, label: '11:14' }],
+    away: [],
+    now: 6.53,
   });
 </script>
 </body>

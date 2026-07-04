@@ -398,6 +398,66 @@ export function renderPriceBars(container, cfg) {
   container.append(svg);
 }
 
+/* ── Day strip (§5.4 variant) — the week instrument collapsed to today ──── */
+
+export function renderDayStrip(container, cfg) {
+  const W = cfg.w ?? 976;
+  const rowH = 44;
+  const M = { l: 8, r: 8, t: 20, b: 18 };
+  const H = M.t + rowH + M.b;
+  const x0 = M.l, x1 = W - M.r;
+  const x = (h) => x0 + (h / 24) * (x1 - x0);
+
+  const svg = el('svg', { class: 'chart', viewBox: `0 0 ${W} ${H}` });
+
+  // The lane: one solid field capsule for the whole day
+  svg.append(el('rect', {
+    x: x0, y: M.t, width: x1 - x0, height: rowH, rx: 10,
+  }, { fill: 'var(--field)' }));
+
+  // Hour marks at the quarters, labels above
+  for (const h of [0, 6, 12, 18, 24]) {
+    if (h > 0 && h < 24) {
+      svg.append(el('line', { x1: x(h), x2: x(h), y1: M.t, y2: M.t + rowH },
+        { stroke: 'var(--hairline)', strokeWidth: 1 }));
+    }
+    const anchor = h === 0 ? 'start' : h === 24 ? 'end' : 'middle';
+    svg.append(text(x(h), M.t - 8, String(h).padStart(2, '0') + ':00', { anchor }));
+  }
+
+  // Away periods: solid opaque pills, as on the week instrument
+  for (const a of cfg.away ?? []) {
+    const bandH = rowH - 12;
+    svg.append(el('rect', {
+      x: x(a.h0), y: M.t + 6, width: x(a.h1) - x(a.h0), height: bandH, rx: bandH / 2,
+    }, { fill: 'var(--away)' }));
+    if (a.label) {
+      svg.append(text(x((a.h0 + a.h1) / 2), M.t + rowH / 2 + 4, a.label,
+        { anchor: 'middle', fill: 'var(--text)' }));
+    }
+  }
+
+  // Departures: caramel round-cap ticks + time label
+  for (const dep of cfg.departures ?? []) {
+    const dx = x(dep.h);
+    svg.append(el('line', { x1: dx, x2: dx, y1: M.t + 7, y2: M.t + rowH - 7 },
+      { stroke: 'var(--accent)', strokeWidth: 5, strokeLinecap: 'round' }));
+    svg.append(text(dx + 8, M.t + rowH / 2 + 4, dep.label,
+      { cls: 'margin-label', fill: 'var(--accent)' }));
+  }
+
+  // NOW: warm-tan rule through the lane, label beneath
+  if (cfg.now != null) {
+    const nx = x(cfg.now);
+    svg.append(el('line', { x1: nx, x2: nx, y1: M.t - 3, y2: M.t + rowH + 3 },
+      { stroke: 'var(--now-marker)', strokeWidth: 2 }));
+    svg.append(chartText(nx, M.t + rowH + 14, 'now',
+      { anchor: 'middle', size: 8, fill: 'var(--now-marker)', weight: '500', letterSpacing: '0.04em' }));
+  }
+
+  container.replaceChildren(svg);
+}
+
 /* ── Week instrument (Schedule §6.2) ─────────────────────────────────────── */
 
 export function renderWeek(container, cfg) {

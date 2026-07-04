@@ -1,9 +1,9 @@
 # VECTOR — A Design Language for the Assistant Family
 
-> **Status:** Design revision plan — revision J (**the earth triad**: sage
-> `--good` joins caramel and terracotta as the state hue for alive/healthy/on;
-> hues pushed further apart; SoC-bar and plot-style specs brought to parity
-> with the mockups), building on revisions B–I.
+> **Status:** Design revision plan — revision K (**state you can see**: the
+> neutral ladder lifts, the earth triad brightens, sage carries system state
+> across the UI — SoC-bar fill, battery line, power readout, app-bar status —
+> and the Overview gains a Today day-strip), building on revisions B–J.
 > **Scope:** Charging Assistant panel UI first; written to be applied unchanged to
 > Heating Assistant and any future Assistant apps and integrations.
 > **Deliverables in this folder:** this document, a reference stylesheet
@@ -113,17 +113,19 @@ pass all ten.
 
 7. **The earth triad — three hues, one meaning each.** The palette is
    deliberately not rich: warm neutrals plus exactly three quiet earth hues.
-   - `--accent` (caramel `#DFA763`) = *energy / plan / action / goal*;
+   - `--accent` (caramel `#EDB577`) = *energy / plan / action / goal*;
      `--amber` (deep caramel) is its darker step for target markers and
      advisories.
-   - `--good` (sage `#A6BD7E`) = *state: alive / healthy / on* — live dots,
-     active status chips, toggle-on, solver Optimal, positive outcomes
-     (savings). If it answers "is it working?", it's sage; if it answers
-     "what's the plan?", it's caramel.
-   - `--red` (terracotta `#D4715A`) = *limit violated / error* — rare by design.
-   - `--data` (cream-gold `#F2DFB0`) is a near-neutral for measured series —
-     visibly warmer than text so strokes read as data, and still the
-     brightest mark on screen.
+   - `--good` (sage `#AFCF83`) = *state: alive / healthy / on* — and it is
+     deliberately **widespread** so the system's state is readable at a
+     glance: the SoC-bar fill, the battery chart line, the live power
+     readout, the app-bar status, live dots, active status chips, toggle-on,
+     solver Optimal, positive outcomes (savings). If it answers "is it
+     working?", it's sage; if it answers "what's the plan?", it's caramel.
+   - `--red` (terracotta `#E08063`) = *limit violated / error* — rare by design.
+   - `--data` (cream-gold `#F7E7BB`) draws the price series; the battery
+     series is sage (it *is* system state). Both are the brightest strokes
+     on screen.
    A hue may colour text, a dot, a tick, a 1.5–3px rule, or a sanctioned
    solid fill (primary button, opaque plan band `--accent-band`, away pill
    `--away`). It may never fill a panel. Nothing vibrant, nothing cool:
@@ -165,24 +167,24 @@ distinct from the page, and every band/zone value is an **opaque mix**
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#110F0B` | Page background — deep warm near-black |
-| `--surface` | `#24201A` | Section panels, app bar — a full step up |
-| `--field` | `#322C24` | Form fields, status chips, slider tracks — another full step |
-| `--hairline` | `#453D31` | 1px structural rules, panel borders |
-| `--hairline-strong` | `#665B48` | Emphasised rules (table heads, ghost-button borders) |
-| `--text` | `#F2ECE1` | Warm ivory — primary text and hero numerals |
-| `--text-2` | `#B5AB9A` | Secondary text, units |
-| `--text-3` | `#8A8070` | Labels, axes, de-emphasis |
-| `--accent` | `#DFA763` | Caramel — energy / plan / primary action |
-| `--accent-band` | `#52422C` | **Opaque** caramel mix — chart plan band |
-| `--on-accent` | `#221809` | Text on accent fills |
-| `--good` | `#A6BD7E` | Sage — state: alive / healthy / on (live dots, toggle-on, positive values) |
-| `--on-good` | `#1C2410` | Thumb/text on sage fills |
-| `--data` | `#F2DFB0` | Cream-gold — measured series; near-neutral, the brightest stroke on screen |
-| `--amber` | `#BC8544` | Deep caramel — target markers, advisories (accent's darker step) |
-| `--red` | `#D4715A` | Terracotta — violation / error |
-| `--now-marker` | `#B29066` | Warm tan — NOW rules in charts |
-| `--away` | `#7A6A52` | Solid away-period pill on the week instrument |
+| `--bg` | `#14110D` | Page background — deep warm near-black |
+| `--surface` | `#2A251E` | Section panels, app bar — a full step up |
+| `--field` | `#3B342A` | Form fields, status chips, slider tracks, day-strip lane — another full step |
+| `--hairline` | `#514738` | 1px structural rules, panel borders |
+| `--hairline-strong` | `#776A54` | Emphasised rules (table heads, ghost-button borders) |
+| `--text` | `#F7F1E6` | Warm ivory — primary text and hero numerals |
+| `--text-2` | `#C3B8A4` | Secondary text, units |
+| `--text-3` | `#988B79` | Labels, axes, de-emphasis |
+| `--accent` | `#EDB577` | Caramel — energy / plan / primary action |
+| `--accent-band` | `#6B4D36` | **Opaque** caramel mix — chart plan band |
+| `--on-accent` | `#2A1D0D` | Text on accent fills |
+| `--good` | `#AFCF83` | Sage — system state: SoC-bar fill, battery line, power readout, live dots, toggle-on, positive values |
+| `--on-good` | `#202B12` | Thumb/text on sage fills |
+| `--data` | `#F7E7BB` | Cream-gold — the price series; battery series uses `--good` |
+| `--amber` | `#CE9350` | Deep caramel — target markers, advisories (accent's darker step) |
+| `--red` | `#E08063` | Terracotta — violation / error |
+| `--now-marker` | `#C09B6E` | Warm tan — NOW rules in charts and day strip |
+| `--away` | `#8A7965` | Solid away-period pill on the week instrument and day strip |
 
 Usage rules:
 
@@ -341,12 +343,14 @@ reference implementation in `vector.css` exactly:
      **above** the fill so the undesirable range stays visible; at 55%
      opacity normally, full opacity + slow brightness pulse only in the
      undercharged state.
-  4. *Fill* — caramel gradient `--soc-fill-from → --accent` to the current
-     SoC. Above target: `--accent → --soc-fill-above-to`. Below min:
-     terracotta ramp `--soc-fill-below-from → --red`. All glow tokens are
-     transparent by rule — the bar is flat.
-  5. *Charge-ahead extension* — solid `--soc-ext-bg` from the fill edge to
-     the planned end-of-charge, carrying the **charge-flow sweep**
+  4. *Fill* — **sage** gradient `--soc-fill-from → --good` to the current
+     SoC: the battery's state, coloured as state. Above target:
+     `--good → --soc-fill-above-to` (lighter sage). Below min: terracotta
+     ramp `--soc-fill-below-from → --red`. All glow tokens are transparent
+     by rule — the bar is flat.
+  5. *Charge-ahead extension* — solid caramel-mix `--soc-ext-bg` from the
+     fill edge to the planned end-of-charge (the plan, in plan colour),
+     carrying the **charge-flow sweep**
      (`--soc-flow-mid` gradient, 1.6s) while energy is actually flowing —
      one of the two sanctioned loops (§2 rule 4).
 - **Stale reading** (unplugged, old data): fill drops to 50% opacity and
@@ -464,8 +468,10 @@ read one can read them all. The reference implementation is
 1. **Data-ink first.** Major gridlines in `--chart-grid-major` at 18%
    opacity, minor at 7% (`--chart-grid-minor`); no vertical gridlines —
    time labels on the axis suffice.
-2. **Strokes:** measured series = solid `--data`, 2.5–3px, round caps —
-   the heaviest line on screen; forecast = same hue and weight, **dashed**
+2. **Strokes:** the price series = solid `--data` (cream-gold); the battery
+   series = solid `--good` (sage — battery level *is* system state); both
+   2.5–3px with round caps, the heaviest lines on screen. Forecast = same
+   hue and weight, **dashed**
    (the honest way to draw the future); a dashed forecast is only
    distinguished from history when history is present.
 3. **Plan bands:** `--accent-band` (opaque) marks planned charging on every
@@ -527,6 +533,12 @@ central, shared part of the design.
   periods continue as full-width pills on intermediate rows.
 - **NOW:** 2px `--hairline-strong` rule on today's row only.
 - Legend: one inline Small row (`▎departure · ▮ away · │ now`).
+- **Day-strip variant (`renderDayStrip`)** — the week instrument collapsed
+  to a single 44px lane for *today*, used as the Overview's `Today` section:
+  one solid `--field` capsule (10px radius) with hour labels at 00/06/12/18/24,
+  the same caramel departure ticks and `--away` pills, and a `--now-marker`
+  rule with a `now` micro label beneath. Same marks, same meaning, smaller
+  canvas — learn one, read both.
 
 ## 6. Page-by-page redesign instructions
 
@@ -538,9 +550,10 @@ revision in `shots/`. The instructions below match the current mockups.
 | Section | Instruction |
 |---|---|
 | `01 — Status` | Hero SoC numeral (76px) with the live power readout beside it; smart-charging toggle top-right. Below: the four-cell **status grid** (§4.5b — solid chips with sage dots for active states), then the **charging bar** (§4.5), then the stat row (`Ready by` in caramel, `Estimated cost`, `Saving` in sage, `Price now`). Advisory/no-price notices are `.notices` status lines above the panel — never tinted banners. |
-| `02 — Charging plan` | The **stacked time-series** per §5.2: Price plot over Battery-level plot on a shared axis, plan bands on both, NOW rule, dashed average and target lines. |
-| `03 — Charge windows` | Hairline rows with a leading caramel plan tick (§4.10): `07:14 – 08:44` + context line left, `5.4 kWh · 0.09 kr/kWh` right; totals row beneath (`Planned 9.0 kWh ≈ 0.85 kr`); Text link `Full price forecast →`. |
-| `04 — Departure / 05 — Session` | Two-column zone. Departure: key value (`Today 11:14`, 26px), Small meta (`in 4 h 41 m — target 80%`), `Edit`/`Skip` Text buttons. Session: three inline stats (energy, cost, avg price), `Details` disclosure. |
+| `02 — Today` | The **day strip** per §5.4: today's departures, away periods and the NOW rule on one 24-hour lane — what the day holds, at a glance. |
+| `03 — Charging plan` | The **stacked time-series** per §5.2: Price plot over Battery-level plot on a shared axis, plan bands on both, NOW rule, dashed average and target lines. |
+| `04 — Charge windows` | Hairline rows with a leading caramel plan tick (§4.10): `07:14 – 08:44` + context line left, `5.4 kWh · 0.09 kr/kWh` right; totals row beneath (`Planned 9.0 kWh ≈ 0.85 kr`); Text link `Full price forecast →`. |
+| `05 — Departure / 06 — Session` | Two-column zone. Departure: key value (`Today 11:14`, 26px), Small meta (`in 4 h 41 m — target 80%`), `Edit`/`Skip` Text buttons. Session: three inline stats (energy, cost, avg price), `Details` disclosure. |
 | Footer | One Micro line: `MPC · HiGHS optimal · solved in 3.2 ms · updated 06:32`. The nerd data earns its place by being tiny. |
 
 ### 6.2 Schedule
@@ -740,3 +753,4 @@ Never end a design iteration without showing the user the new screenshots.
 | H | Warm minimalism: two-hue caramel/terracotta palette on warm greige, 16/10px rounding, pill toggles, 76px hero, one focal element per panel, glow tokens zeroed (review feedback) |
 | I | Distinct tones: full-step neutral ladder, chroma up a notch, all band/zone fills opaque (no alpha washes), solid away pills, status chips on `--field`, 12px controls (review feedback) |
 | J | The earth triad: sage `--good` for alive/healthy/on (dots, toggle-on, savings), hues pushed further apart, cream-gold data stroke, plan-row ticks; §4.5 rewritten to match the implemented SoC bar; §5 rewritten as three named plot styles incl. the week instrument; follow-up pass purged every stale meter/unified-timeline reference from rules 9, §3.4–3.5, §6, §8, §9 so the whole document describes the shipped charging bar and plots (review feedback) |
+| K | State you can see: neutral ladder lifted, triad brightened; sage spread wide — SoC-bar fill, battery chart line, power readout, app-bar status; day-strip variant of the week instrument added as the Overview's `Today` section (review feedback) |
