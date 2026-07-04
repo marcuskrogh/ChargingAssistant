@@ -36,6 +36,16 @@ export class HAConnection {
     }
   }
 
+  async getStatistics() {
+    try {
+      const result = await this.sendCommand('charging_assistant/get_statistics');
+      return (result && typeof result === 'object') ? result : null;
+    } catch (e) {
+      console.warn('[HAConnection] getStatistics failed:', e);
+      return null;
+    }
+  }
+
   async getConfig() {
     try {
       const result = await this.sendCommand('charging_assistant/get_config');

@@ -16,6 +16,7 @@ export const PANEL_HASH_SEGMENTS = new Set([
   'overview',
   'schedule',
   'price-forecast',
+  'statistics',
   'tuning',
   'configuration',
 ]);

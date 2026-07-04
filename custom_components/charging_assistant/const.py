@@ -107,6 +107,7 @@ DEFAULT_PLOT_FORECAST_HOURS = 24.0
 UPDATE_INTERVAL = DEFAULT_UPDATE_INTERVAL
 UI_REFRESH_INTERVAL = 60             # seconds between fast UI refreshes (no MPC solve)
 HISTORY_BUFFER_SIZE = 336            # 7 days x 48 steps/day at 30-min steps
+STATISTICS_RETENTION_DAYS = 400      # daily rollup retention (~13 months)
 
 # ---------------------------------------------------------------------------
 # Self-learning schedule prediction (presence logging + weekly model)
@@ -150,7 +151,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "28"   # bump on every frontend change
+PANEL_VERSION = "29"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

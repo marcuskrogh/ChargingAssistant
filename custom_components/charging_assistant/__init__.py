@@ -230,6 +230,15 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
         except Exception as err:
             connection.send_error(msg["id"], "state_fetch_failed", str(err))
 
+    @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_statistics"})
+    @websocket_api.async_response
+    async def ws_get_statistics(hass, connection, msg):
+        try:
+            c = _get_coordinator(hass)
+            connection.send_result(msg["id"], c.get_statistics())
+        except Exception as err:
+            connection.send_error(msg["id"], "statistics_fetch_failed", str(err))
+
     @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/set_departure",
         vol.Required("departure_time"): str,
@@ -518,6 +527,7 @@ def _register_websocket_api(hass: HomeAssistant) -> None:
             connection.send_error(msg["id"], "train_schedule_model_failed", str(err))
 
     websocket_api.async_register_command(hass, ws_get_state)
+    websocket_api.async_register_command(hass, ws_get_statistics)
     websocket_api.async_register_command(hass, ws_set_departure)
     websocket_api.async_register_command(hass, ws_set_smart_charging)
     websocket_api.async_register_command(hass, ws_get_config)
