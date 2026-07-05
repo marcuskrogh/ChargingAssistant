@@ -15,8 +15,9 @@ CONF_MIN_CHARGE_POWER = "min_charge_power"        # kW, minimum charging power (
 CONF_CHARGE_EFFICIENCY = "charge_efficiency"      # 0-1, AC->battery charging efficiency
 CONF_CAR_CONNECTED_SENSOR = "car_connected_sensor"  # binary_sensor: car plugged in
 CONF_AT_HOME_SENSOR = "at_home_sensor"              # binary_sensor or device_tracker: car at home
-CONF_CAR_ONLINE_SENSOR = "car_online_sensor"        # legacy key; use car_link_source
-CONF_CAR_LINK_SOURCE = "car_link_source"            # sensor/binary input (e.g. BLE RSSI)
+CONF_CAR_ONLINE_SENSOR = "car_online_sensor"        # legacy
+CONF_CAR_LINK_SOURCE = "car_link_source"            # legacy
+CONF_CAR_TELEMETRY_LINK_SENSOR = "car_telemetry_link_sensor"  # binary_sensor: car telemetry connected
 CONF_CAR_TELEMETRY_STALE_SECONDS = "car_telemetry_stale_seconds"
 CONF_CHARGER_TYPE = "charger_type"               # "ac_1ph" | "ac_3ph" | "dc"
 
@@ -160,7 +161,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "32"   # bump on every frontend change
+PANEL_VERSION = "33"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

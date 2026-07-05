@@ -32,6 +32,7 @@ from .const import (
     CONF_AT_HOME_SENSOR,
     CONF_CAR_LINK_SOURCE,
     CONF_CAR_ONLINE_SENSOR,
+    CONF_CAR_TELEMETRY_LINK_SENSOR,
     CONF_CAR_TELEMETRY_STALE_SECONDS,
     CHARGER_TYPE_MAX_POWER_KW,
     CONF_CHARGE_EFFICIENCY,
@@ -90,7 +91,7 @@ from .const import (
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
 from .electricity_price import build_price_forecast
-from .entity_io import CarLinkSnapshot, EntityIO
+from .entity_io import EntityIO
 from .history_store import PlotHistoryStore
 from .presence_orchestrator import PresenceOrchestrator
 from .schedule_store import ScheduleStore
@@ -152,13 +153,14 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._soc_sensor: str = str(_get(CONF_SOC_SENSOR, ""))
         self._car_connected_sensor: str = str(_get(CONF_CAR_CONNECTED_SENSOR, ""))
         self._at_home_sensor: str = str(_get(CONF_AT_HOME_SENSOR, ""))
-        self._car_online_sensor: str = str(
-            _get(CONF_CAR_LINK_SOURCE, "") or _get(CONF_CAR_ONLINE_SENSOR, "")
+        self._car_telemetry_link_sensor: str = str(
+            _get(CONF_CAR_TELEMETRY_LINK_SENSOR, "")
+            or _get(CONF_CAR_LINK_SOURCE, "")
+            or _get(CONF_CAR_ONLINE_SENSOR, "")
         )
         self._car_telemetry_stale_seconds: int = int(
             _get(CONF_CAR_TELEMETRY_STALE_SECONDS, DEFAULT_CAR_TELEMETRY_STALE_SECONDS)
         )
-        self._car_link_entity_id: str = ""
         self._price_entity: str = str(_get(CONF_PRICE_ENTITY, ""))
         self._price_net_tariff: float = float(_get(CONF_PRICE_NET_TARIFF, DEFAULT_PRICE_NET_TARIFF))
         self._price_spot_surcharge: float = float(_get(CONF_PRICE_SPOT_SURCHARGE, DEFAULT_PRICE_SPOT_SURCHARGE))
@@ -239,7 +241,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             soc_sensor=self._soc_sensor,
             car_connected_sensor=self._car_connected_sensor,
             at_home_sensor=self._at_home_sensor,
-            car_online_sensor=self._car_online_sensor,
+            car_telemetry_link_sensor=self._car_telemetry_link_sensor,
             charger_entity=self._charger_entity,
             price_entity=self._price_entity,
             price_net_tariff=self._price_net_tariff,
@@ -435,8 +437,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._unsub_car_link_source = None
 
         tracked: List[str] = []
-        if self._car_online_sensor:
-            tracked.append(self._car_online_sensor)
+        if self._car_telemetry_link_sensor:
+            tracked.append(self._car_telemetry_link_sensor)
         elif self._soc_sensor:
             tracked.append(self._soc_sensor)
         if not tracked:
@@ -656,31 +658,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         )
 
     @property
-    def car_link_source_entity(self) -> str:
-        return self._car_online_sensor
-
-    def set_car_link_entity_id(self, entity_id: str) -> None:
-        self._car_link_entity_id = entity_id
-
-    def read_car_link_snapshot(self) -> Optional[CarLinkSnapshot]:
-        return self._entities.read_car_link(
-            stale_seconds=float(self._car_telemetry_stale_seconds),
-            now=ha_dt.now(),
-        )
-
-    def has_car_link_evaluation(self) -> bool:
-        if self._car_online_sensor or self._soc_sensor:
-            return True
-        return self._manual_soc_pct is not None
-
-    def car_link_evaluation_source(self) -> str:
-        if self._car_online_sensor:
-            return "link_source"
-        if self._manual_soc_pct is not None:
-            return "manual_soc"
-        if self._soc_sensor:
-            return "soc_freshness"
-        return ""
+    def car_telemetry_link_sensor(self) -> str:
+        return self._car_telemetry_link_sensor
 
     def is_car_telemetry_online(self) -> bool:
         return self._is_car_reachable()

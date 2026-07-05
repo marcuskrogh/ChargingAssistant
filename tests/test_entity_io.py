@@ -134,31 +134,30 @@ def test_read_charger_active_switch(hass):
     assert io.read_charger_active() is True
 
 
-def test_read_car_link_ble_signal(hass):
+def test_read_car_link_binary_sensor(hass):
     now = datetime.now(timezone.utc)
     hass.states.get.return_value = MagicMock(
-        entity_id="sensor.tesla_ble_signal",
-        state="-62",
-        attributes={"unit_of_measurement": "dBm"},
+        entity_id="binary_sensor.model_y_telemetry_link",
+        state="on",
+        attributes={},
         last_updated=now - timedelta(seconds=10),
         last_changed=now - timedelta(seconds=10),
     )
-    io = EntityIO(hass, car_online_sensor="sensor.tesla_ble_signal")
+    io = EntityIO(hass, car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link")
     link = io.read_car_link(stale_seconds=1800, now=now)
     assert link is not None
     assert link.online is True
-    assert link.signal_dbm == pytest.approx(-62.0)
-    assert "BLE signal" in link.detail
+    assert link.detail == "Connected"
 
 
 def test_read_car_link_unavailable_is_offline(hass):
     now = datetime.now(timezone.utc)
-    hass.states.get.return_value = _state("sensor.tesla_ble_signal", "unavailable")
-    io = EntityIO(hass, car_online_sensor="sensor.tesla_ble_signal")
+    hass.states.get.return_value = _state("binary_sensor.model_y_telemetry_link", "unavailable")
+    io = EntityIO(hass, car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link")
     link = io.read_car_link(stale_seconds=1800, now=now)
     assert link is not None
     assert link.online is False
-    assert link.detail == "No BLE link"
+    assert link.detail == "Not connected"
 
 
 def test_read_presence_sample_returns_none_without_sensor(hass):

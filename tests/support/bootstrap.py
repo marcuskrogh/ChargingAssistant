@@ -182,7 +182,6 @@ def bootstrap_charging_assistant(*, now: datetime | None = None) -> None:
         ("coordinator", "coordinator.py"),
         ("websocket_api", "websocket_api.py"),
         ("sensor", "sensor.py"),
-        ("binary_sensor", "binary_sensor.py"),
         ("switch", "switch.py"),
         ("number", "number.py"),
         ("button", "button.py"),
@@ -190,7 +189,7 @@ def bootstrap_charging_assistant(*, now: datetime | None = None) -> None:
         ("__init__", "__init__.py"),
     ]
     reload_modules = {
-        "sensor", "binary_sensor", "switch", "number", "button", "datetime", "__init__",
+        "sensor", "switch", "number", "button", "datetime", "__init__",
     }
     for module_name, filename in load_order:
         fq_name = f"custom_components.charging_assistant.{module_name}"

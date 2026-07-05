@@ -19,12 +19,11 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class CarLinkSnapshot:
-    """Result of reading the optional car link / connectivity entity."""
+    """Result of reading the optional car telemetry link binary_sensor."""
 
     online: bool
     detail: str
     stale_age_s: Optional[float] = None
-    signal_dbm: Optional[float] = None
 
 
 class EntityIO:
@@ -37,7 +36,7 @@ class EntityIO:
         soc_sensor: str = "",
         car_connected_sensor: str = "",
         at_home_sensor: str = "",
-        car_online_sensor: str = "",
+        car_telemetry_link_sensor: str = "",
         charger_entity: str = "",
         price_entity: str = "",
         price_net_tariff: float = 0.0,
@@ -49,7 +48,7 @@ class EntityIO:
         self.soc_sensor = soc_sensor
         self.car_connected_sensor = car_connected_sensor
         self.at_home_sensor = at_home_sensor
-        self.car_online_sensor = car_online_sensor
+        self.car_telemetry_link_sensor = car_telemetry_link_sensor
         self.charger_entity = charger_entity
         self.price_entity = price_entity
         self.price_net_tariff = price_net_tariff
@@ -114,19 +113,18 @@ class EntityIO:
         stale_seconds: float,
         now: datetime,
     ) -> Optional[CarLinkSnapshot]:
-        """Read configured car link entity (binary_sensor or signal sensor).
+        """Read configured car telemetry link binary_sensor.
 
-        Returns None when no link entity is configured. When configured, an
-        unavailable entity means the link is down — e.g. Tesla BLE Signal going
-        unavailable when the car leaves Bluetooth range.
+        Returns None when unconfigured. Users typically create this entity in
+        YAML (template binary_sensor) from their car integration's raw signals.
         """
-        if not self.car_online_sensor:
+        if not self.car_telemetry_link_sensor:
             return None
 
-        entity_id = self.car_online_sensor
+        entity_id = self.car_telemetry_link_sensor
         state = self.hass.states.get(entity_id)
         if state is None or state.state in ("unknown", "unavailable"):
-            return CarLinkSnapshot(online=False, detail="No BLE link")
+            return CarLinkSnapshot(online=False, detail="Not connected")
 
         stale_age_s = self._entity_age_seconds(state, now)
         if stale_age_s is not None and stale_age_s > stale_seconds:
@@ -136,40 +134,10 @@ class EntityIO:
                 stale_age_s=stale_age_s,
             )
 
-        domain = entity_id.split(".")[0]
-        if domain == "binary_sensor":
-            online = state.state == "on"
-            return CarLinkSnapshot(
-                online=online,
-                detail="Connection active" if online else "No car connection",
-                stale_age_s=stale_age_s,
-            )
-
-        if domain == "sensor":
-            try:
-                value = float(state.state)
-            except (ValueError, TypeError):
-                return CarLinkSnapshot(online=False, detail="Link signal unreadable")
-
-            attrs = getattr(state, "attributes", None) or {}
-            unit = str(attrs.get("unit_of_measurement", "") or "")
-            if unit == "dBm" or value <= 0.0:
-                return CarLinkSnapshot(
-                    online=True,
-                    detail=f"BLE signal {value:.0f} dBm",
-                    stale_age_s=stale_age_s,
-                    signal_dbm=value,
-                )
-            return CarLinkSnapshot(
-                online=True,
-                detail=f"Link active ({value:g})",
-                stale_age_s=stale_age_s,
-            )
-
         online = state.state == "on"
         return CarLinkSnapshot(
             online=online,
-            detail="Connection active" if online else "No car connection",
+            detail="Connected" if online else "Not connected",
             stale_age_s=stale_age_s,
         )
 
@@ -329,6 +297,7 @@ class EntityIO:
         soc_sensor: Optional[str] = None,
         car_connected_sensor: Optional[str] = None,
         at_home_sensor: Optional[str] = None,
+        car_telemetry_link_sensor: Optional[str] = None,
         car_link_source: Optional[str] = None,
         car_online_sensor: Optional[str] = None,
         charger_entity: Optional[str] = None,
@@ -345,9 +314,15 @@ class EntityIO:
             self.car_connected_sensor = car_connected_sensor
         if at_home_sensor is not None:
             self.at_home_sensor = at_home_sensor
-        link_source = car_link_source if car_link_source is not None else car_online_sensor
-        if link_source is not None:
-            self.car_online_sensor = link_source
+        link_sensor = (
+            car_telemetry_link_sensor
+            if car_telemetry_link_sensor is not None
+            else car_link_source
+            if car_link_source is not None
+            else car_online_sensor
+        )
+        if link_sensor is not None:
+            self.car_telemetry_link_sensor = link_sensor
         if charger_entity is not None:
             self.charger_entity = charger_entity
         if price_entity is not None:

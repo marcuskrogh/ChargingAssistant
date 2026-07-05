@@ -31,13 +31,11 @@ def test_build_config_snapshot_reads_coordinator_attrs():
     coordinator._target_soc_pct = 82.0
     coordinator._grid_limit = 11.0
     coordinator._ev_name = "Tesla"
-    coordinator._car_link_entity_id = ""
     snapshot = build_config_snapshot(coordinator)
     assert snapshot["target_soc"] == 82.0
     assert snapshot["grid_limit"] == 11.0
     assert snapshot["ev_name"] == "Tesla"
-    assert snapshot["car_link_entity_id"] == ""
-    assert len(snapshot) == len(RUNTIME_CONFIG_FIELDS) + 1
+    assert len(snapshot) == len(RUNTIME_CONFIG_FIELDS)
 
 
 def test_apply_config_updates_sets_attrs_and_effects():

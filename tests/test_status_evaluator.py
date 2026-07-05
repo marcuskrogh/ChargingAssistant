@@ -20,7 +20,7 @@ def _entities(
     *,
     car_connected_sensor: str = "binary_sensor.plug",
     at_home_sensor: str = "",
-    car_online_sensor: str = "",
+    car_telemetry_link_sensor: str = "",
     soc_sensor: str = "sensor.ev_soc",
     charger_entity: str = "",
     states: dict | None = None,
@@ -40,7 +40,7 @@ def _entities(
         soc_sensor=soc_sensor,
         car_connected_sensor=car_connected_sensor,
         at_home_sensor=at_home_sensor,
-        car_online_sensor=car_online_sensor,
+        car_telemetry_link_sensor=car_telemetry_link_sensor,
         charger_entity=charger_entity,
     )
 
@@ -124,9 +124,9 @@ def test_telemetry_fresh_soc_is_online():
 def test_telemetry_prefers_link_sensor_over_soc():
     now = datetime.now(timezone.utc)
     entities = _entities(
-        car_online_sensor="binary_sensor.ev_online",
+        car_telemetry_link_sensor="binary_sensor.ev_telemetry_link",
         states={
-            "binary_sensor.ev_online": _state("binary_sensor.ev_online", "off"),
+            "binary_sensor.ev_telemetry_link": _state("binary_sensor.ev_telemetry_link", "off"),
             "sensor.ev_soc": _state(
                 "sensor.ev_soc",
                 "72",
@@ -144,16 +144,15 @@ def test_telemetry_prefers_link_sensor_over_soc():
     assert telemetry.source == "link_sensor"
 
 
-def test_telemetry_ble_signal_rssi_online():
+def test_telemetry_link_binary_online():
     now = datetime.now(timezone.utc)
     entities = _entities(
-        car_online_sensor="sensor.model_y_ble_signal",
+        car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link",
         states={
-            "sensor.model_y_ble_signal": _state(
-                "sensor.model_y_ble_signal",
-                "-58",
+            "binary_sensor.model_y_telemetry_link": _state(
+                "binary_sensor.model_y_telemetry_link",
+                "on",
                 last_updated=now - timedelta(seconds=30),
-                unit="dBm",
             ),
         },
     )
@@ -165,15 +164,15 @@ def test_telemetry_ble_signal_rssi_online():
     )
     assert telemetry.online is True
     assert telemetry.source == "link_sensor"
-    assert "BLE signal" in telemetry.detail
+    assert telemetry.detail == "Connected"
 
 
-def test_telemetry_ble_unavailable_not_fooled_by_stale_soc():
+def test_telemetry_link_unavailable_not_fooled_by_stale_soc():
     now = datetime.now(timezone.utc)
     entities = _entities(
-        car_online_sensor="sensor.model_y_ble_signal",
+        car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link",
         states={
-            "sensor.model_y_ble_signal": _state("sensor.model_y_ble_signal", "unavailable"),
+            "binary_sensor.model_y_telemetry_link": _state("binary_sensor.model_y_telemetry_link", "unavailable"),
             "sensor.ev_soc": _state(
                 "sensor.ev_soc",
                 "72",
@@ -188,7 +187,7 @@ def test_telemetry_ble_unavailable_not_fooled_by_stale_soc():
         stale_seconds=1800,
     )
     assert telemetry.online is False
-    assert telemetry.detail == "No BLE link"
+    assert telemetry.detail == "Not connected"
 
 
 def test_activity_force_charge_waiting_for_plugin():

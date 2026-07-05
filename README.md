@@ -56,6 +56,9 @@ Key features include price-aware smart charging that shifts energy consumption t
 | Charger entity | Switch or number entity that controls the charger | `switch.easee_charger` |
 | SoC sensor | Entity reporting battery state of charge (0–100 %) | `sensor.tesla_battery` |
 | Car connected sensor | Optional binary sensor; charging is disabled when `off` | `binary_sensor.tesla_plugged_in` |
+| Car telemetry link sensor | Optional binary sensor; `on` when live car telemetry is available | `binary_sensor.model_y_telemetry_link` |
+
+See [Car telemetry link sensors](#car-telemetry-link-sensors) below for how to create the link binary sensor in YAML.
 | Battery capacity (kWh) | Usable battery capacity | `75` |
 | Max charge power (kW) | Maximum AC charging power | `11` |
 | Charger type | `switch` or `number` — determines how the power setpoint is sent | `switch` |
@@ -94,6 +97,54 @@ Attributes used: `today` and `tomorrow` lists of `{total, startsAt}` dicts.
 **Generic sensor**
 
 Any numeric sensor whose state is the current spot price [€/kWh] will work as a fallback — the integration uses the same price for all future steps.
+
+## Car telemetry link sensors
+
+Charging Assistant expects a **binary_sensor** that is `on` when live car telemetry is available and `off` when the car is out of range or data is stale. Different car integrations expose different raw signals (BLE RSSI, API connectivity, last-updated timestamps), so you create this binary sensor yourself in Home Assistant — typically as a **template** entity in YAML.
+
+Configure the resulting entity under **Configuration → Sensors & Entities → Car telemetry link** in the panel (or leave empty to fall back to SoC freshness only).
+
+### Tesla Bluetooth (HACS `tesla_ble`)
+
+The integration exposes a **BLE Signal** diagnostic (`sensor.*_ble_signal`) that becomes `unavailable` when the car leaves Bluetooth range:
+
+```yaml
+# configuration.yaml (or packages/ev.yaml)
+template:
+  - binary_sensor:
+      - name: "Model Y Telemetry Link"
+        unique_id: model_y_telemetry_link
+        device_class: connectivity
+        state: >
+          {{ states('sensor.model_y_ble_signal') not in ['unavailable', 'unknown', 'none'] }}
+```
+
+Replace `sensor.model_y_ble_signal` with your BLE Signal entity from Developer Tools.
+
+### Generic: SoC freshness fallback
+
+If your car integration keeps publishing SoC but stops updating when away, use `last_updated`:
+
+```yaml
+template:
+  - binary_sensor:
+      - name: "EV Telemetry Link"
+        unique_id: ev_telemetry_link
+        device_class: connectivity
+        state: >
+          {% set soc = states('sensor.ev_battery_level') %}
+          {% if soc in ['unavailable', 'unknown', 'none'] %}
+            false
+          {% else %}
+            {{ (now() - states.sensor.ev_battery_level.last_updated).total_seconds() < 1800 }}
+          {% endif %}
+```
+
+Adjust the entity id and `1800` seconds (30 minutes) to match your setup. Match the same threshold in the panel's **Link/SoC stale after** setting if you rely on this pattern.
+
+### Integrations with an explicit online sensor
+
+If your car integration already exposes a connectivity binary sensor, point Charging Assistant at it directly — no template needed.
 
 ## Control Problem
 

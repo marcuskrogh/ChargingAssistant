@@ -123,6 +123,7 @@ def register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("soc_sensor"): str,
         vol.Optional("car_connected_sensor"): str,
         vol.Optional("at_home_sensor"): str,
+        vol.Optional("car_telemetry_link_sensor"): str,
         vol.Optional("car_link_source"): str,
         vol.Optional("car_online_sensor"): str,
         vol.Optional("car_telemetry_stale_seconds"): vol.Coerce(int),
@@ -136,8 +137,11 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     async def ws_update_config(hass, connection, msg):
         async def _update(c, m):
             updates = {k: m[k] for k in CONFIG_UPDATE_KEYS if k in m}
-            if "car_link_source" not in updates and "car_online_sensor" in m:
-                updates["car_link_source"] = m["car_online_sensor"]
+            if "car_telemetry_link_sensor" not in updates:
+                if "car_link_source" in m:
+                    updates["car_telemetry_link_sensor"] = m["car_link_source"]
+                elif "car_online_sensor" in m:
+                    updates["car_telemetry_link_sensor"] = m["car_online_sensor"]
             c.update_config(updates)
             persist_config_updates(hass, c._entry, updates)
 
