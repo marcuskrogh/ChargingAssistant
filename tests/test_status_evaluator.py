@@ -45,8 +45,10 @@ def _entities(
     )
 
 
-def _state(entity_id: str, state: str, *, last_updated: datetime | None = None):
+def _state(entity_id: str, state: str, *, last_updated: datetime | None = None, unit: str = ""):
     mock = MagicMock(entity_id=entity_id, state=state, attributes={})
+    if unit:
+        mock.attributes = {"unit_of_measurement": unit}
     mock.last_updated = last_updated
     mock.last_changed = last_updated
     return mock
@@ -119,7 +121,7 @@ def test_telemetry_fresh_soc_is_online():
     assert telemetry.source == "soc_fresh"
 
 
-def test_telemetry_prefers_online_sensor():
+def test_telemetry_prefers_link_sensor_over_soc():
     now = datetime.now(timezone.utc)
     entities = _entities(
         car_online_sensor="binary_sensor.ev_online",
@@ -139,7 +141,54 @@ def test_telemetry_prefers_online_sensor():
         stale_seconds=1800,
     )
     assert telemetry.online is False
-    assert telemetry.source == "online_sensor"
+    assert telemetry.source == "link_sensor"
+
+
+def test_telemetry_ble_signal_rssi_online():
+    now = datetime.now(timezone.utc)
+    entities = _entities(
+        car_online_sensor="sensor.model_y_ble_signal",
+        states={
+            "sensor.model_y_ble_signal": _state(
+                "sensor.model_y_ble_signal",
+                "-58",
+                last_updated=now - timedelta(seconds=30),
+                unit="dBm",
+            ),
+        },
+    )
+    telemetry = evaluate_telemetry_status(
+        entities,
+        manual_soc_pct=None,
+        now=now,
+        stale_seconds=1800,
+    )
+    assert telemetry.online is True
+    assert telemetry.source == "link_sensor"
+    assert "BLE signal" in telemetry.detail
+
+
+def test_telemetry_ble_unavailable_not_fooled_by_stale_soc():
+    now = datetime.now(timezone.utc)
+    entities = _entities(
+        car_online_sensor="sensor.model_y_ble_signal",
+        states={
+            "sensor.model_y_ble_signal": _state("sensor.model_y_ble_signal", "unavailable"),
+            "sensor.ev_soc": _state(
+                "sensor.ev_soc",
+                "72",
+                last_updated=now - timedelta(minutes=1),
+            ),
+        },
+    )
+    telemetry = evaluate_telemetry_status(
+        entities,
+        manual_soc_pct=None,
+        now=now,
+        stale_seconds=1800,
+    )
+    assert telemetry.online is False
+    assert telemetry.detail == "No BLE link"
 
 
 def test_activity_force_charge_waiting_for_plugin():

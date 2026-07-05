@@ -684,12 +684,12 @@ function renderSensors(container, state, conn, hass) {
       entitySelectorField(container, hass, working, 'at_home_sensor', 'At-home sensor',
         ['binary_sensor', 'device_tracker'],
         { hint: 'Binary sensor ON or device_tracker "home" = car at home but not necessarily plugged in.' }),
-      entitySelectorField(container, hass, working, 'car_online_sensor', 'Car online sensor',
-        ['binary_sensor'],
-        { hint: 'Optional explicit connectivity sensor (e.g. Tesla Bluetooth link). Overrides SoC freshness.' }),
-      numberField(working, 'car_telemetry_stale_seconds', 'SoC stale after', {
+      entitySelectorField(container, hass, working, 'car_online_sensor', 'Car link sensor',
+        ['binary_sensor', 'sensor'],
+        { hint: 'Tesla BLE Signal (RSSI) or any link sensor. Unavailable = car out of range. Overrides SoC freshness.' }),
+      numberField(working, 'car_telemetry_stale_seconds', 'Link/SoC stale after', {
         step: 60, unit: 's', min: 60,
-        hint: 'Treat SoC telemetry as offline when the sensor has not updated for this long.',
+        hint: 'Mark the car offline when the link or SoC sensor has not updated for this long.',
       }),
     ));
     body.appendChild(card);

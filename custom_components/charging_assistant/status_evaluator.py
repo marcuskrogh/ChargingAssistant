@@ -187,22 +187,17 @@ def evaluate_telemetry_status(
             stale_age_s=None,
         )
 
-    online_sensor = entities.read_car_online()
+    online_sensor = entities.read_car_link(stale_seconds=stale_seconds, now=now)
     if online_sensor is not None:
-        if online_sensor:
-            return TelemetryStatus(
-                online=True,
-                source="online_sensor",
-                label="Car online",
-                detail="Connection active",
-                stale_age_s=None,
-            )
+        detail = online_sensor.detail
+        if not online_sensor.online and online_sensor.stale_age_s is not None:
+            detail = f"{detail} ({_format_age(online_sensor.stale_age_s)})"
         return TelemetryStatus(
-            online=False,
-            source="online_sensor",
-            label="Car offline",
-            detail="No car connection",
-            stale_age_s=None,
+            online=online_sensor.online,
+            source="link_sensor",
+            label="Car online" if online_sensor.online else "Car offline",
+            detail=detail,
+            stale_age_s=online_sensor.stale_age_s,
         )
 
     soc = entities.read_soc_telemetry(stale_seconds=stale_seconds, now=now)

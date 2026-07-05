@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple
 
 import numpy as np
@@ -14,6 +15,16 @@ from .const import DEFAULT_CAR_TELEMETRY_STALE_SECONDS
 from .electricity_price import extract_currency
 
 _LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class CarLinkSnapshot:
+    """Result of reading the optional car link / connectivity entity."""
+
+    online: bool
+    detail: str
+    stale_age_s: Optional[float] = None
+    signal_dbm: Optional[float] = None
 
 
 class EntityIO:
@@ -73,22 +84,103 @@ class EntityIO:
         """True when live car telemetry is available."""
         if manual_soc_pct is not None:
             return True
-        online = self.read_car_online()
-        if online is not None:
-            return online
         threshold = (
             float(stale_seconds)
             if stale_seconds is not None
             else float(DEFAULT_CAR_TELEMETRY_STALE_SECONDS)
         )
+        link = self.read_car_link(
+            stale_seconds=threshold,
+            now=datetime.now(timezone.utc),
+        )
+        if link is not None:
+            return link.online
         soc = self.read_soc_telemetry(stale_seconds=threshold, now=datetime.now(timezone.utc))
         return soc is not None and soc[2]
 
     def read_car_online(self) -> Optional[bool]:
-        """Read optional explicit car connectivity sensor, or None when unconfigured."""
+        """Return link state when configured, else None. Prefer read_car_link()."""
+        link = self.read_car_link(
+            stale_seconds=float(DEFAULT_CAR_TELEMETRY_STALE_SECONDS),
+            now=datetime.now(timezone.utc),
+        )
+        if link is None:
+            return None
+        return link.online
+
+    def read_car_link(
+        self,
+        *,
+        stale_seconds: float,
+        now: datetime,
+    ) -> Optional[CarLinkSnapshot]:
+        """Read configured car link entity (binary_sensor or signal sensor).
+
+        Returns None when no link entity is configured. When configured, an
+        unavailable entity means the link is down — e.g. Tesla BLE Signal going
+        unavailable when the car leaves Bluetooth range.
+        """
         if not self.car_online_sensor:
             return None
-        return self._read_binary_state(self.car_online_sensor)
+
+        entity_id = self.car_online_sensor
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return CarLinkSnapshot(online=False, detail="No BLE link")
+
+        stale_age_s = self._entity_age_seconds(state, now)
+        if stale_age_s is not None and stale_age_s > stale_seconds:
+            return CarLinkSnapshot(
+                online=False,
+                detail="Link stale",
+                stale_age_s=stale_age_s,
+            )
+
+        domain = entity_id.split(".")[0]
+        if domain == "binary_sensor":
+            online = state.state == "on"
+            return CarLinkSnapshot(
+                online=online,
+                detail="Connection active" if online else "No car connection",
+                stale_age_s=stale_age_s,
+            )
+
+        if domain == "sensor":
+            try:
+                value = float(state.state)
+            except (ValueError, TypeError):
+                return CarLinkSnapshot(online=False, detail="Link signal unreadable")
+
+            attrs = getattr(state, "attributes", None) or {}
+            unit = str(attrs.get("unit_of_measurement", "") or "")
+            if unit == "dBm" or value <= 0.0:
+                return CarLinkSnapshot(
+                    online=True,
+                    detail=f"BLE signal {value:.0f} dBm",
+                    stale_age_s=stale_age_s,
+                    signal_dbm=value,
+                )
+            return CarLinkSnapshot(
+                online=True,
+                detail=f"Link active ({value:g})",
+                stale_age_s=stale_age_s,
+            )
+
+        online = state.state == "on"
+        return CarLinkSnapshot(
+            online=online,
+            detail="Connection active" if online else "No car connection",
+            stale_age_s=stale_age_s,
+        )
+
+    def _entity_age_seconds(self, state: Any, now: datetime) -> Optional[float]:
+        last_seen = getattr(state, "last_updated", None) or getattr(state, "last_changed", None)
+        if last_seen is None:
+            return None
+        if last_seen.tzinfo is None:
+            last_seen = last_seen.replace(tzinfo=timezone.utc)
+        now_cmp = now if now.tzinfo is not None else now.replace(tzinfo=timezone.utc)
+        return max(0.0, (now_cmp - last_seen.astimezone(now_cmp.tzinfo)).total_seconds())
 
     def read_at_home(self) -> Optional[bool]:
         """Read at-home from a binary_sensor (on=home) or device_tracker (home=home)."""
