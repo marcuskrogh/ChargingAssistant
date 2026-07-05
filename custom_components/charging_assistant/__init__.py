@@ -29,7 +29,7 @@ from .websocket_api import register_websocket_api
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor", "switch", "number", "button", "datetime"]
+PLATFORMS = ["sensor", "binary_sensor", "switch", "number", "button", "datetime"]
 
 
 async def async_setup(hass: HomeAssistant, config: Dict[str, Any]) -> bool:

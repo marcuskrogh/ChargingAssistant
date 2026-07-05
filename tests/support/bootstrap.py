@@ -95,6 +95,10 @@ def install_ha_mocks(*, now: datetime | None = None) -> None:
         "homeassistant.components.switch": {
             "SwitchEntity": type("SwitchEntity", (), {}),
         },
+        "homeassistant.components.binary_sensor": {
+            "BinarySensorEntity": type("BinarySensorEntity", (), {}),
+            "BinarySensorDeviceClass": MagicMock(),
+        },
         "homeassistant.components.button": {
             "ButtonEntity": type("ButtonEntity", (), {}),
         },
@@ -178,6 +182,7 @@ def bootstrap_charging_assistant(*, now: datetime | None = None) -> None:
         ("coordinator", "coordinator.py"),
         ("websocket_api", "websocket_api.py"),
         ("sensor", "sensor.py"),
+        ("binary_sensor", "binary_sensor.py"),
         ("switch", "switch.py"),
         ("number", "number.py"),
         ("button", "button.py"),
@@ -185,7 +190,7 @@ def bootstrap_charging_assistant(*, now: datetime | None = None) -> None:
         ("__init__", "__init__.py"),
     ]
     reload_modules = {
-        "sensor", "switch", "number", "button", "datetime", "__init__",
+        "sensor", "binary_sensor", "switch", "number", "button", "datetime", "__init__",
     }
     for module_name, filename in load_order:
         fq_name = f"custom_components.charging_assistant.{module_name}"

@@ -655,9 +655,10 @@ function renderSensors(container, state, conn, hass) {
       soc_sensor: config.soc_sensor || '',
       car_connected_sensor: config.car_connected_sensor || '',
       at_home_sensor: config.at_home_sensor || '',
-      car_online_sensor: config.car_online_sensor || '',
+      car_link_source: config.car_link_source || config.car_online_sensor || '',
       car_telemetry_stale_seconds: config.car_telemetry_stale_seconds,
     };
+    const carLinkEntityId = config.car_link_entity_id || '';
 
     body.innerHTML = '';
     body.appendChild(el('div', null, buildAdvisoryCard(state, config)));
@@ -669,8 +670,8 @@ function renderSensors(container, state, conn, hass) {
       'The entities the controller reads and drives. All are optional: without a charger '
       + 'entity the system runs in advisory mode (schedule only, no hardware control); '
       + 'without a SoC sensor the state of charge is set manually from the Overview page. '
-      + 'The at-home and car-online sensors improve the Overview status bar when the car '
-      + 'is away from the charger or Bluetooth link. Remove a chip and apply to clear an entity.');
+      + 'Configure a link source (e.g. Tesla BLE Signal) and the integration creates a '
+      + 'connected/not-connected binary sensor you can reuse in automations.');
     card.appendChild(paramGrid(
       entitySelectorField(container, hass, working, 'charger_entity', 'Charger entity',
         ['switch', 'input_boolean', 'number'],
@@ -684,9 +685,9 @@ function renderSensors(container, state, conn, hass) {
       entitySelectorField(container, hass, working, 'at_home_sensor', 'At-home sensor',
         ['binary_sensor', 'device_tracker'],
         { hint: 'Binary sensor ON or device_tracker "home" = car at home but not necessarily plugged in.' }),
-      entitySelectorField(container, hass, working, 'car_online_sensor', 'Car link sensor',
+      entitySelectorField(container, hass, working, 'car_link_source', 'Link source sensor',
         ['binary_sensor', 'sensor'],
-        { hint: 'Tesla BLE Signal (RSSI) or any link sensor. Unavailable = car out of range. Overrides SoC freshness.' }),
+        { hint: 'Raw connectivity input, e.g. Tesla BLE Signal (RSSI). Unavailable = car out of range.' }),
       numberField(working, 'car_telemetry_stale_seconds', 'Link/SoC stale after', {
         step: 60, unit: 's', min: 60,
         hint: 'Mark the car offline when the link or SoC sensor has not updated for this long.',
@@ -694,13 +695,38 @@ function renderSensors(container, state, conn, hass) {
     ));
     body.appendChild(card);
 
+    const derivedCard = sectionCard('Car telemetry link entity',
+      'Charging Assistant publishes a generic connected/not-connected binary sensor derived '
+      + 'from the link source above. Use it in automations, dashboards, or other integrations.');
+    const derivedNode = el('div', 'config-derived');
+    derivedNode.style.marginTop = '8px';
+    const refreshDerived = () => {
+      const name = `${config.ev_name || state.ev_name || 'EV'} Car Telemetry Link`;
+      if (carLinkEntityId) {
+        derivedNode.innerHTML =
+          `<strong style="color:var(--text-primary);">${escapeHtml(carLinkEntityId)}</strong>`
+          + `<div class="text-dim" style="margin-top:6px;font-size:12px;">`
+          + `${escapeHtml(name)} · ON when telemetry is live · OFF when the link source is unavailable or stale`
+          + `</div>`;
+      } else {
+        derivedNode.innerHTML =
+          `<span class="text-dim" style="font-size:12px;">`
+          + `${escapeHtml(name)} will appear after the integration loads. `
+          + `Configure a link source sensor above, apply, then reload the integration if needed.`
+          + `</span>`;
+      }
+    };
+    refreshDerived();
+    derivedCard.appendChild(derivedNode);
+    body.appendChild(derivedCard);
+
     wireApply(actions, conn, () => {
       const updates = {
         charger_entity: working.charger_entity || '',
         soc_sensor: working.soc_sensor || '',
         car_connected_sensor: working.car_connected_sensor || '',
         at_home_sensor: working.at_home_sensor || '',
-        car_online_sensor: working.car_online_sensor || '',
+        car_link_source: working.car_link_source || '',
       };
       const stale = Number(working.car_telemetry_stale_seconds);
       if (!isNaN(stale) && stale >= 60) {

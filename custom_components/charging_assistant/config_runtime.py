@@ -13,7 +13,7 @@ from .const import (
     CONF_BATTERY_CAPACITY,
     CONF_CAR_CONNECTED_SENSOR,
     CONF_AT_HOME_SENSOR,
-    CONF_CAR_ONLINE_SENSOR,
+    CONF_CAR_LINK_SOURCE,
     CONF_CAR_TELEMETRY_STALE_SECONDS,
     CONF_CAR_MAX_SOC,
     CONF_CHARGE_EFFICIENCY,
@@ -53,6 +53,7 @@ class RuntimeConfigField:
     reschedule_interval: bool = False
     rebind_price_listener: bool = False
     rebind_presence_listener: bool = False
+    rebind_car_link_listener: bool = False
     sync_entity_io: bool = False
 
 
@@ -93,7 +94,8 @@ RUNTIME_CONFIG_FIELDS: Tuple[RuntimeConfigField, ...] = (
     RuntimeConfigField("car_connected_sensor", CONF_CAR_CONNECTED_SENSOR, "_car_connected_sensor", _str,
                        rebind_presence_listener=True, sync_entity_io=True),
     RuntimeConfigField("at_home_sensor", CONF_AT_HOME_SENSOR, "_at_home_sensor", _str, sync_entity_io=True),
-    RuntimeConfigField("car_online_sensor", CONF_CAR_ONLINE_SENSOR, "_car_online_sensor", _str, sync_entity_io=True),
+    RuntimeConfigField("car_link_source", CONF_CAR_LINK_SOURCE, "_car_online_sensor", _str,
+                       sync_entity_io=True, rebind_car_link_listener=True),
     RuntimeConfigField(
         "car_telemetry_stale_seconds",
         CONF_CAR_TELEMETRY_STALE_SECONDS,
@@ -131,14 +133,17 @@ class ConfigUpdateEffects:
     reschedule_interval: bool = False
     rebind_price_listener: bool = False
     rebind_presence_listener: bool = False
+    rebind_car_link_listener: bool = False
 
 
 def build_config_snapshot(coordinator: Any) -> Dict[str, Any]:
     """Return the panel/entity configuration dict from coordinator state."""
-    return {
+    snapshot = {
         field.panel_key: getattr(coordinator, field.attr)
         for field in RUNTIME_CONFIG_FIELDS
     }
+    snapshot["car_link_entity_id"] = getattr(coordinator, "_car_link_entity_id", "")
+    return snapshot
 
 
 def apply_config_updates(coordinator: Any, updates: Dict[str, Any]) -> ConfigUpdateEffects:
@@ -158,6 +163,8 @@ def apply_config_updates(coordinator: Any, updates: Dict[str, Any]) -> ConfigUpd
             effects.rebind_price_listener = True
         if field.rebind_presence_listener:
             effects.rebind_presence_listener = True
+        if field.rebind_car_link_listener:
+            effects.rebind_car_link_listener = True
     return effects
 
 

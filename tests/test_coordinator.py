@@ -519,13 +519,13 @@ async def test_price_entity_listener_registered_on_setup(
         "custom_components.charging_assistant.presence_orchestrator.async_track_state_change_event",
     ) as track_presence:
         await coordinator.async_setup_listeners()
-        # One listener for the price entity, one for the plugged-in sensor
-        # (presence logging for the schedule learner).
-        assert track_price.call_count == 1
+        # Price entity listener plus car-link input listener (SoC when no link source).
+        assert track_price.call_count == 2
         assert track_presence.call_count == 1
         price_tracked = [call[0][1] for call in track_price.call_args_list]
         presence_tracked = [call[0][1] for call in track_presence.call_args_list]
         assert ["sensor.electricity_price"] in price_tracked
+        assert ["sensor.ev_soc"] in price_tracked
         assert ["binary_sensor.car_plugged_in"] in presence_tracked
 
 

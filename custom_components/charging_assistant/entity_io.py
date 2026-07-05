@@ -329,6 +329,7 @@ class EntityIO:
         soc_sensor: Optional[str] = None,
         car_connected_sensor: Optional[str] = None,
         at_home_sensor: Optional[str] = None,
+        car_link_source: Optional[str] = None,
         car_online_sensor: Optional[str] = None,
         charger_entity: Optional[str] = None,
         price_entity: Optional[str] = None,
@@ -344,8 +345,9 @@ class EntityIO:
             self.car_connected_sensor = car_connected_sensor
         if at_home_sensor is not None:
             self.at_home_sensor = at_home_sensor
-        if car_online_sensor is not None:
-            self.car_online_sensor = car_online_sensor
+        link_source = car_link_source if car_link_source is not None else car_online_sensor
+        if link_source is not None:
+            self.car_online_sensor = link_source
         if charger_entity is not None:
             self.charger_entity = charger_entity
         if price_entity is not None:
