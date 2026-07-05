@@ -95,6 +95,10 @@ def install_ha_mocks(*, now: datetime | None = None) -> None:
         "homeassistant.components.switch": {
             "SwitchEntity": type("SwitchEntity", (), {}),
         },
+        "homeassistant.components.binary_sensor": {
+            "BinarySensorEntity": type("BinarySensorEntity", (), {}),
+            "BinarySensorDeviceClass": MagicMock(),
+        },
         "homeassistant.components.button": {
             "ButtonEntity": type("ButtonEntity", (), {}),
         },

@@ -16,6 +16,8 @@ def normalize_config_value(key: str, value: Any) -> Any:
         return max(1, int(value))
     if key == "update_interval":
         return max(1, int(value))
+    if key == "car_telemetry_stale_seconds":
+        return max(60, int(value))
     if key == "battery_capacity":
         return max(1e-6, float(value))
     if key in ("max_charge_power", "min_charge_power", "grid_limit", "departure_penalty", "time_penalty"):

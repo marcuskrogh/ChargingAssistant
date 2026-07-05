@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests.support.bootstrap import make_state
 from custom_components.charging_assistant.panel_state import (
     anchor_soc_forecast_at_live,
     build_panel_state,
@@ -65,10 +66,8 @@ def test_build_panel_state_includes_core_fields(coordinator):
         "plan_start": "2024-06-15T08:00:00+00:00",
     }
     coordinator._read_soc = MagicMock(return_value=52.0)
-    coordinator._read_car_connected = MagicMock(return_value=True)
     coordinator._read_current_price = MagicMock(return_value=0.12)
     coordinator._get_currency = MagicMock(return_value="EUR")
-    coordinator._is_car_reachable = MagicMock(return_value=True)
     coordinator._resolve_upcoming_departures = MagicMock(return_value=[])
     coordinator._schedule_occurrences_for_panel = MagicMock(return_value=[])
     coordinator.get_schedules = MagicMock(return_value=[])
@@ -94,10 +93,20 @@ def test_build_panel_state_includes_core_fields(coordinator):
     coordinator._manual_soc_pct = None
     coordinator._price_forecast = [0.12]
     coordinator._history = []
+    coordinator._car_connected = True
+    coordinator.hass.states.get.side_effect = lambda entity_id: {
+        "binary_sensor.car_plugged_in": make_state("binary_sensor.car_plugged_in", "on"),
+        "sensor.ev_soc": make_state("sensor.ev_soc", "52"),
+        "sensor.electricity_price": make_state("sensor.electricity_price", "0.12"),
+        "switch.ev_charger": make_state("switch.ev_charger", "on"),
+    }.get(entity_id)
 
     state = build_panel_state(coordinator)
     assert state["soc"] == 52.0
     assert state["car_connected"] is True
+    assert state["plug_status"]["label"] == "Plugged in"
+    assert state["location_status"]["label"] == "At charger"
+    assert state["activity_status"]["label"] == "Charging"
     assert state["currency"] == "EUR"
     assert state["optimal_power"] == 7.4
     assert state["soc_forecast"][0] == 52.0

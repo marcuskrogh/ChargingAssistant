@@ -29,6 +29,11 @@ from .const import (
     ATTR_SYSTEM_ENABLED,
     CONF_BATTERY_CAPACITY,
     CONF_CAR_CONNECTED_SENSOR,
+    CONF_AT_HOME_SENSOR,
+    CONF_CAR_LINK_SOURCE,
+    CONF_CAR_ONLINE_SENSOR,
+    CONF_CAR_TELEMETRY_LINK_SENSOR,
+    CONF_CAR_TELEMETRY_STALE_SECONDS,
     CHARGER_TYPE_MAX_POWER_KW,
     CONF_CHARGE_EFFICIENCY,
     CONF_CHARGER_ENTITY,
@@ -77,6 +82,7 @@ from .const import (
     DEFAULT_CURRENCY,
     DEFAULT_PRICE_SPOT_SURCHARGE,
     DEFAULT_SMART_CHARGING_ENABLED,
+    DEFAULT_CAR_TELEMETRY_STALE_SECONDS,
     DEFAULT_TARGET_SOC,
     DEFAULT_UPDATE_INTERVAL,
     HISTORY_BUFFER_SIZE,
@@ -146,6 +152,15 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._charger_entity: str = str(_get(CONF_CHARGER_ENTITY, ""))
         self._soc_sensor: str = str(_get(CONF_SOC_SENSOR, ""))
         self._car_connected_sensor: str = str(_get(CONF_CAR_CONNECTED_SENSOR, ""))
+        self._at_home_sensor: str = str(_get(CONF_AT_HOME_SENSOR, ""))
+        self._car_telemetry_link_sensor: str = str(
+            _get(CONF_CAR_TELEMETRY_LINK_SENSOR, "")
+            or _get(CONF_CAR_LINK_SOURCE, "")
+            or _get(CONF_CAR_ONLINE_SENSOR, "")
+        )
+        self._car_telemetry_stale_seconds: int = int(
+            _get(CONF_CAR_TELEMETRY_STALE_SECONDS, DEFAULT_CAR_TELEMETRY_STALE_SECONDS)
+        )
         self._price_entity: str = str(_get(CONF_PRICE_ENTITY, ""))
         self._price_net_tariff: float = float(_get(CONF_PRICE_NET_TARIFF, DEFAULT_PRICE_NET_TARIFF))
         self._price_spot_surcharge: float = float(_get(CONF_PRICE_SPOT_SURCHARGE, DEFAULT_PRICE_SPOT_SURCHARGE))
@@ -225,6 +240,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             hass,
             soc_sensor=self._soc_sensor,
             car_connected_sensor=self._car_connected_sensor,
+            at_home_sensor=self._at_home_sensor,
+            car_telemetry_link_sensor=self._car_telemetry_link_sensor,
             charger_entity=self._charger_entity,
             price_entity=self._price_entity,
             price_net_tariff=self._price_net_tariff,
@@ -235,6 +252,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._daily_stats: Dict[str, Dict[str, Any]] = {}
         self._statistics_store = DailyStatisticsStore(hass, entry.entry_id)
         self._unsub_price_entity: Optional[Callable[[], None]] = None
+        self._unsub_car_link_source: Optional[Callable[[], None]] = None
 
         # Self-learning schedule prediction: long-horizon plugged-in log plus
         # the nightly-trained weekly presence model.
@@ -377,6 +395,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     async def async_setup_listeners(self) -> None:
         """Register entity listeners so late-loading integrations are picked up."""
         self._async_setup_price_entity_listener()
+        self._async_setup_car_link_source_listener()
         self._presence.setup_listeners()
 
     def async_shutdown_listeners(self) -> None:
@@ -384,6 +403,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if self._unsub_price_entity:
             self._unsub_price_entity()
             self._unsub_price_entity = None
+        if self._unsub_car_link_source:
+            self._unsub_car_link_source()
+            self._unsub_car_link_source = None
         self._presence.shutdown_listeners()
 
     def _async_setup_price_entity_listener(self) -> None:
@@ -406,6 +428,30 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self.hass,
             [self._price_entity],
             _on_price_entity_changed,
+        )
+
+    def _async_setup_car_link_source_listener(self) -> None:
+        """Refresh derived car-link entities when link inputs change."""
+        if self._unsub_car_link_source:
+            self._unsub_car_link_source()
+            self._unsub_car_link_source = None
+
+        tracked: List[str] = []
+        if self._car_telemetry_link_sensor:
+            tracked.append(self._car_telemetry_link_sensor)
+        elif self._soc_sensor:
+            tracked.append(self._soc_sensor)
+        if not tracked:
+            return
+
+        @callback
+        def _on_car_link_inputs_changed(event) -> None:
+            self.async_update_listeners()
+
+        self._unsub_car_link_source = async_track_state_change_event(
+            self.hass,
+            tracked,
+            _on_car_link_inputs_changed,
         )
 
     async def async_schedule_price_retry(self) -> None:
@@ -606,7 +652,17 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         )
 
     def _is_car_reachable(self) -> bool:
-        return self._entities.is_car_reachable(manual_soc_pct=self._manual_soc_pct)
+        return self._entities.is_car_reachable(
+            manual_soc_pct=self._manual_soc_pct,
+            stale_seconds=float(self._car_telemetry_stale_seconds),
+        )
+
+    @property
+    def car_telemetry_link_sensor(self) -> str:
+        return self._car_telemetry_link_sensor
+
+    def is_car_telemetry_online(self) -> bool:
+        return self._is_car_reachable()
 
     def _read_car_connected(self) -> bool:
         return self._entities.read_car_connected(last_known=self._car_connected)
@@ -827,6 +883,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
         if effects.rebind_price_listener:
             self._async_setup_price_entity_listener()
+
+        if effects.rebind_car_link_listener:
+            self._async_setup_car_link_source_listener()
 
         if effects.rebind_presence_listener:
             self._presence.update_car_connected_sensor(self._car_connected_sensor)

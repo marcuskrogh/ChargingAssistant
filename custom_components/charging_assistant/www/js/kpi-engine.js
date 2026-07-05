@@ -48,9 +48,13 @@ export function computeKpis(state) {
   const socPct = _num(state.soc);
   const pluggedIn = Boolean(state.plugged_in ?? state.car_connected);
   const carConnected = pluggedIn;
-  const carReachable = Boolean(state.car_reachable);
+  const atCharger = state.at_charger != null ? Boolean(state.at_charger) : pluggedIn;
+  const atHome = state.at_home != null ? Boolean(state.at_home) : null;
+  const carReachable = Boolean(state.car_online ?? state.car_reachable);
   const chargingPower = _num(state.optimal_power);
-  const isCharging = pluggedIn && chargingPower != null && chargingPower > 0.05;
+  const isCharging = state.is_charging != null
+    ? Boolean(state.is_charging)
+    : (pluggedIn && chargingPower != null && chargingPower > 0.05);
   const sessionEnergy = _num(state.session_energy);
   const sessionCost = _num(state.session_cost);
   const solveMs = _num(state.solve_time_ms);
@@ -76,6 +80,8 @@ export function computeKpis(state) {
     socPct,
     pluggedIn,
     carConnected,
+    atCharger,
+    atHome,
     carReachable,
     isCharging,
     chargingPower,
@@ -145,6 +151,8 @@ function _emptyKpis() {
     socPct: null,
     pluggedIn: false,
     carConnected: false,
+    atCharger: false,
+    atHome: null,
     carReachable: false,
     isCharging: false,
     chargingPower: null,

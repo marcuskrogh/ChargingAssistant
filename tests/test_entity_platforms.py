@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from custom_components.charging_assistant.const import DOMAIN
-from custom_components.charging_assistant import button, datetime, number, sensor, switch
+from custom_components.charging_assistant import button, number, sensor, switch
+from custom_components.charging_assistant import datetime as datetime_entity
 from tests.support.bootstrap import make_entry, make_hass
 
 
@@ -60,7 +62,7 @@ async def test_button_platform_creates_force_and_recalculate(hass, entry, coordi
 async def test_datetime_platform_creates_departure_entity(hass, entry, coordinator):
     _register_coordinator(hass, entry, coordinator)
     added = []
-    await datetime.async_setup_entry(hass, entry, added.extend)
+    await datetime_entity.async_setup_entry(hass, entry, added.extend)
     assert len(added) == 1
     assert added[0]._attr_unique_id.endswith("_departure_time")
 

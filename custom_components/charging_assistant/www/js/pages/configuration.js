@@ -471,7 +471,7 @@ const LANDING_CARDS = [
     hash: '#configuration/sensors',
     icon: ICONS.sensors,
     title: 'Sensors & Entities',
-    desc: 'The charger switch, state-of-charge sensor and plugged-in sensor the controller reads and drives.',
+    desc: 'The charger switch, state-of-charge sensor, plug/location sensors and car connectivity the controller reads.',
   },
   {
     hash: '#configuration/price',
@@ -654,6 +654,14 @@ function renderSensors(container, state, conn, hass) {
       charger_entity: config.charger_entity || '',
       soc_sensor: config.soc_sensor || '',
       car_connected_sensor: config.car_connected_sensor || '',
+      at_home_sensor: config.at_home_sensor || '',
+      car_telemetry_link_sensor: (
+        config.car_telemetry_link_sensor
+        || config.car_link_source
+        || config.car_online_sensor
+        || ''
+      ),
+      car_telemetry_stale_seconds: config.car_telemetry_stale_seconds,
     };
 
     body.innerHTML = '';
@@ -666,7 +674,7 @@ function renderSensors(container, state, conn, hass) {
       'The entities the controller reads and drives. All are optional: without a charger '
       + 'entity the system runs in advisory mode (schedule only, no hardware control); '
       + 'without a SoC sensor the state of charge is set manually from the Overview page. '
-      + 'Remove a chip and apply to clear an entity.');
+      + 'Create a car telemetry link binary_sensor in YAML (see README) and select it below.');
     card.appendChild(paramGrid(
       entitySelectorField(container, hass, working, 'charger_entity', 'Charger entity',
         ['switch', 'input_boolean', 'number'],
@@ -677,14 +685,33 @@ function renderSensors(container, state, conn, hass) {
       entitySelectorField(container, hass, working, 'car_connected_sensor', 'Plugged-in sensor',
         ['binary_sensor'],
         { hint: 'ON = cable connected. Reports the cable only — OFF does not mean the car left home.' }),
+      entitySelectorField(container, hass, working, 'at_home_sensor', 'At-home sensor',
+        ['binary_sensor', 'device_tracker'],
+        { hint: 'Binary sensor ON or device_tracker "home" = car at home but not necessarily plugged in.' }),
+      entitySelectorField(container, hass, working, 'car_telemetry_link_sensor', 'Car telemetry link',
+        ['binary_sensor'],
+        { hint: 'Template binary_sensor ON when live car telemetry is available. See README for YAML examples.' }),
+      numberField(working, 'car_telemetry_stale_seconds', 'Link/SoC stale after', {
+        step: 60, unit: 's', min: 60,
+        hint: 'Fallback when no link sensor: mark offline if SoC has not updated for this long.',
+      }),
     ));
     body.appendChild(card);
 
-    wireApply(actions, conn, () => ({
-      charger_entity: working.charger_entity || '',
-      soc_sensor: working.soc_sensor || '',
-      car_connected_sensor: working.car_connected_sensor || '',
-    }));
+    wireApply(actions, conn, () => {
+      const updates = {
+        charger_entity: working.charger_entity || '',
+        soc_sensor: working.soc_sensor || '',
+        car_connected_sensor: working.car_connected_sensor || '',
+        at_home_sensor: working.at_home_sensor || '',
+        car_telemetry_link_sensor: working.car_telemetry_link_sensor || '',
+      };
+      const stale = Number(working.car_telemetry_stale_seconds);
+      if (!isNaN(stale) && stale >= 60) {
+        updates.car_telemetry_stale_seconds = stale;
+      }
+      return updates;
+    });
   });
 
   return { update() {}, destroy() {} };

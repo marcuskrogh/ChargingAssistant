@@ -1,6 +1,7 @@
 """Panel state serialization for the Charging Assistant custom panel."""
 from __future__ import annotations
 
+from datetime import timedelta, timezone
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 import numpy as np
@@ -13,8 +14,11 @@ from .const import (
     ATTR_SESSION_COST,
     ATTR_SESSION_ENERGY,
     ATTR_SOLVE_TIME_MS,
+    DEFAULT_CAR_TELEMETRY_STALE_SECONDS,
 )
 from .statistics import estimate_daily_savings
+from .status_evaluator import build_status_snapshot
+from .time_utils import parse_iso_timestamp
 
 if TYPE_CHECKING:
     from .coordinator import ChargingAssistantCoordinator
@@ -85,6 +89,34 @@ def today_savings(
     )
 
 
+def _next_charge_time_label(
+    power_forecast: List[float],
+    *,
+    plan_start: Optional[str],
+    update_interval_s: float,
+    now,
+) -> Optional[str]:
+    """Return HH:MM for the next planned charging step, when available."""
+    if not power_forecast:
+        return None
+    try:
+        anchor = parse_iso_timestamp(plan_start) if plan_start else now
+    except (TypeError, ValueError):
+        anchor = now
+    if anchor is None:
+        anchor = now
+    dt_s = max(1.0, float(update_interval_s))
+    for idx, power in enumerate(power_forecast):
+        try:
+            if float(power) <= 0.01:
+                continue
+        except (TypeError, ValueError):
+            continue
+        when = anchor + timedelta(seconds=idx * dt_s)
+        return when.strftime("%H:%M")
+    return None
+
+
 def build_panel_state(coordinator: "ChargingAssistantCoordinator") -> Dict[str, Any]:
     """Serialize coordinator state for the custom panel."""
     data = coordinator.data or {}
@@ -96,6 +128,33 @@ def build_panel_state(coordinator: "ChargingAssistantCoordinator") -> Dict[str, 
     force_charging = (
         coordinator._force_charge_until is not None and now < coordinator._force_charge_until
     )
+    force_charging_active = force_charging and live_plugged
+    optimal_power = float(data.get(ATTR_OPTIMAL_POWER, 0.0))
+    next_charge_time = _next_charge_time_label(
+        list(data.get("power_forecast", [])),
+        plan_start=data.get("plan_start"),
+        update_interval_s=float(coordinator._update_interval_s),
+        now=now,
+    )
+    status = build_status_snapshot(
+        coordinator._entities,
+        last_known_plugged=live_plugged,
+        manual_soc_pct=coordinator._manual_soc_pct,
+        force_charging=force_charging,
+        force_charging_active=force_charging_active,
+        advisory_mode=coordinator.advisory_mode,
+        system_enabled=coordinator._smart_charging_enabled,
+        commanded_power_kw=optimal_power,
+        now=now,
+        telemetry_stale_seconds=float(
+            getattr(
+                coordinator,
+                "_car_telemetry_stale_seconds",
+                DEFAULT_CAR_TELEMETRY_STALE_SECONDS,
+            )
+        ),
+        next_charge_time=next_charge_time,
+    )
     departure_time = (
         coordinator._departure_time.isoformat()
         if coordinator._departure_time
@@ -103,9 +162,25 @@ def build_panel_state(coordinator: "ChargingAssistantCoordinator") -> Dict[str, 
     )
     return {
         "soc": live_soc,
-        "car_connected": live_plugged,
-        "plugged_in": live_plugged,
-        "car_reachable": coordinator._is_car_reachable(),
+        "car_connected": status["plugged_in"],
+        "plugged_in": status["plugged_in"],
+        "plugged_in_known": status["plugged_in_known"],
+        "plugged_in_source": status["plugged_in_source"],
+        "plug_status": status["plug_status"],
+        "at_charger": status["at_charger"],
+        "at_home": status["at_home"],
+        "location_known": status["location_known"],
+        "location_source": status["location_source"],
+        "location_status": status["location_status"],
+        "car_online": status["car_online"],
+        "car_reachable": status["car_reachable"],
+        "car_telemetry_source": status["car_telemetry_source"],
+        "car_telemetry_stale_age_s": status["car_telemetry_stale_age_s"],
+        "telemetry_status": status["telemetry_status"],
+        "charging_activity": status["charging_activity"],
+        "is_charging": status["is_charging"],
+        "activity_status": status["activity_status"],
+        "charger_active": status["charger_active"],
         "price_now": (
             live_price
             if live_price is not None
@@ -145,6 +220,8 @@ def build_panel_state(coordinator: "ChargingAssistantCoordinator") -> Dict[str, 
         "has_soc_sensor": bool(coordinator._soc_sensor),
         "has_charger_entity": bool(coordinator._charger_entity),
         "has_car_connected_sensor": bool(coordinator._car_connected_sensor),
+        "has_at_home_sensor": bool(getattr(coordinator, "_at_home_sensor", "")),
+        "has_car_telemetry_link_sensor": bool(getattr(coordinator, "_car_telemetry_link_sensor", "")),
         "has_price_entity": bool(coordinator._price_entity),
         "manual_soc_set": coordinator._manual_soc_pct is not None,
         "schedules": coordinator.get_schedules(),

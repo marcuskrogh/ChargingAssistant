@@ -14,6 +14,11 @@ CONF_MAX_CHARGE_POWER = "max_charge_power"        # kW, maximum AC charging powe
 CONF_MIN_CHARGE_POWER = "min_charge_power"        # kW, minimum charging power (0 = off)
 CONF_CHARGE_EFFICIENCY = "charge_efficiency"      # 0-1, AC->battery charging efficiency
 CONF_CAR_CONNECTED_SENSOR = "car_connected_sensor"  # binary_sensor: car plugged in
+CONF_AT_HOME_SENSOR = "at_home_sensor"              # binary_sensor or device_tracker: car at home
+CONF_CAR_ONLINE_SENSOR = "car_online_sensor"        # legacy
+CONF_CAR_LINK_SOURCE = "car_link_source"            # legacy
+CONF_CAR_TELEMETRY_LINK_SENSOR = "car_telemetry_link_sensor"  # binary_sensor: car telemetry connected
+CONF_CAR_TELEMETRY_STALE_SECONDS = "car_telemetry_stale_seconds"
 CONF_CHARGER_TYPE = "charger_type"               # "ac_1ph" | "ac_3ph" | "dc"
 
 # Electricity price
@@ -102,6 +107,7 @@ DEFAULT_PRICE_NET_TARIFF = 0.0
 DEFAULT_PRICE_SPOT_SURCHARGE = 0.0
 DEFAULT_CURRENCY = ""                          # empty = auto-detect from price entity
 DEFAULT_SMART_CHARGING_ENABLED = True
+DEFAULT_CAR_TELEMETRY_STALE_SECONDS = 1800  # 30 min without SoC update => offline
 DEFAULT_PLOT_HISTORY_HOURS = 12.0
 DEFAULT_PLOT_FORECAST_HOURS = 24.0
 
@@ -155,7 +161,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "29"   # bump on every frontend change
+PANEL_VERSION = "33"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys
@@ -170,5 +176,6 @@ ATTR_NEXT_DEPARTURE = "next_departure"
 ATTR_FORECAST = "forecast"
 ATTR_SYSTEM_ENABLED = "system_enabled"
 ATTR_CAR_CONNECTED = "car_connected"
+ATTR_CAR_TELEMETRY_LINK = "car_telemetry_link"
 ATTR_SOLVE_TIME_MS = "solve_time_ms"
 ATTR_OCP_STATUS = "ocp_status"
