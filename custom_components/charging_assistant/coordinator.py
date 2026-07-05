@@ -371,9 +371,10 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         }
         if missing:
             self._daily_stats = merge_daily_rollups(self._daily_stats, missing)
+            self._statistics_store.async_schedule_save(self._daily_stats)
 
     def _update_daily_statistics(self, now: datetime) -> None:
-        """Refresh today's rollup from the history buffer and persist."""
+        """Refresh rollups from the history buffer and persist completed days."""
         today = local_date_str(now)
         from_history = rollup_history_to_daily(
             list(self._history),
@@ -381,9 +382,17 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             default_dt_s=float(self._update_interval_s),
             exclude_dates=set(),
         )
+        dirty = False
         if today in from_history:
             self._daily_stats[today] = from_history[today]
-        self._statistics_store.async_schedule_save(self._daily_stats)
+            dirty = True
+        for date, bucket in from_history.items():
+            if date == today or date in self._daily_stats:
+                continue
+            self._daily_stats[date] = bucket
+            dirty = True
+        if dirty:
+            self._statistics_store.async_schedule_save(self._daily_stats)
 
     async def async_save_persisted_state(self) -> None:
         """Flush runtime and store-backed state (called on integration unload)."""

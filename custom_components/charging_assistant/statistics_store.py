@@ -92,7 +92,7 @@ class DailyStatisticsStore:
         daily = data.get("daily", [])
         if not isinstance(daily, list):
             return {}
-        return normalize_daily_rollups(daily)
+        return normalize_daily_rollups(daily, now=datetime.now(timezone.utc))
 
     @callback
     def async_schedule_save(self, daily_rollups: Dict[str, Dict[str, Any]]) -> None:

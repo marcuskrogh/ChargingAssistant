@@ -3774,7 +3774,7 @@ input[type="checkbox"].toggle:checked::after {
 /* ── Statistics page ─────────────────────────────────────────────────────── */
 
 .stats-page__header {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .stats-page__title {
@@ -3788,13 +3788,41 @@ input[type="checkbox"].toggle:checked::after {
   font-size: 12px;
   color: var(--text-dim);
   margin: 0;
+  line-height: 1.45;
+}
+
+.stats-section {
+  margin-bottom: 20px;
+}
+
+.stats-section__head {
+  margin-bottom: 10px;
+}
+
+.stats-section__title {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.stats-section__hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.4;
 }
 
 .stats-period-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 4px;
+}
+
+.stats-period-tabs--months {
+  margin-top: 2px;
 }
 
 .stats-period-tabs__btn {
@@ -3824,8 +3852,12 @@ input[type="checkbox"].toggle:checked::after {
   background: rgba(0, 212, 170, 0.08);
 }
 
+.stats-month-empty {
+  margin: 0;
+}
+
 .stats-section-label {
-  margin: 18px 0 10px;
+  margin: 20px 0 10px;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -3833,12 +3865,12 @@ input[type="checkbox"].toggle:checked::after {
   color: var(--text-dim);
 }
 
-.stats-kpi-grid--primary {
-  margin-bottom: 4px;
+.stats-kpi-grid {
+  margin-bottom: 0;
 }
 
-.stats-kpi-grid--secondary {
-  margin-bottom: 0;
+.stats-kpi-grid--primary {
+  margin-bottom: 4px;
 }
 
 .stats-period-range {
@@ -3847,11 +3879,16 @@ input[type="checkbox"].toggle:checked::after {
 }
 
 .stats-detail-card {
-  margin-top: 16px;
+  margin-top: 4px;
+  margin-bottom: 16px;
+}
+
+.stats-detail-card .card-name__meta {
+  flex-shrink: 0;
 }
 
 .stats-comparison-card {
-  margin-top: 16px;
+  margin-top: 0;
 }
 
 .stats-comparison-wrap {
@@ -3867,5 +3904,19 @@ input[type="checkbox"].toggle:checked::after {
   .stats-period-tabs__btn {
     flex: 1 1 calc(50% - 8px);
     text-align: center;
+  }
+
+  .stats-period-tabs--months .stats-period-tabs__btn {
+    flex: 1 1 100%;
+  }
+
+  .card-name__row {
+    flex-wrap: wrap;
+  }
+
+  .stats-detail-card .card-name__meta {
+    width: 100%;
+    text-align: left;
+    white-space: normal;
   }
 }

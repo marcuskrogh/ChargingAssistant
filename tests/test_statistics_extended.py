@@ -9,7 +9,9 @@ import pytest
 from custom_components.charging_assistant.statistics import (
     accumulate_interval,
     compute_all_period_stats,
+    compute_period_stats,
     interval_hours,
+    list_available_months,
     local_date_str,
     period_bounds,
     rollup_history_for_period,
@@ -86,9 +88,89 @@ def test_compute_all_period_stats_returns_all_keys():
         "last_24h",
         "last_7d",
         "last_30d",
-        "calendar_month",
         "month_to_date",
     }
     assert stats["currency"] == "EUR"
     assert stats["has_price_entity"] is True
+    assert stats["available_months"] == []
+    assert stats["calendar_months"] == {}
+
+
+def test_rolling_periods_differ_with_multi_day_rollups():
+    today = NOW.astimezone().date()
+    older = (today - timedelta(days=10)).isoformat()
+    daily_rollups = {
+        older: {
+            **empty_daily_bucket(older),
+            "charging_energy_kwh": 20.0,
+            "charging_cost": 4.0,
+            "price_sum": 0.20,
+            "price_samples": 1,
+            "charging_price_sum": 0.20,
+            "charging_price_samples": 1,
+            "charging_hours": 3.0,
+            "connected_hours": 4.0,
+            "max_power_kw": 7.4,
+            "charging_sessions": 2,
+            "price_min": 0.20,
+            "price_max": 0.20,
+        }
+    }
+    last_7d = compute_period_stats(
+        "last_7d",
+        now=NOW,
+        history=[],
+        daily_rollups=daily_rollups,
+        charge_efficiency=1.0,
+        default_dt_s=1800.0,
+    )
+    last_30d = compute_period_stats(
+        "last_30d",
+        now=NOW,
+        history=[],
+        daily_rollups=daily_rollups,
+        charge_efficiency=1.0,
+        default_dt_s=1800.0,
+    )
+    assert last_7d["total_charging_energy_kwh"] == 0.0
+    assert last_30d["total_charging_energy_kwh"] == 20.0
+
+
+def test_list_available_months_and_calendar_payload():
+    today = NOW.astimezone().date()
+    older = (today - timedelta(days=10)).isoformat()
+    daily_rollups = {
+        older: {
+            **empty_daily_bucket(older),
+            "charging_energy_kwh": 8.0,
+            "charging_cost": 1.6,
+            "price_sum": 0.20,
+            "price_samples": 1,
+            "charging_price_sum": 0.20,
+            "charging_price_samples": 1,
+            "charging_hours": 1.0,
+            "connected_hours": 2.0,
+            "max_power_kw": 7.4,
+            "charging_sessions": 1,
+            "price_min": 0.20,
+            "price_max": 0.20,
+        }
+    }
+    months = list_available_months(daily_rollups, now=NOW)
+    assert months == [older[:7]]
+
+    stats = compute_all_period_stats(
+        now=NOW,
+        history=[],
+        daily_rollups=daily_rollups,
+        charge_efficiency=1.0,
+        default_dt_s=1800.0,
+        currency="EUR",
+        has_price_entity=True,
+    )
+    assert stats["available_months"] == months
+    assert set(stats["calendar_months"].keys()) == set(months)
+    assert stats["calendar_months"][months[0]]["total_charging_energy_kwh"] == 8.0
+
+
 import pytest  # noqa: E402  — used by accumulate_interval test
