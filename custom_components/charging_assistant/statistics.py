@@ -7,19 +7,20 @@ from typing import Any, Dict, List, Optional, Tuple
 from .statistics_store import empty_daily_bucket
 from .time_utils import parse_iso_timestamp
 
-PERIOD_KEYS = (
+ROLLING_PERIOD_KEYS = (
     "last_24h",
     "last_7d",
     "last_30d",
-    "calendar_month",
     "month_to_date",
 )
+
+# Backwards-compatible alias used by existing tests and callers.
+PERIOD_KEYS = ROLLING_PERIOD_KEYS
 
 PERIOD_LABELS = {
     "last_24h": "Last 24 hours",
     "last_7d": "Last 7 days",
     "last_30d": "Last 30 days",
-    "calendar_month": "This calendar month",
     "month_to_date": "Month to date",
 }
 
@@ -152,10 +153,16 @@ def merge_daily_rollups(
     return merged
 
 
-def _empty_period_stats(period: str, start: datetime, end: datetime) -> Dict[str, Any]:
+def _empty_period_stats(
+    period: str,
+    start: datetime,
+    end: datetime,
+    *,
+    label: Optional[str] = None,
+) -> Dict[str, Any]:
     return {
         "period": period,
-        "label": PERIOD_LABELS[period],
+        "label": label or PERIOD_LABELS.get(period, period),
         "start": start.isoformat(),
         "end": end.isoformat(),
         "total_charging_energy_kwh": 0.0,
@@ -214,8 +221,10 @@ def _finalize_period_stats(
     start: datetime,
     end: datetime,
     totals: Dict[str, Any],
+    *,
+    label: Optional[str] = None,
 ) -> Dict[str, Any]:
-    stats = _empty_period_stats(period, start, end)
+    stats = _empty_period_stats(period, start, end, label=label)
     energy = totals["charging_energy_kwh"]
     cost = totals["charging_cost"]
     stats["total_charging_energy_kwh"] = round(energy, 3)
@@ -288,8 +297,36 @@ def rollup_history_for_period(
     return _combine_buckets(list(daily.values()))
 
 
+def month_key(year: int, month: int) -> str:
+    """Return a YYYY-MM key for calendar month selection."""
+    return f"{year:04d}-{month:02d}"
+
+
+def parse_month_key(key: str) -> Tuple[int, int]:
+    """Parse a YYYY-MM key into (year, month)."""
+    year_str, month_str = key.split("-", 1)
+    return int(year_str), int(month_str)
+
+
+def month_bounds(year: int, month: int, *, now: Optional[datetime] = None) -> Tuple[datetime, datetime]:
+    """Return [start, end) for a calendar month in local time."""
+    anchor = (now or datetime.now(timezone.utc)).astimezone()
+    tz = anchor.tzinfo
+    month_start = anchor.replace(
+        year=year, month=month, day=1, hour=0, minute=0, second=0, microsecond=0,
+    )
+    if month == 12:
+        month_end = month_start.replace(year=year + 1, month=1)
+    else:
+        month_end = month_start.replace(month=month + 1)
+    if tz is not None:
+        month_start = month_start.replace(tzinfo=tz)
+        month_end = month_end.replace(tzinfo=tz)
+    return month_start, month_end
+
+
 def period_bounds(period: str, now: datetime) -> Tuple[datetime, datetime]:
-    """Return [start, end) for a named statistics period in local time."""
+    """Return [start, end) for a named rolling statistics period in local time."""
     local_now = now.astimezone()
     if period == "last_24h":
         return local_now - timedelta(hours=24), local_now
@@ -301,13 +338,6 @@ def period_bounds(period: str, now: datetime) -> Tuple[datetime, datetime]:
     month_start = local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     if period == "month_to_date":
         return month_start, local_now
-
-    if period == "calendar_month":
-        if month_start.month == 12:
-            month_end = month_start.replace(year=month_start.year + 1, month=1)
-        else:
-            month_end = month_start.replace(month=month_start.month + 1)
-        return month_start, month_end
 
     raise ValueError(f"Unknown period: {period}")
 
@@ -323,6 +353,106 @@ def _dates_in_range(start: datetime, end: datetime) -> List[str]:
   return dates
 
 
+def _history_overlaps_window(
+    history: List[Dict[str, Any]],
+    window_start: datetime,
+    window_end: datetime,
+) -> bool:
+    history_start = parse_ts(history[0].get("t")) if history else None
+    history_end = parse_ts(history[-1].get("t")) if history else None
+    return (
+        history_start is not None
+        and history_end is not None
+        and window_start <= history_end
+        and window_end >= history_start
+    )
+
+
+def _aggregate_window(
+    *,
+    history: List[Dict[str, Any]],
+    daily_rollups: Dict[str, Dict[str, Any]],
+    date_str: str,
+    today_str: str,
+    window_start: datetime,
+    window_end: datetime,
+    day_start: datetime,
+    day_end: datetime,
+    charge_efficiency: float,
+    default_dt_s: float,
+) -> Optional[Dict[str, Any]]:
+    """Aggregate one local day's sub-window within a statistics period."""
+    is_full_day = window_start <= day_start and window_end >= day_end
+    has_history = _history_overlaps_window(history, window_start, window_end)
+
+    if date_str == today_str or not is_full_day:
+        if not has_history:
+            return None
+        return rollup_history_for_period(
+            history,
+            start=window_start,
+            end=window_end,
+            charge_efficiency=charge_efficiency,
+            default_dt_s=default_dt_s,
+        )
+
+    if date_str in daily_rollups:
+        return _combine_buckets([daily_rollups[date_str]])
+
+    if has_history:
+        return rollup_history_for_period(
+            history,
+            start=window_start,
+            end=window_end,
+            charge_efficiency=charge_efficiency,
+            default_dt_s=default_dt_s,
+        )
+    return None
+
+
+def compute_stats_for_range(
+    *,
+    period_key: str,
+    label: str,
+    start: datetime,
+    end: datetime,
+    now: datetime,
+    history: List[Dict[str, Any]],
+    daily_rollups: Dict[str, Dict[str, Any]],
+    charge_efficiency: float,
+    default_dt_s: float,
+) -> Dict[str, Any]:
+    """Compute statistics for an arbitrary [start, end) window."""
+    totals = _combine_buckets([])
+    today_str = local_date_str(now)
+    tz = now.astimezone().tzinfo
+
+    for date_str in _dates_in_range(start, end):
+        day_start = datetime.fromisoformat(f"{date_str}T00:00:00").replace(tzinfo=tz)
+        day_end = day_start + timedelta(days=1)
+        window_start = max(start, day_start)
+        window_end = min(end, day_end)
+
+        day_totals = _aggregate_window(
+            history=history,
+            daily_rollups=daily_rollups,
+            date_str=date_str,
+            today_str=today_str,
+            window_start=window_start,
+            window_end=window_end,
+            day_start=day_start,
+            day_end=day_end,
+            charge_efficiency=charge_efficiency,
+            default_dt_s=default_dt_s,
+        )
+        if day_totals is None:
+            continue
+        totals = _combine_buckets([totals, day_totals])
+
+    stats = _finalize_period_stats(period_key, start, end, totals, label=label)
+    return stats
+
+
 def compute_period_stats(
     period: str,
     *,
@@ -332,45 +462,80 @@ def compute_period_stats(
     charge_efficiency: float,
     default_dt_s: float,
 ) -> Dict[str, Any]:
-    """Compute statistics for one named period."""
+    """Compute statistics for one named rolling period."""
     start, end = period_bounds(period, now)
-    history_start = parse_ts(history[0].get("t")) if history else None
-    history_end = parse_ts(history[-1].get("t")) if history else None
+    return compute_stats_for_range(
+        period_key=period,
+        label=PERIOD_LABELS[period],
+        start=start,
+        end=end,
+        now=now,
+        history=history,
+        daily_rollups=daily_rollups,
+        charge_efficiency=charge_efficiency,
+        default_dt_s=default_dt_s,
+    )
 
-    totals = _combine_buckets([])
-    today_str = local_date_str(now)
 
-    for date_str in _dates_in_range(start, end):
-        day_start = datetime.fromisoformat(f"{date_str}T00:00:00").replace(
-            tzinfo=now.astimezone().tzinfo
-        )
-        day_end = day_start + timedelta(days=1)
-        window_start = max(start, day_start)
-        window_end = min(end, day_end)
+def _month_has_activity(bucket: Dict[str, Any]) -> bool:
+    return (
+        float(bucket.get("charging_energy_kwh", 0.0)) > 0.0001
+        or float(bucket.get("connected_hours", 0.0)) > 0.0001
+        or int(bucket.get("charging_sessions", 0)) > 0
+    )
 
-        use_history = (
-            history_start is not None
-            and history_end is not None
-            and window_start <= history_end
-            and window_end >= history_start
-        )
 
-        if date_str == today_str or use_history:
-            day_totals = rollup_history_for_period(
-                history,
-                start=window_start,
-                end=window_end,
-                charge_efficiency=charge_efficiency,
-                default_dt_s=default_dt_s,
-            )
-        elif date_str in daily_rollups:
-            day_totals = _combine_buckets([daily_rollups[date_str]])
-        else:
+def list_available_months(
+    daily_rollups: Dict[str, Dict[str, Any]],
+    *,
+    now: datetime,
+) -> List[str]:
+    """Return YYYY-MM keys for months that have persisted charging activity."""
+    months: set[str] = set()
+    for date_str, bucket in daily_rollups.items():
+        if not _month_has_activity(bucket):
             continue
+        months.add(date_str[:7])
 
-        totals = _combine_buckets([totals, day_totals])
+    today = local_date_str(now)
+    if today in daily_rollups and _month_has_activity(daily_rollups[today]):
+        months.add(today[:7])
 
-    return _finalize_period_stats(period, start, end, totals)
+    return sorted(months, reverse=True)
+
+
+def format_month_label(year: int, month: int) -> str:
+    """Human-readable month label in the user's locale via strftime pattern."""
+    anchor = datetime(year, month, 1, tzinfo=timezone.utc)
+    return anchor.strftime("%B %Y")
+
+
+def compute_calendar_month_stats(
+    month: str,
+    *,
+    now: datetime,
+    history: List[Dict[str, Any]],
+    daily_rollups: Dict[str, Dict[str, Any]],
+    charge_efficiency: float,
+    default_dt_s: float,
+) -> Dict[str, Any]:
+    """Compute statistics for one calendar month (YYYY-MM)."""
+    year, month_num = parse_month_key(month)
+    start, end = month_bounds(year, month_num, now=now)
+    local_now = now.astimezone()
+    if start.year == local_now.year and start.month == local_now.month:
+        end = local_now
+    return compute_stats_for_range(
+        period_key=month,
+        label=format_month_label(year, month_num),
+        start=start,
+        end=end,
+        now=now,
+        history=history,
+        daily_rollups=daily_rollups,
+        charge_efficiency=charge_efficiency,
+        default_dt_s=default_dt_s,
+    )
 
 
 def estimate_daily_savings(
@@ -481,12 +646,26 @@ def compute_all_period_stats(
             charge_efficiency=charge_efficiency,
             default_dt_s=default_dt_s,
         )
-        for key in PERIOD_KEYS
+        for key in ROLLING_PERIOD_KEYS
+    }
+    available_months = list_available_months(daily_rollups, now=now)
+    calendar_months = {
+        month: compute_calendar_month_stats(
+            month,
+            now=now,
+            history=history,
+            daily_rollups=daily_rollups,
+            charge_efficiency=charge_efficiency,
+            default_dt_s=default_dt_s,
+        )
+        for month in available_months
     }
     return {
         "generated_at": now.isoformat(),
         "currency": currency,
         "has_price_entity": has_price_entity,
         "periods": periods,
+        "available_months": available_months,
+        "calendar_months": calendar_months,
         "default_period": "last_7d",
     }

@@ -54,10 +54,11 @@ def test_normalize_daily_rollups_indexes_by_date():
 @pytest.mark.asyncio
 async def test_daily_statistics_store_load_and_save():
     hass = MagicMock()
+    recent_date = datetime.now(timezone.utc).date().isoformat()
     store = MagicMock()
     store.async_load = AsyncMock(return_value={
         "daily": [
-            {"date": "2024-06-01", "charging_energy_kwh": 4.2, "charging_cost": 0.8},
+            {"date": recent_date, "charging_energy_kwh": 4.2, "charging_cost": 0.8},
         ]
     })
     store.async_save_now = AsyncMock()
@@ -67,7 +68,7 @@ async def test_daily_statistics_store_load_and_save():
     stats_store._store = store
 
     loaded = await stats_store.async_load()
-    assert loaded["2024-06-01"]["charging_energy_kwh"] == 4.2
+    assert loaded[recent_date]["charging_energy_kwh"] == 4.2
 
     stats_store.async_schedule_save(loaded)
     store.async_schedule_save.assert_called_once()
