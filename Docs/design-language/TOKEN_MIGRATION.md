@@ -15,14 +15,14 @@
 
 | `industrial.css` (legacy) | VECTOR (canonical) | Notes |
 |---|---|---|
-| `--bg-primary` | `--bg` | `#1a1d23` → `#161210` — espresso, near-neutral |
-| `--bg-card` | `--surface` | `#22262e` → `#322A20` — chocolate panel fill, a hue+chroma step off --bg |
-| `--bg-elevated` | `--field` | `#2a2f38` → `#483B29` — golden umber: inputs, chips, slider tracks, day-strip lane |
-| `--border` | `--hairline` | `#363b44` → `#61503A` |
-| *(none)* | `--hairline-strong` | `#8B7454` — ghost buttons, table heads |
-| `--text-primary` | `--text` | `#e8eaed` → `#FAF4E8` — warm ivory |
-| `--text-secondary` | `--text-2` | `#9aa0a8` → `#CFC0A8` |
-| `--text-dim` | `--text-3` | `#6b7280` → `#A08F78` |
+| `--bg-primary` | `--bg` | `#1a1d23` → `#141414` — charcoal, true neutral grey |
+| `--bg-card` | `--surface` | `#22262e` → `#1E1E1E` — graphite panel fill, a lightness step off --bg (still neutral) |
+| `--bg-elevated` | `--field` | `#2a2f38` → `#282828` — slate: inputs, chips, slider tracks, day-strip lane (neutral) |
+| `--border` | `--hairline` | `#363b44` → `#3A3A3A` |
+| *(none)* | `--hairline-strong` | `#545454` — ghost buttons, table heads |
+| `--text-primary` | `--text` | `#e8eaed` → `#F4F4F1` — near-white, neutral |
+| `--text-secondary` | `--text-2` | `#9aa0a8` → `#BDBDB8` |
+| `--text-dim` | `--text-3` | `#6b7280` → `#8F8F89` |
 | `--accent` | `--accent` | `#00d4aa` → `#F2B26A` — caramel, warm and distinct |
 | `--good` / `--status-green` | `--good` | `#6b9e7a` → `#B7DA83` — sage: system state, spread wide (shared across apps) |
 | `--accent-dim` | *(delete)* | Tinted backgrounds abolished — use `--accent-band` in charts only |

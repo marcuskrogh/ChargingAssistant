@@ -1,10 +1,11 @@
 # VECTOR — A Design Language for the Assistant Family
 
-> **Status:** Design revision plan — revision L (**the chromatic ladder**:
-> neutrals separate in hue and chroma, not just lightness — espresso page,
-> chocolate panels, golden-umber fields — and the triad brightens again),
-> building on revisions B–K. From this revision on, each iteration is
-> reviewed on the **foundations sheet alone** (§10).
+> **Status:** Design revision plan — revision M (**neutral chrome, warm
+> accents only**: revision L's hue-shifted chrome read as a brown filter
+> over the whole page; the chrome — background, panels, fields, hairlines,
+> text — reverts to true greyscale, and warmth is confined entirely to the
+> earth triad and its derived supporting marks), building on revisions B–L.
+> Reviewed on the **foundations sheet alone** (§10).
 > **Scope:** Charging Assistant panel UI first; written to be applied unchanged to
 > Heating Assistant and any future Assistant apps and integrations.
 > **Deliverables in this folder:** this document, a reference stylesheet
@@ -74,13 +75,13 @@ pass all ten.
    answers its questions with the fewest elements that remain legible. If a
    label restates what the value already says, remove the label.
 
-2. **The chromatic ladder.** Page background (`--bg`), panel surface
-   (`--surface`) and control field (`--field`) differ in **lightness AND
-   chroma** — a near-neutral espresso page, chocolate panels, golden-umber
-   fields — so the three planes read as different *materials*, never as one
-   grey. A panel must never blend into the page, a chip must never blend
-   into its panel. All three are flat. No gradient washes, no fourth
-   nesting level, no elevation stack.
+2. **Neutral chrome.** Page background (`--bg`), panel surface (`--surface`)
+   and control field (`--field`) are **true greyscale** — near-zero chroma,
+   separated by lightness alone: charcoal, graphite, slate. The chrome never
+   carries hue; a panel must never blend into the page, a chip must never
+   blend into its panel, but the difference is lightness, not colour. All
+   three are flat. No gradient washes, no fourth nesting level, no
+   elevation stack. Hue is reserved entirely for rule 7.
 
 3. **Panels and hairlines carry structure.** Every section of a page is a
    panel: a flat `--surface` rectangle with a single hairline border and a
@@ -160,26 +161,25 @@ apps; only `--accent` (and its derivatives) may vary per app (§7).
 
 ### 3.1 Colour
 
-VECTOR is **dark-only** (§2 rule 9) and **warm** — never blue, never
-slate. The palette is deliberately poor in hue count but no longer poor in
-contrast: revision L separates the neutral levels in **hue and chroma**
-(the chromatic ladder, §2 rule 2) — a near-neutral espresso page, chocolate
-panels, golden-umber fields — so nothing shares a tone with its parent.
-Every band/zone value is an **opaque mix** (hex, not rgba) with a clear
-edge.
+VECTOR is **dark-only** (§2 rule 9). The chrome is **true greyscale** —
+near-zero chroma, never blue, never brown — separated by lightness alone
+(§2 rule 2: neutral chrome). Colour is reserved exclusively for the earth
+triad and the supporting marks derived from it, which sit as warm
+highlights *on* the neutral stage rather than tinting it. Every band/zone
+value is an **opaque mix** (hex, not rgba) with a clear edge.
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#161210` | Espresso — page background, near-neutral (lowest chroma) |
-| `--surface` | `#322A20` | Chocolate — section panels, app bar; a full step up in lightness *and* chroma |
-| `--field` | `#483B29` | Golden umber — fields, status chips, slider tracks, day-strip lane; a third material |
-| `--hairline` | `#61503A` | 1px structural rules, panel borders |
-| `--hairline-strong` | `#8B7454` | Emphasised rules (table heads, ghost-button borders) |
-| `--text` | `#FAF4E8` | Warm ivory — primary text and hero numerals |
-| `--text-2` | `#CFC0A8` | Secondary text, units |
-| `--text-3` | `#A08F78` | Labels, axes, de-emphasis |
+| `--bg` | `#141414` | Charcoal — page background, true neutral grey |
+| `--surface` | `#1E1E1E` | Graphite — section panels, app bar; a full lightness step, still neutral grey |
+| `--field` | `#282828` | Slate — fields, status chips, slider tracks, day-strip lane; a third neutral step |
+| `--hairline` | `#3A3A3A` | 1px structural rules, panel borders |
+| `--hairline-strong` | `#545454` | Emphasised rules (table heads, ghost-button borders) |
+| `--text` | `#F4F4F1` | Near-white — primary text and hero numerals |
+| `--text-2` | `#BDBDB8` | Secondary text, units |
+| `--text-3` | `#8F8F89` | Labels, axes, de-emphasis |
 | `--accent` | `#F2B26A` | Caramel — energy / plan / primary action |
-| `--accent-band` | `#7C5732` | **Opaque** caramel mix — chart plan band |
+| `--accent-band` | `#685239` | **Opaque** caramel mix over `--surface` — chart plan band |
 | `--on-accent` | `#2B1C0A` | Text on accent fills |
 | `--good` | `#B7DA83` | Sage — system state: SoC-bar fill, battery line, power readout, live dots, toggle-on, positive values |
 | `--on-good` | `#23320F` | Thumb/text on sage fills |
@@ -187,7 +187,7 @@ edge.
 | `--amber` | `#D89441` | Deep caramel — target markers, advisories (accent's darker step) |
 | `--red` | `#E9805C` | Terracotta — violation / error |
 | `--now-marker` | `#CE9F67` | Warm tan — NOW rules in charts and day strip |
-| `--away` | `#8E8272` | Stone — away pills; desaturated so absence reads apart from the warm ladder |
+| `--away` | `#6B665C` | Muted warm grey — away pills; the supporting mark closest to neutral |
 
 Usage rules:
 
@@ -202,6 +202,10 @@ Usage rules:
   terracotta 5–20°, sage 75–95° (HSL hue), at 40–60% saturation and 55–75%
   lightness. Distinct beats dainty — but nothing cool, nothing candy: if a
   colour draws the eye harder than the hero numeral, mute it.
+- **Chrome is exempt from hue.** `--bg`/`--surface`/`--field`/`--hairline*`/
+  `--text*` must stay within a few percent of true grey (≤3% saturation).
+  If chrome starts reading as a colour rather than a shade, it has broken
+  this rule — warmth belongs to rule 7's triad alone.
 - The glow tokens (`--soc-*-glow`) are **transparent by rule** — they exist
   only for production markup parity.
 - Contrast: all text tokens meet WCAG AA on both `--bg` and `--surface`;
@@ -646,7 +650,7 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 | KPI boxes with borders and shadows | Label-over-value stats separated by 2px dividers |
 | Cards with tint + border + shadow + hover accent | One flat panel per section: surface, hairline, soft radius — nothing else |
 | Sections blending into one another | Panels on the page background with 20px gaps |
-| Vibrant or cool accents (`#00D4AA`, mint, blue) | The earth triad: caramel `#F2B26A`, sage `#B7DA83`, terracotta `#E9805C` on the chromatic ladder |
+| Vibrant or cool accents (`#00D4AA`, mint, blue) | The earth triad: caramel `#F2B26A`, sage `#B7DA83`, terracotta `#E9805C` — the only hue, on neutral grey chrome |
 | Green-means-go semaphore across random elements | Sage strictly for *state* (alive/on/healthy); caramel for plan; one meaning per hue |
 | Monospace for every number | Grotesque with tabular numerals, light weight when large |
 | Uppercase tracking on every label | Tracked caps at exactly one level (section labels) |
@@ -654,8 +658,8 @@ harness invariants (`charge-window`, currency string, no `PAGE ERROR`).
 | Glowing SoC capsule, always shimmering | The charging bar (§4.5): opaque zones, flat caramel fill, sweep only while energy flows |
 | Hairline-thin data strokes | 2.5–3px data lines — the boldest marks on screen |
 | Uniformly quiet pages where nothing leads | One large focal element per panel; labels recede |
-| Translucent zone washes that melt into the page | Opaque pre-mixed fills with clear edges (plan band `#7C5732`, away pills `#8E8272`) |
-| Background, panel and control in near-identical tones | The chromatic ladder — espresso `#161210` → chocolate `#322A20` → golden umber `#483B29`: different materials, not one grey |
+| Translucent zone washes that melt into the page | Opaque pre-mixed fills with clear edges (plan band `#685239`, away pills `#6B665C`) |
+| A brown/warm tint over the whole page (chrome carrying hue) | Neutral chrome — charcoal `#141414` → graphite `#1E1E1E` → slate `#282828`: true grey, lightness only |
 | Saturated red/green price zone tinting | Quiet opaque cheap/expensive backdrops (§5.2) + one caramel plan band |
 | `border-color: var(--accent)` on hover everywhere | Hover raises text colour only |
 | Sharp corners, mixed radii, badge chips | Soft consistent rounding: 16px panels, 10px controls, pill toggles |
@@ -763,3 +767,4 @@ inherit token changes automatically but are re-rendered only on request.
 | J | The earth triad: sage `--good` for alive/healthy/on (dots, toggle-on, savings), hues pushed further apart, cream-gold data stroke, plan-row ticks; §4.5 rewritten to match the implemented SoC bar; §5 rewritten as three named plot styles incl. the week instrument; follow-up pass purged every stale meter/unified-timeline reference from rules 9, §3.4–3.5, §6, §8, §9 so the whole document describes the shipped charging bar and plots (review feedback) |
 | K | State you can see: neutral ladder lifted, triad brightened; sage spread wide — SoC-bar fill, battery chart line, power readout, app-bar status; day-strip variant of the week instrument added as the Overview's `Today` section (review feedback) |
 | L | The chromatic ladder: neutrals separate in hue+chroma (espresso `#161210` / chocolate `#322A20` / golden umber `#483B29`), triad brightened, away goes stone; foundations sheet extended with the charging bar and all plot instruments and becomes the sole per-iteration render (review feedback) |
+| M | Neutral chrome: L's hue-shifted chrome read as a brown filter over the page. Chrome reverts to true greyscale (charcoal `#141414` / graphite `#1E1E1E` / slate `#282828`, ≤3% saturation by rule); warmth confined entirely to the earth triad and its derived marks (bands, zones, SoC-bar fill, away) sitting on the neutral stage (review feedback) |

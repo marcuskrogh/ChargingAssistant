@@ -3,11 +3,13 @@
  * See Docs/design-language/VECTOR.md. This file is the visual contract:
  * tokens (§3), components (§4), chart rules (§5).
  *
- * Revision L: the chromatic ladder — the monotone is broken by separating
- * the neutral levels in HUE and CHROMA, not just lightness: a near-neutral
- * espresso page, chocolate panels, golden-umber fields. The earth triad
- * brightens again. Sage = state, caramel = plan/action, terracotta = limits.
- * Fills remain opaque.
+ * Revision M: neutral chrome, warm accents only — revision L's brown-tinted
+ * chrome read as a colour filter over the whole page. The chrome (bg,
+ * surface, field, hairlines, text) is now TRUE GREYSCALE: near-zero chroma,
+ * separated by lightness alone. Warmth is confined entirely to the earth
+ * triad and the supporting marks derived from it (bands, zones, ticks,
+ * the SoC-bar fill) — colour appears only where it MEANS something, sitting
+ * on a neutral stage. Fills remain opaque.
  *
  * VECTOR is dark-only by decree (§2 rule 9). There is no light theme.
  */
@@ -15,21 +17,21 @@
 /* ── Tokens (§3) ─────────────────────────────────────────────────────────── */
 
 :root {
-  /* Colour — the chromatic ladder: each level steps in LIGHTNESS and in
-     CHROMA, so planes read as different materials, never one grey:
-     near-neutral espresso page → chocolate panels → golden-umber fields */
-  --bg: #161210;
-  --surface: #322a20;
-  --field: #483b29;
-  --hairline: #61503a;
-  --hairline-strong: #8b7454;
-  --text: #faf4e8;
-  --text-2: #cfc0a8;
-  --text-3: #a08f78;
-  /* The earth triad, brightened again: caramel (energy/plan/action) · sage
-     (state: alive/on) · terracotta (limits/errors). One meaning per hue. */
+  /* Colour — CHROME is true greyscale (near-zero chroma), separated by
+     lightness only: charcoal page → graphite panels → slate fields. Never
+     brown, never tinted — warmth lives exclusively in the triad below. */
+  --bg: #141414;
+  --surface: #1e1e1e;
+  --field: #282828;
+  --hairline: #3a3a3a;
+  --hairline-strong: #545454;
+  --text: #f4f4f1;
+  --text-2: #bdbdb8;
+  --text-3: #8f8f89;
+  /* The earth triad — the ONLY source of hue in the interface. Caramel
+     (energy/plan/action) · sage (state: alive/on) · terracotta (limits). */
   --accent: #f2b26a;
-  --accent-band: #7c5732;          /* opaque caramel mix — never an alpha wash */
+  --accent-band: #685239;          /* opaque caramel mix over --surface — never an alpha wash */
   --on-accent: #2b1c0a;
   --good: #b7da83;                 /* sage — active, healthy, on */
   --on-good: #23320f;
@@ -37,14 +39,14 @@
   --amber: #d89441;
   --red: #e9805c;
   --now-marker: #ce9f67;
-  --away: #8e8272;                 /* stone — away reads apart by desaturation */
+  --away: #6b665c;                 /* muted warm grey — closer to neutral than the triad */
 
   /* Chart aliases — mirror production industrial.css token names.
      Zone fills are opaque mixes over --surface, not alpha washes. */
   --text-dim: var(--text-3);
-  --chart-zone-cheap: #493a29;
+  --chart-zone-cheap: #3e3429;      /* caramel wash over --surface, ~15% */
   --chart-zone-normal: transparent;
-  --chart-zone-expensive: #583b2c;
+  --chart-zone-expensive: #3c2d27;  /* terracotta wash over --surface, ~15% */
   --chart-now-line: var(--now-marker);
   --chart-price-line: var(--data);
   --chart-soc: var(--good);        /* battery = state = sage */
@@ -53,12 +55,12 @@
 
   /* SoC bar — the FILL is sage (battery state); the charge-ahead extension
      stays caramel (the plan). Opaque mixes; glow tokens transparent by rule. */
-  --soc-zone-rest: #3b3227;
+  --soc-zone-rest: #2b2b29;        /* neutral field-toned backdrop — no hue */
   --soc-zone-rest-border: rgba(255, 255, 255, 0.05);
-  --soc-zone-range: #58452f;
+  --soc-zone-range: #403930;        /* caramel wash over --field, ~12% — the goal range */
   --soc-zone-range-border: rgba(242, 178, 106, 0.40);
-  --soc-below-stripe-a: #7a4a31;
-  --soc-below-stripe-b: #b26a48;
+  --soc-below-stripe-a: #7f503f;    /* terracotta stripe over --field */
+  --soc-below-stripe-b: #a5614a;
   --soc-below-border: rgba(233, 128, 92, 0.45);
   --soc-fill-from: #9cbf6e;
   --soc-fill-glow: transparent;
@@ -66,7 +68,7 @@
   --soc-fill-above-glow: transparent;
   --soc-fill-below-from: #cc6e4b;
   --soc-fill-below-glow: transparent;
-  --soc-ext-bg: #6c5336;
+  --soc-ext-bg: #5b4b39;            /* caramel wash over --field — the plan ahead */
   --soc-flow-mid: rgba(242, 178, 106, 0.45);
 
   /* Type */

@@ -1,6 +1,19 @@
 {
   "iterations": [
     {
+      "id": "revision-m",
+      "label": "Revision M — neutral chrome (true greyscale), warmth confined to the earth triad",
+      "date": "2026-07-05",
+      "shots": [
+        {
+          "page": "foundations",
+          "file": "revision-m/foundations-desktop.png",
+          "viewport": "desktop",
+          "mockup": "foundations.html"
+        }
+      ]
+    },
+    {
       "id": "revision-k",
       "label": "Revision K — lighter distinct palette, sage state everywhere, Today strip",
       "date": "2026-07-04",
@@ -1038,5 +1051,5 @@
       ]
     }
   ],
-  "latest": "revision-l"
+  "latest": "revision-m"
 }
