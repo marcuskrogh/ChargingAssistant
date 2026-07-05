@@ -687,7 +687,7 @@ class HaChargingAssistantPanel extends HTMLElement {
       || (systemEnabled && priceForecast.length === 0 && priceNow == null);
 
     if (noPriceData) return 'no-price-data';
-    if (state.car_reachable === false) return 'car-offline';
+    if (state.car_online === false || state.car_reachable === false) return 'car-offline';
     if (!pluggedIn) return 'not-plugged-in';
     return 'ok';
   }

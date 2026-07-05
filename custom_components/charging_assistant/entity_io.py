@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, List, Optional
+from datetime import datetime, timezone
+from typing import Any, List, Optional, Tuple
 
 import numpy as np
 
 from homeassistant.core import HomeAssistant
+
+from .const import DEFAULT_CAR_TELEMETRY_STALE_SECONDS
 
 from .electricity_price import extract_currency
 
@@ -22,6 +25,8 @@ class EntityIO:
         *,
         soc_sensor: str = "",
         car_connected_sensor: str = "",
+        at_home_sensor: str = "",
+        car_online_sensor: str = "",
         charger_entity: str = "",
         price_entity: str = "",
         price_net_tariff: float = 0.0,
@@ -32,6 +37,8 @@ class EntityIO:
         self.hass = hass
         self.soc_sensor = soc_sensor
         self.car_connected_sensor = car_connected_sensor
+        self.at_home_sensor = at_home_sensor
+        self.car_online_sensor = car_online_sensor
         self.charger_entity = charger_entity
         self.price_entity = price_entity
         self.price_net_tariff = price_net_tariff
@@ -57,19 +64,93 @@ class EntityIO:
             return manual_soc_pct
         return current_soc_pct
 
-    def is_car_reachable(self, *, manual_soc_pct: Optional[float]) -> bool:
-        """True when SoC is available from a sensor or manual override."""
+    def is_car_reachable(
+        self,
+        *,
+        manual_soc_pct: Optional[float],
+        stale_seconds: Optional[float] = None,
+    ) -> bool:
+        """True when live car telemetry is available."""
         if manual_soc_pct is not None:
             return True
-        if self.soc_sensor:
-            state = self.hass.states.get(self.soc_sensor)
-            if state is not None and state.state not in ("unknown", "unavailable"):
-                try:
-                    float(state.state)
-                    return True
-                except (ValueError, TypeError):
-                    pass
-        return False
+        online = self.read_car_online()
+        if online is not None:
+            return online
+        threshold = (
+            float(stale_seconds)
+            if stale_seconds is not None
+            else float(DEFAULT_CAR_TELEMETRY_STALE_SECONDS)
+        )
+        soc = self.read_soc_telemetry(stale_seconds=threshold, now=datetime.now(timezone.utc))
+        return soc is not None and soc[2]
+
+    def read_car_online(self) -> Optional[bool]:
+        """Read optional explicit car connectivity sensor, or None when unconfigured."""
+        if not self.car_online_sensor:
+            return None
+        return self._read_binary_state(self.car_online_sensor)
+
+    def read_at_home(self) -> Optional[bool]:
+        """Read at-home from a binary_sensor (on=home) or device_tracker (home=home)."""
+        if not self.at_home_sensor:
+            return None
+        state = self.hass.states.get(self.at_home_sensor)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        domain = self.at_home_sensor.split(".")[0]
+        if domain == "binary_sensor":
+            return state.state == "on"
+        if domain == "device_tracker":
+            return state.state == "home"
+        return state.state == "on"
+
+    def read_soc_telemetry(
+        self,
+        *,
+        stale_seconds: float,
+        now: datetime,
+    ) -> Optional[Tuple[float, datetime, bool]]:
+        """Return (soc_pct, last_seen, fresh) when a SoC sensor exists."""
+        if not self.soc_sensor:
+            return None
+        state = self.hass.states.get(self.soc_sensor)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        try:
+            soc = float(np.clip(float(state.state), 0.0, 100.0))
+        except (ValueError, TypeError):
+            return None
+        last_seen = getattr(state, "last_updated", None) or getattr(state, "last_changed", None)
+        if last_seen is None:
+            return soc, None, True
+        if last_seen.tzinfo is None:
+            last_seen = last_seen.replace(tzinfo=timezone.utc)
+        now_cmp = now if now.tzinfo is not None else now.replace(tzinfo=timezone.utc)
+        age = (now_cmp - last_seen.astimezone(now_cmp.tzinfo)).total_seconds()
+        return soc, last_seen, age <= stale_seconds
+
+    def read_charger_active(self) -> Optional[bool]:
+        """Return whether the charger entity reports active output, when readable."""
+        if not self.charger_entity:
+            return None
+        state = self.hass.states.get(self.charger_entity)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        domain = self.charger_entity.split(".")[0]
+        if domain == "switch":
+            return state.state == "on"
+        if domain in ("number", "input_number"):
+            try:
+                return float(state.state) > 0.05
+            except (ValueError, TypeError):
+                return None
+        return None
+
+    def _read_binary_state(self, entity_id: str) -> Optional[bool]:
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        return state.state == "on"
 
     def read_car_connected(self, *, last_known: bool) -> bool:
         """Read car-connected binary sensor. Assumes connected when no sensor is configured."""
@@ -155,6 +236,8 @@ class EntityIO:
         *,
         soc_sensor: Optional[str] = None,
         car_connected_sensor: Optional[str] = None,
+        at_home_sensor: Optional[str] = None,
+        car_online_sensor: Optional[str] = None,
         charger_entity: Optional[str] = None,
         price_entity: Optional[str] = None,
         price_net_tariff: Optional[float] = None,
@@ -167,6 +250,10 @@ class EntityIO:
             self.soc_sensor = soc_sensor
         if car_connected_sensor is not None:
             self.car_connected_sensor = car_connected_sensor
+        if at_home_sensor is not None:
+            self.at_home_sensor = at_home_sensor
+        if car_online_sensor is not None:
+            self.car_online_sensor = car_online_sensor
         if charger_entity is not None:
             self.charger_entity = charger_entity
         if price_entity is not None:

@@ -29,6 +29,9 @@ from .const import (
     ATTR_SYSTEM_ENABLED,
     CONF_BATTERY_CAPACITY,
     CONF_CAR_CONNECTED_SENSOR,
+    CONF_AT_HOME_SENSOR,
+    CONF_CAR_ONLINE_SENSOR,
+    CONF_CAR_TELEMETRY_STALE_SECONDS,
     CHARGER_TYPE_MAX_POWER_KW,
     CONF_CHARGE_EFFICIENCY,
     CONF_CHARGER_ENTITY,
@@ -77,6 +80,7 @@ from .const import (
     DEFAULT_CURRENCY,
     DEFAULT_PRICE_SPOT_SURCHARGE,
     DEFAULT_SMART_CHARGING_ENABLED,
+    DEFAULT_CAR_TELEMETRY_STALE_SECONDS,
     DEFAULT_TARGET_SOC,
     DEFAULT_UPDATE_INTERVAL,
     HISTORY_BUFFER_SIZE,
@@ -146,6 +150,11 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._charger_entity: str = str(_get(CONF_CHARGER_ENTITY, ""))
         self._soc_sensor: str = str(_get(CONF_SOC_SENSOR, ""))
         self._car_connected_sensor: str = str(_get(CONF_CAR_CONNECTED_SENSOR, ""))
+        self._at_home_sensor: str = str(_get(CONF_AT_HOME_SENSOR, ""))
+        self._car_online_sensor: str = str(_get(CONF_CAR_ONLINE_SENSOR, ""))
+        self._car_telemetry_stale_seconds: int = int(
+            _get(CONF_CAR_TELEMETRY_STALE_SECONDS, DEFAULT_CAR_TELEMETRY_STALE_SECONDS)
+        )
         self._price_entity: str = str(_get(CONF_PRICE_ENTITY, ""))
         self._price_net_tariff: float = float(_get(CONF_PRICE_NET_TARIFF, DEFAULT_PRICE_NET_TARIFF))
         self._price_spot_surcharge: float = float(_get(CONF_PRICE_SPOT_SURCHARGE, DEFAULT_PRICE_SPOT_SURCHARGE))
@@ -225,6 +234,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             hass,
             soc_sensor=self._soc_sensor,
             car_connected_sensor=self._car_connected_sensor,
+            at_home_sensor=self._at_home_sensor,
+            car_online_sensor=self._car_online_sensor,
             charger_entity=self._charger_entity,
             price_entity=self._price_entity,
             price_net_tariff=self._price_net_tariff,
@@ -606,7 +617,10 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         )
 
     def _is_car_reachable(self) -> bool:
-        return self._entities.is_car_reachable(manual_soc_pct=self._manual_soc_pct)
+        return self._entities.is_car_reachable(
+            manual_soc_pct=self._manual_soc_pct,
+            stale_seconds=float(self._car_telemetry_stale_seconds),
+        )
 
     def _read_car_connected(self) -> bool:
         return self._entities.read_car_connected(last_known=self._car_connected)

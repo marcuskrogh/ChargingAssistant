@@ -172,12 +172,39 @@ function buildPlanSummary(state, plan) {
 // ── System status bar (animated connection & activity indicators) ───────────
 
 function computeStatusBarModel(state, kpis) {
+  const advisory      = Boolean(state.advisory_mode);
+  const systemEnabled = kpis.systemEnabled;
+  const hasBackendStatus = state.plug_status && state.location_status
+    && state.telemetry_status && state.activity_status;
+
+  if (hasBackendStatus) {
+    const plugTone = state.plug_status.tone || 'neutral';
+    const locTone = state.location_status.tone || 'neutral';
+    const telTone = state.telemetry_status.tone || 'neutral';
+    const actTone = state.activity_status.tone || 'neutral';
+
+    let barTone = 'neutral';
+    if (actTone === 'charging') barTone = 'charging';
+    else if (actTone === 'warn' || plugTone === 'warn') barTone = 'warn';
+    else if (actTone === 'live' && kpis.pluggedIn && systemEnabled && kpis.carReachable) {
+      barTone = 'live';
+    }
+
+    return {
+      barTone,
+      indicators: [
+        { key: 'plug', ...state.plug_status, tone: plugTone },
+        { key: 'location', ...state.location_status, tone: locTone },
+        { key: 'car', ...state.telemetry_status, tone: telTone },
+        { key: 'activity', ...state.activity_status, tone: actTone },
+      ],
+    };
+  }
+
   const pluggedIn     = kpis.pluggedIn;
   const carReachable  = kpis.carReachable;
-  const advisory      = Boolean(state.advisory_mode);
   const isCharging    = kpis.isCharging;
   const forceCharging = kpis.forceCharging;
-  const systemEnabled = kpis.systemEnabled;
 
   let barTone = 'neutral';
   if (isCharging || forceCharging) barTone = 'charging';
@@ -193,9 +220,9 @@ function computeStatusBarModel(state, kpis) {
     },
     {
       key: 'location',
-      label: pluggedIn ? 'At charger' : 'Away',
-      detail: pluggedIn ? 'Home charger' : 'Not at charger',
-      tone: pluggedIn ? 'ok' : 'neutral',
+      label: kpis.atCharger ? 'At charger' : (kpis.atHome ? 'At home' : 'Away'),
+      detail: kpis.atCharger ? 'Home charger' : (kpis.atHome ? 'Not plugged in' : 'Not at charger'),
+      tone: kpis.atCharger ? 'ok' : (kpis.atHome ? 'warn' : 'neutral'),
     },
     {
       key: 'car',
@@ -450,7 +477,9 @@ function computeMode(state, kpis, plan) {
     else modeDetail = 'Waiting for the cheapest charging window';
   }
 
-  if (kpis.pluggedIn && !kpis.carReachable) modeDetail += ' · car offline';
+  if (kpis.pluggedIn && !kpis.carReachable) {
+    modeDetail += kpis.atHome === false ? ' · car away' : ' · car offline';
+  }
 
   return { modeClass, modeLabel, modeDetail };
 }

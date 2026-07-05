@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 import types
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -90,6 +91,47 @@ def test_read_car_connected_uses_last_known_when_unavailable(hass):
     hass.states.get.return_value = _state("binary_sensor.plug", "unavailable")
     io = EntityIO(hass, car_connected_sensor="binary_sensor.plug")
     assert io.read_car_connected(last_known=True) is True
+
+
+def test_read_at_home_device_tracker(hass):
+    hass.states.get.return_value = _state("device_tracker.ev", "home")
+    io = EntityIO(hass, at_home_sensor="device_tracker.ev")
+    assert io.read_at_home() is True
+
+
+def test_read_soc_telemetry_freshness(hass):
+    now = datetime.now(timezone.utc)
+    hass.states.get.return_value = MagicMock(
+        entity_id="sensor.ev_soc",
+        state="72",
+        attributes={},
+        last_updated=now - timedelta(minutes=5),
+        last_changed=now - timedelta(minutes=5),
+    )
+    io = EntityIO(hass, soc_sensor="sensor.ev_soc")
+    result = io.read_soc_telemetry(stale_seconds=1800, now=now)
+    assert result is not None
+    assert result[0] == 72.0
+    assert result[2] is True
+
+
+def test_is_car_reachable_false_when_soc_stale(hass):
+    now = datetime.now(timezone.utc)
+    hass.states.get.return_value = MagicMock(
+        entity_id="sensor.ev_soc",
+        state="72",
+        attributes={},
+        last_updated=now - timedelta(hours=3),
+        last_changed=now - timedelta(hours=3),
+    )
+    io = EntityIO(hass, soc_sensor="sensor.ev_soc")
+    assert io.is_car_reachable(manual_soc_pct=None, stale_seconds=1800) is False
+
+
+def test_read_charger_active_switch(hass):
+    hass.states.get.return_value = _state("switch.ev_charger", "on")
+    io = EntityIO(hass, charger_entity="switch.ev_charger")
+    assert io.read_charger_active() is True
 
 
 def test_read_presence_sample_returns_none_without_sensor(hass):
