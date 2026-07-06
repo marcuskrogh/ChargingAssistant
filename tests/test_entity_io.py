@@ -160,6 +160,23 @@ def test_read_car_link_unavailable_is_offline(hass):
     assert link.detail == "Not connected"
 
 
+def test_read_car_link_on_stays_online_when_timestamp_old(hass):
+    """Template link sensors stay on without bumping last_updated while in range."""
+    now = datetime.now(timezone.utc)
+    hass.states.get.return_value = MagicMock(
+        entity_id="binary_sensor.model_y_telemetry_link",
+        state="on",
+        attributes={},
+        last_updated=now - timedelta(hours=2),
+        last_changed=now - timedelta(hours=2),
+    )
+    io = EntityIO(hass, car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link")
+    link = io.read_car_link(stale_seconds=1800, now=now)
+    assert link is not None
+    assert link.online is True
+    assert link.detail == "Connected"
+
+
 def test_read_presence_sample_returns_none_without_sensor(hass):
     io = EntityIO(hass)
     assert io.read_presence_sample() is None

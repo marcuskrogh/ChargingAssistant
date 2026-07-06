@@ -106,20 +106,25 @@ Configure the resulting entity under **Configuration → Sensors & Entities → 
 
 ### Tesla Bluetooth (HACS `tesla_ble`)
 
-The integration exposes a **BLE Signal** diagnostic (`sensor.*_ble_signal`) that becomes `unavailable` when the car leaves Bluetooth range:
+The integration exposes a **BLE Signal** diagnostic (`sensor.*_ble_signal`) that becomes `unavailable` when the car leaves Bluetooth range. Use a **trigger** template so the link sensor re-evaluates whenever the BLE signal updates (a plain state template only changes `last_updated` when the binary flips on/off, which can leave it stuck `on` for hours while still in range):
 
 ```yaml
 # configuration.yaml (or packages/ev.yaml)
 template:
-  - binary_sensor:
+  - trigger:
+      - platform: state
+        entity_id: sensor.model_y_ble_signal
+    binary_sensor:
       - name: "Model Y Telemetry Link"
         unique_id: model_y_telemetry_link
         device_class: connectivity
         state: >
-          {{ states('sensor.model_y_ble_signal') not in ['unavailable', 'unknown', 'none'] }}
+          {{ trigger.to_state.state not in ['unavailable', 'unknown', 'none'] }}
 ```
 
 Replace `sensor.model_y_ble_signal` with your BLE Signal entity from Developer Tools.
+
+Charging Assistant trusts the link sensor's `on`/`off` state directly — it does not apply a separate staleness timeout to that entity. Encode freshness in the template when your upstream signal can freeze while still reporting `on`.
 
 ### Generic: SoC freshness fallback
 

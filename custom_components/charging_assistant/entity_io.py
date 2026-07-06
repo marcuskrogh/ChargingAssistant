@@ -126,15 +126,12 @@ class EntityIO:
         if state is None or state.state in ("unknown", "unavailable"):
             return CarLinkSnapshot(online=False, detail="Not connected")
 
-        stale_age_s = self._entity_age_seconds(state, now)
-        if stale_age_s is not None and stale_age_s > stale_seconds:
-            return CarLinkSnapshot(
-                online=False,
-                detail="Link stale",
-                stale_age_s=stale_age_s,
-            )
-
+        # Trust the configured link sensor's on/off state. Template binary_sensors
+        # only bump last_updated when the computed state changes, so a car that
+        # stays in range can read "on" for hours while last_updated looks stale.
+        # Encode freshness in the template itself when needed (see README).
         online = state.state == "on"
+        stale_age_s = self._entity_age_seconds(state, now)
         return CarLinkSnapshot(
             online=online,
             detail="Connected" if online else "Not connected",

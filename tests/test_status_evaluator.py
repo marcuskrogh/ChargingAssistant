@@ -167,6 +167,34 @@ def test_telemetry_link_binary_online():
     assert telemetry.detail == "Connected"
 
 
+def test_telemetry_link_on_not_stale_when_timestamp_old():
+    now = datetime.now(timezone.utc)
+    entities = _entities(
+        car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link",
+        states={
+            "binary_sensor.model_y_telemetry_link": _state(
+                "binary_sensor.model_y_telemetry_link",
+                "on",
+                last_updated=now - timedelta(hours=2),
+            ),
+            "sensor.ev_soc": _state(
+                "sensor.ev_soc",
+                "72",
+                last_updated=now - timedelta(hours=2),
+            ),
+        },
+    )
+    telemetry = evaluate_telemetry_status(
+        entities,
+        manual_soc_pct=None,
+        now=now,
+        stale_seconds=1800,
+    )
+    assert telemetry.online is True
+    assert telemetry.source == "link_sensor"
+    assert telemetry.detail == "Connected"
+
+
 def test_telemetry_link_unavailable_not_fooled_by_stale_soc():
     now = datetime.now(timezone.utc)
     entities = _entities(
