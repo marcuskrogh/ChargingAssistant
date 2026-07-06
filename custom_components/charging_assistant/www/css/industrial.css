@@ -1846,38 +1846,20 @@ input[type="checkbox"].toggle:checked::after {
   border-radius: 2px;
 }
 
-.chart-legend__swatch--line {
-  width: 16px;
-  height: 0;
-  border-top: 2px solid var(--chart-price-line);
-}
-
-.chart-legend__swatch--charging {
+/* Price Forecast bar-chart legend swatches — match the actual bar fills
+   (muted neutral bar / solid accent bar for charging-plan windows). */
+.chart-legend__swatch--price-bar {
   width: 14px;
   height: 10px;
-  background: var(--chart-charging-highlight);
-  border: 1px solid rgba(0, 212, 170, 0.5);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
 }
 
-.chart-legend__swatch--zone-cheap {
-  width: 10px;
+.chart-legend__swatch--price-bar-accent {
+  width: 14px;
   height: 10px;
-  background: var(--chart-zone-cheap);
-  border: 1px solid rgba(0, 212, 170, 0.6);
-}
-
-.chart-legend__swatch--zone-normal {
-  width: 10px;
-  height: 10px;
-  background: var(--chart-zone-normal);
-  border: 1px solid rgba(201, 162, 39, 0.6);
-}
-
-.chart-legend__swatch--zone-expensive {
-  width: 10px;
-  height: 10px;
-  background: var(--chart-zone-expensive);
-  border: 1px solid rgba(199, 92, 92, 0.6);
+  background: var(--accent);
+  border: 1px solid var(--accent);
 }
 
 /* Responsive SVG charts — width tracks the card; height is fixed per chart
