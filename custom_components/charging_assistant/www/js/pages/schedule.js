@@ -5,6 +5,7 @@
 
 import { scheduleDayIndex, combineDateAndTime } from '../chart-helpers.js';
 import { dateStrFromDate, showToast } from '../utils.js';
+import { withPreservedScroll } from '../scroll-preserve.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -911,6 +912,31 @@ export async function renderSchedule(container, state, conn, options = {}) {
     });
   }
 
+  function skipsEqual(a, b) {
+    try {
+      return JSON.stringify(a) === JSON.stringify(b);
+    } catch {
+      return false;
+    }
+  }
+
+  function patchTimeline() {
+    const timeline = container.querySelector('.sch-timeline');
+    if (!timeline) {
+      redraw();
+      return;
+    }
+    withPreservedScroll(container, () => {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = buildTimelineHtml(schedules, scheduleSkips, defaultTargetSoc);
+      const fresh = wrap.firstElementChild;
+      if (fresh) {
+        timeline.replaceWith(fresh);
+        wireTimelineClicks();
+      }
+    });
+  }
+
   function redraw() {
     const departures = schedulesByType(schedules, 'departure');
     const aways = schedulesByType(schedules, 'away');
@@ -1001,10 +1027,10 @@ export async function renderSchedule(container, state, conn, options = {}) {
   return {
     update(newState) {
       if (configOpen || learnedOpen) return;
-      if (Array.isArray(newState?.schedule_skips)) {
-        scheduleSkips = newState.schedule_skips;
-        redraw();
-      }
+      if (!Array.isArray(newState?.schedule_skips)) return;
+      if (skipsEqual(scheduleSkips, newState.schedule_skips)) return;
+      scheduleSkips = newState.schedule_skips;
+      patchTimeline();
     },
   };
 }
