@@ -4,6 +4,7 @@
 
 import { currencySymbol, forecastAnchorMs } from './utils.js';
 import {
+  CHART_BASE_W,
   CHART_FONT,
   CHART_GRID_COLOR,
   CHART_TICK_COLOR,
@@ -152,6 +153,7 @@ export function buildUnifiedTimeline(state, kpis = null, plan = null, opts = {})
     plots = 'both',
     idPrefix = 'ov',
     emptyMessage = 'No forecast data yet. Waiting for the next update cycle…',
+    chartW = CHART_BASE_W,
   } = opts;
   const priceOnly = plots === 'price';
   if (!kpis) {
@@ -224,7 +226,7 @@ export function buildUnifiedTimeline(state, kpis = null, plan = null, opts = {})
   const domainEndMs   = forecastEndMs;
 
   // ── Shared geometry (both plots use the same x mapping) ────────────────
-  const W = 620, padL = 44, padR = 14;
+  const W = Math.max(280, Math.round(chartW)), padL = 44, padR = 14;
   const plotL = padL, plotR = W - padR;
   const span = (domainEndMs - domainStartMs) || 1;
   function xOf(ms) {
@@ -333,7 +335,8 @@ export function buildUnifiedTimeline(state, kpis = null, plan = null, opts = {})
 
   const pricePlotSvg = hasPrice
     ? `<svg class="chart-svg chart-svg--price ov-timeline-price" viewBox="0 0 ${W} ${PH}"
-           xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+           xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
+           style="height:${PH}px">
         ${priceClipDef}${priceLayers}
       </svg>`
     : '';
@@ -427,7 +430,8 @@ export function buildUnifiedTimeline(state, kpis = null, plan = null, opts = {})
     ${socGridlines}${socNowMarker}${socDepMarkers}${refLines}${socLines}${socXAxis}`;
 
   socPlotSvg = `<svg class="chart-svg chart-svg--soc ov-timeline-soc" viewBox="0 0 ${W} ${SH}"
-           xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+           xmlns="http://www.w3.org/2000/svg" aria-hidden="true"
+           style="height:${SH}px">
         ${socClipDef}${socLayers}
       </svg>`;
   }

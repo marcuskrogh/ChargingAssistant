@@ -17,6 +17,7 @@ import {
   computeDailySavings,
   buildUnifiedTimeline,
   cheapestWindowStartMs,
+  paintResponsiveTimeline,
 } from '../chart-helpers.js';
 
 // ── Banners (Tier 0 — one strip only) ──────────────────────────────────────
@@ -727,6 +728,17 @@ function buildSessionCard(state, kpis, plan) {
 
 // ── Main render ────────────────────────────────────────────────────────────
 
+let unwireOverviewTimeline = null;
+
+function wireOverviewTimeline(mainSlot, state, kpis, plan) {
+  unwireOverviewTimeline?.();
+  const host = mainSlot?.querySelector('.ov-timeline-host');
+  if (!host) return;
+  unwireOverviewTimeline = paintResponsiveTimeline(host, (chartW) =>
+    buildUnifiedTimeline(state, kpis, plan, { chartW }),
+  );
+}
+
 function buildOverviewMainHtml(state, kpis, conn, plan) {
   return `
     ${buildBanners(state)}
@@ -735,7 +747,7 @@ function buildOverviewMainHtml(state, kpis, conn, plan) {
 
     <div class="card card--named ov-timeline-card" style="margin-bottom:16px;">
       ${buildCardNameHtml('Charging Plan')}
-      <div class="card-body">${buildUnifiedTimeline(state, kpis, plan)}</div>
+      <div class="card-body ov-timeline-host"></div>
     </div>
 
     ${buildPlanSummary(state, plan)}
@@ -877,6 +889,7 @@ function updateOverview(container, state, conn) {
   const sessionOpen = mainSlot.querySelector('#session-details-panel')?.style.display === 'block';
 
   mainSlot.innerHTML = buildOverviewMainHtml(state, kpis, conn, plan);
+  wireOverviewTimeline(mainSlot, state, kpis, plan);
 
   if (depFormOpen) {
     const newForm = mainSlot.querySelector('#departure-form');
@@ -919,6 +932,8 @@ function mountOverview(container, state, conn) {
 
   settleStatusBarEnter(container.querySelector('#ov-status-slot .ov-status-bar'));
 
+  wireOverviewTimeline(container.querySelector('#ov-main-slot'), state, kpis, plan);
+
   const refresh = async () => {
     const newState = await conn.getState();
     updateOverview(container, newState, conn);
@@ -928,6 +943,10 @@ function mountOverview(container, state, conn) {
   return {
     update(newState) {
       updateOverview(container, newState, conn);
+    },
+    destroy() {
+      unwireOverviewTimeline?.();
+      unwireOverviewTimeline = null;
     },
   };
 }
@@ -949,6 +968,10 @@ export function renderOverview(container, state, conn) {
     return {
       update(newState) {
         updateOverview(container, newState, conn);
+      },
+      destroy() {
+        unwireOverviewTimeline?.();
+        unwireOverviewTimeline = null;
       },
     };
   }

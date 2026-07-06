@@ -2,17 +2,78 @@
  * chart-primitives.js — SVG chart building blocks and forecast helpers.
  */
 
+/** Default unified-timeline width (viewBox units) when no container is measured. */
+export const CHART_BASE_W = 620;
+
 /**
- * Chart label font sizes (viewBox units — these scale with the rendered SVG).
+ * Measure the pixel width available for a chart inside a card or timeline host.
+ * @param {Element|null|undefined} anchorEl
+ * @param {number} [fallback]
+ * @returns {number}
+ */
+export function measureChartWidth(anchorEl, fallback = CHART_BASE_W) {
+  const host = anchorEl?.closest?.('.card-body')
+    || anchorEl?.closest?.('.ov-timeline-stack')
+    || anchorEl?.parentElement;
+  if (!host) return fallback;
+  const w = host.clientWidth;
+  return w > 0 ? w : fallback;
+}
+
+/**
+ * Paint a timeline (or other chart block) at the container's pixel width while
+ * keeping the viewBox height fixed so axis text does not scale with width.
  *
- * Design target: visual parity with Heating's Chart.js plots, which render axis
- * ticks/legend at ~10px. Our SVG charts declare a viewBox (W≈560–580) and render
- * at the card's content width, so the browser scales every unit by
- * (renderedWidth / W). On a typical card (~500–540px wide) that scale is ~0.9,
- * so a viewBox font-size of 11 renders at ~10px — matching Heating. We therefore
- * size everything around 11 rather than forcing a literal 10 (which would render
- * ~9px and look too small once scaled), and reserve a slightly larger value for
- * the "NOW" label so it stays legible above the plot.
+ * @param {Element|null|undefined} hostEl - element whose innerHTML is replaced
+ * @param {(chartW: number) => string} buildHtml
+ * @param {{ minW?: number }} [opts]
+ * @returns {() => void} disconnect (ResizeObserver / resize listener)
+ */
+export function paintResponsiveTimeline(hostEl, buildHtml, { minW = 280 } = {}) {
+  if (!hostEl || typeof buildHtml !== 'function') return () => {};
+
+  let lastW = 0;
+  let raf = 0;
+
+  const paint = () => {
+    if (typeof requestAnimationFrame === 'undefined') {
+      const w = Math.max(minW, Math.round(measureChartWidth(hostEl)));
+      hostEl.innerHTML = buildHtml(w);
+      lastW = w;
+      return;
+    }
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const w = Math.max(minW, Math.round(measureChartWidth(hostEl)));
+      if (lastW > 0 && Math.abs(w - lastW) < 2) return;
+      lastW = w;
+      hostEl.innerHTML = buildHtml(w);
+    });
+  };
+
+  paint();
+
+  let ro;
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(paint);
+    ro.observe(hostEl);
+  } else if (typeof window !== 'undefined') {
+    window.addEventListener('resize', paint);
+  }
+
+  return () => {
+    cancelAnimationFrame(raf);
+    ro?.disconnect();
+    if (typeof window !== 'undefined') window.removeEventListener('resize', paint);
+  };
+}
+
+/**
+ * Chart label font sizes (viewBox units).
+ *
+ * Unified timeline charts set viewBox width to the measured pixel width and a
+ * fixed pixel height (matching viewBox H), so rendered scale is ~1:1 and these
+ * sizes land near 10–11px on screen — parity with Heating's Chart.js ticks.
  *
  * Numeric ticks/values use JetBrains Mono (var(--font-mono)); plain labels use
  * the sans family inherited via `.chart-svg text`.

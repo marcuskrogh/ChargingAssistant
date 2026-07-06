@@ -13,7 +13,7 @@
  */
 
 import { formatPrice, formatEnergy, currencySymbol, showToast } from '../utils.js';
-import { buildUnifiedTimeline, computePlanKpis } from '../chart-helpers.js';
+import { buildUnifiedTimeline, computePlanKpis, paintResponsiveTimeline } from '../chart-helpers.js';
 import { setPanelHash } from '../panel-hash.js';
 
 // ── Field definitions ──────────────────────────────────────────────────────
@@ -65,6 +65,8 @@ const FIELDS = [
 
 // ── Effect view: plan charts ────────────────────────────────────────────────
 
+const TUNING_TIMELINE_EMPTY = 'No forecast data yet. Save parameters, then Recalculate to compute a plan.';
+
 function buildEffectPanel(state) {
   return `
     <div class="card" style="margin-top:16px;">
@@ -76,10 +78,7 @@ function buildEffectPanel(state) {
         <p style="font-size:11px;color:#9aa0a8;margin:0 0 12px;">
           Save parameters, then Recalculate to see the effect on the plan below.
         </p>
-        <div id="tuning-effect-charts">${buildUnifiedTimeline(state, null, null, {
-          idPrefix: 'tn',
-          emptyMessage: 'No forecast data yet. Save parameters, then Recalculate to compute a plan.',
-        })}</div>
+        <div id="tuning-effect-charts"></div>
       </div>
     </div>
   `;
@@ -258,6 +257,21 @@ function buildActiveValuesHtml(state) {
 export async function renderTuning(container, state, conn) {
   container.innerHTML = `<div class="loading">Loading configuration...</div>`;
 
+  let unwireEffectCharts = null;
+
+  function wireEffectCharts(currentState) {
+    unwireEffectCharts?.();
+    const host = container.querySelector('#tuning-effect-charts');
+    if (!host) return;
+    unwireEffectCharts = paintResponsiveTimeline(host, (chartW) =>
+      buildUnifiedTimeline(currentState, null, null, {
+        idPrefix: 'tn',
+        chartW,
+        emptyMessage: TUNING_TIMELINE_EMPTY,
+      }),
+    );
+  }
+
   let config = {};
   try {
     config = (await conn.getConfig()) || {};
@@ -335,6 +349,7 @@ export async function renderTuning(container, state, conn) {
     if (section) {
       section.innerHTML = `${buildEffectPanel(state)}${buildModelEffectsPanel(state, config)}`;
       wireConfigLink();
+      wireEffectCharts(state);
     }
   }
 
@@ -364,6 +379,7 @@ export async function renderTuning(container, state, conn) {
   // ── Wire events ──────────────────────────────────────────────────────────
 
   wireConfigLink();
+  wireEffectCharts(state);
 
   const form = container.querySelector('#tuning-form');
   form?.addEventListener('submit', async (e) => {
@@ -423,5 +439,11 @@ export async function renderTuning(container, state, conn) {
     }
   });
 
-  return { update: updateReadOnlyPanels };
+  return {
+    update: updateReadOnlyPanels,
+    destroy() {
+      unwireEffectCharts?.();
+      unwireEffectCharts = null;
+    },
+  };
 }

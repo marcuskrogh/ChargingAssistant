@@ -4,7 +4,12 @@
  */
 
 import { formatPrice, formatTime, currencySymbol, priceCurrencyLabel, forecastAnchorMs } from '../utils.js';
-import { buildPriceChartLegend, buildUnifiedTimeline, cheapestWindowStartMs } from '../chart-helpers.js';
+import {
+  buildPriceChartLegend,
+  buildUnifiedTimeline,
+  cheapestWindowStartMs,
+  paintResponsiveTimeline,
+} from '../chart-helpers.js';
 import { buildPriceKpiCard } from '../ui-kpi.js';
 import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
 import { createFullRenderPage } from '../page-base.js';
@@ -15,21 +20,47 @@ import { createFullRenderPage } from '../page-base.js';
 // the NOW marker, zone bands, charging bands, away/scheduled periods and
 // departure markers, all in the same colours.
 
-function buildPriceChart(state, validPrices) {
-  if (validPrices.length === 0) return '<p style="color:#6b7280;font-size:12px;">No price data.</p>';
+function buildPriceChartHtml(state, chartW) {
   return `
     ${buildPriceChartLegend()}
-    ${buildUnifiedTimeline(state, null, null, { plots: 'price', idPrefix: 'pf' })}
+    ${buildUnifiedTimeline(state, null, null, { plots: 'price', idPrefix: 'pf', chartW })}
   `;
 }
 
 // ── Main render ────────────────────────────────────────────────────────────
 
+let unwirePriceForecastCharts = null;
+
+function wirePriceForecastChart(container, state) {
+  unwirePriceForecastCharts?.();
+  const host = container.querySelector('.pf-chart-host');
+  if (!host) {
+    unwirePriceForecastCharts = null;
+    return;
+  }
+  unwirePriceForecastCharts = paintResponsiveTimeline(host, (chartW) =>
+    buildPriceChartHtml(state, chartW),
+  );
+}
+
 export function renderPriceForecast(container, state, conn) {
-  return createFullRenderPage(container, state, conn, renderInto);
+  const page = createFullRenderPage(container, state, conn, renderInto);
+  return {
+    update(newState) {
+      page.update(newState);
+    },
+    destroy() {
+      unwirePriceForecastCharts?.();
+      unwirePriceForecastCharts = null;
+      page.destroy();
+    },
+  };
 }
 
 function renderInto(container, state, conn) {
+  unwirePriceForecastCharts?.();
+  unwirePriceForecastCharts = null;
+
   const currency      = currencySymbol(state);
   const prices        = Array.isArray(state.price_forecast) ? state.price_forecast.map(Number) : [];
   const validPrices   = prices.filter(v => !isNaN(v));
@@ -112,7 +143,9 @@ function renderInto(container, state, conn) {
         <span style="font-size:11px;color:#6b7280;">${validPrices.length} steps</span>
       </div>
       <div class="card-body">
-        ${buildPriceChart(state, validPrices)}
+        ${validPrices.length === 0
+    ? '<p style="color:#6b7280;font-size:12px;">No price data.</p>'
+    : '<div class="pf-chart-host"></div>'}
       </div>
     </div>
 
@@ -124,4 +157,6 @@ function renderInto(container, state, conn) {
       <div class="card-body">${windowsHtml}</div>
     </div>
   `;
+
+  wirePriceForecastChart(container, state);
 }
