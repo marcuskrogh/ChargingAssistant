@@ -68,6 +68,17 @@ def register_websocket_api(hass: HomeAssistant) -> None:
         )
 
     @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/get_month_comparison",
+        vol.Required("months"): [str],
+    })
+    @websocket_api.async_response
+    async def ws_get_month_comparison(hass, connection, msg):
+        await _run_coordinator_command(
+            hass, connection, msg, "month_comparison_failed",
+            lambda c, m: c.get_month_comparison(m["months"]),
+        )
+
+    @websocket_api.websocket_command({
         vol.Required("type"): "charging_assistant/set_departure",
         vol.Required("departure_time"): str,
         vol.Optional("target_soc", default=DEFAULT_TARGET_SOC): vol.Coerce(float),
@@ -328,6 +339,7 @@ def register_websocket_api(hass: HomeAssistant) -> None:
 
     websocket_api.async_register_command(hass, ws_get_state)
     websocket_api.async_register_command(hass, ws_get_statistics)
+    websocket_api.async_register_command(hass, ws_get_month_comparison)
     websocket_api.async_register_command(hass, ws_set_departure)
     websocket_api.async_register_command(hass, ws_set_smart_charging)
     websocket_api.async_register_command(hass, ws_get_config)

@@ -16,7 +16,11 @@ def storage_key(entry_id: str) -> str:
     return f"{DOMAIN}.history.{entry_id}"
 
 
-def normalize_history(raw: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def normalize_history(
+    raw: List[Dict[str, Any]],
+    *,
+    maxlen: int = HISTORY_BUFFER_SIZE,
+) -> List[Dict[str, Any]]:
     """Validate history points and trim to the in-memory buffer size."""
     result: List[Dict[str, Any]] = []
     for point in raw:
@@ -43,8 +47,8 @@ def normalize_history(raw: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             except (TypeError, ValueError):
                 pass
         result.append(entry)
-    if len(result) > HISTORY_BUFFER_SIZE:
-        result = result[-HISTORY_BUFFER_SIZE:]
+    if len(result) > maxlen:
+        result = result[-maxlen:]
     return result
 
 
@@ -54,7 +58,7 @@ class PlotHistoryStore:
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self._store = DebouncedJsonStore(hass, storage_key(entry_id))
 
-    async def async_load(self) -> List[Dict[str, Any]]:
+    async def async_load(self, *, maxlen: int = HISTORY_BUFFER_SIZE) -> List[Dict[str, Any]]:
         """Load stored history points, or return an empty list."""
         data = await self._store.async_load()
         if not data:
@@ -62,7 +66,7 @@ class PlotHistoryStore:
         history = data.get("history", [])
         if not isinstance(history, list):
             return []
-        return normalize_history(history)
+        return normalize_history(history, maxlen=maxlen)
 
     @callback
     def async_schedule_save(self, history: List[Dict[str, Any]]) -> None:

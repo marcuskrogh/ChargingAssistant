@@ -52,6 +52,19 @@ def test_accumulate_interval_tracks_energy_sessions_and_prices():
     assert bucket["price_samples"] == 1
 
 
+def test_period_bounds_last_7d_and_last_30d():
+    start_7d, end_7d = period_bounds("last_7d", NOW)
+    assert end_7d == NOW.astimezone()
+    assert (end_7d - start_7d) == timedelta(days=7)
+
+    start_30d, end_30d = period_bounds("last_30d", NOW)
+    assert (end_30d - start_30d) == timedelta(days=30)
+
+    start_mtd, end_mtd = period_bounds("month_to_date", NOW)
+    assert start_mtd.day == 1
+    assert end_mtd == NOW.astimezone()
+
+
 def test_period_bounds_last_24h():
     start, end = period_bounds("last_24h", NOW)
     assert end == NOW.astimezone()
@@ -79,6 +92,7 @@ def test_compute_all_period_stats_returns_all_keys():
         now=NOW,
         history=[],
         daily_rollups={},
+        monthly_rollups={},
         charge_efficiency=0.9,
         default_dt_s=1800,
         currency="EUR",
@@ -94,6 +108,9 @@ def test_compute_all_period_stats_returns_all_keys():
     assert stats["has_price_entity"] is True
     assert stats["available_months"] == []
     assert stats["calendar_months"] == {}
+    assert stats["years"] == []
+    assert stats["current_month"] == "2024-06"
+    assert stats["months_by_year"] == {}
 
 
 def test_rolling_periods_differ_with_multi_day_rollups():
@@ -163,6 +180,7 @@ def test_list_available_months_and_calendar_payload():
         now=NOW,
         history=[],
         daily_rollups=daily_rollups,
+        monthly_rollups={},
         charge_efficiency=1.0,
         default_dt_s=1800.0,
         currency="EUR",

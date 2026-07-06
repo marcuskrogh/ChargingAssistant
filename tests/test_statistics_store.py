@@ -67,11 +67,15 @@ async def test_daily_statistics_store_load_and_save():
     stats_store = DailyStatisticsStore(hass, "entry-1")
     stats_store._store = store
 
-    loaded = await stats_store.async_load()
-    assert loaded[recent_date]["charging_energy_kwh"] == 4.2
+    daily, monthly = await stats_store.async_load()
+    assert daily[recent_date]["charging_energy_kwh"] == 4.2
+    assert isinstance(monthly, dict)
 
-    stats_store.async_schedule_save(loaded)
+    stats_store.async_schedule_save(daily, monthly)
     store.async_schedule_save.assert_called_once()
 
-    await stats_store.async_save_now(loaded)
+    await stats_store.async_save_now(daily, monthly)
     store.async_save_now.assert_awaited_once()
+    saved = store.async_save_now.await_args.args[0]
+    assert "daily" in saved
+    assert "monthly" in saved

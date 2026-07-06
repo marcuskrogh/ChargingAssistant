@@ -116,8 +116,19 @@ DEFAULT_PLOT_FORECAST_HOURS = 24.0
 # ---------------------------------------------------------------------------
 UPDATE_INTERVAL = DEFAULT_UPDATE_INTERVAL
 UI_REFRESH_INTERVAL = 60             # seconds between fast UI refreshes (no MPC solve)
-HISTORY_BUFFER_SIZE = 336            # 7 days x 48 steps/day at 30-min steps
+HISTORY_BUFFER_SIZE = 336            # 7 days x 48 steps/day at 30-min steps (minimum floor)
 STATISTICS_RETENTION_DAYS = 400      # daily rollup retention (~13 months)
+
+SECONDS_PER_DAY = 24 * 3600
+HISTORY_BUFFER_DAYS = 7
+
+
+def history_buffer_size(update_interval_s: float) -> int:
+    """Return history deque capacity covering at least ``HISTORY_BUFFER_DAYS`` at the given interval."""
+    import math
+
+    interval = max(float(update_interval_s), 1.0)
+    return max(HISTORY_BUFFER_SIZE, math.ceil(HISTORY_BUFFER_DAYS * SECONDS_PER_DAY / interval))
 
 # ---------------------------------------------------------------------------
 # Self-learning schedule prediction (presence logging + weekly model)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .statistics_store import empty_daily_bucket
@@ -17,12 +18,73 @@ ROLLING_PERIOD_KEYS = (
 # Backwards-compatible alias used by existing tests and callers.
 PERIOD_KEYS = ROLLING_PERIOD_KEYS
 
+COMPARISON_DELTA_METRICS = (
+    "total_charging_energy_kwh",
+    "total_charging_cost",
+    "avg_energy_price",
+    "avg_charging_price",
+    "estimated_savings",
+    "charging_hours",
+    "connected_hours",
+    "max_power_kw",
+    "charging_sessions",
+    "avg_charging_power_kw",
+)
+
+MONTH_KEY_PATTERN = r"^\d{4}-\d{2}$"
+
 PERIOD_LABELS = {
     "last_24h": "Last 24 hours",
     "last_7d": "Last 7 days",
     "last_30d": "Last 30 days",
     "month_to_date": "Month to date",
 }
+
+
+def _day_overlap_fraction(
+    window_start: datetime,
+    window_end: datetime,
+    day_start: datetime,
+    day_end: datetime,
+) -> float:
+    """Return the fraction of a local calendar day covered by [window_start, window_end)."""
+    overlap_start = max(window_start, day_start)
+    overlap_end = min(window_end, day_end)
+    day_seconds = (day_end - day_start).total_seconds()
+    if day_seconds <= 0:
+        return 0.0
+    overlap_seconds = max(0.0, (overlap_end - overlap_start).total_seconds())
+    return overlap_seconds / day_seconds
+
+
+def _prorate_daily_bucket(bucket: Dict[str, Any], fraction: float) -> Dict[str, Any]:
+    """Time-prorate additive daily rollup fields for a partial-day sub-window.
+
+    ``max_power_kw``, ``price_min``, and ``price_max`` are kept as-is (not scaled).
+    ``charging_sessions`` uses ``round(sessions * fraction)`` so sparse sessions
+    are not inflated to a full count for tiny overlaps.
+    """
+    if fraction <= 0:
+        return _combine_buckets([])
+    if fraction >= 1.0:
+        return _combine_buckets([bucket])
+
+    prorated = _combine_buckets([])
+    prorated["charging_energy_kwh"] = float(bucket.get("charging_energy_kwh", 0.0)) * fraction
+    prorated["charging_cost"] = float(bucket.get("charging_cost", 0.0)) * fraction
+    prorated["price_sum"] = float(bucket.get("price_sum", 0.0)) * fraction
+    prorated["price_samples"] = int(round(int(bucket.get("price_samples", 0)) * fraction))
+    prorated["charging_price_sum"] = float(bucket.get("charging_price_sum", 0.0)) * fraction
+    prorated["charging_price_samples"] = int(
+        round(int(bucket.get("charging_price_samples", 0)) * fraction)
+    )
+    prorated["charging_hours"] = float(bucket.get("charging_hours", 0.0)) * fraction
+    prorated["connected_hours"] = float(bucket.get("connected_hours", 0.0)) * fraction
+    prorated["max_power_kw"] = float(bucket.get("max_power_kw", 0.0))
+    prorated["charging_sessions"] = round(int(bucket.get("charging_sessions", 0)) * fraction)
+    prorated["price_min"] = bucket.get("price_min")
+    prorated["price_max"] = bucket.get("price_max")
+    return prorated
 
 
 def parse_ts(value: Any) -> Optional[datetime]:
@@ -386,15 +448,21 @@ def _aggregate_window(
     has_history = _history_overlaps_window(history, window_start, window_end)
 
     if date_str == today_str or not is_full_day:
-        if not has_history:
-            return None
-        return rollup_history_for_period(
-            history,
-            start=window_start,
-            end=window_end,
-            charge_efficiency=charge_efficiency,
-            default_dt_s=default_dt_s,
-        )
+        if has_history:
+            return rollup_history_for_period(
+                history,
+                start=window_start,
+                end=window_end,
+                charge_efficiency=charge_efficiency,
+                default_dt_s=default_dt_s,
+            )
+        if date_str in daily_rollups:
+            fraction = _day_overlap_fraction(
+                window_start, window_end, day_start, day_end,
+            )
+            if fraction > 0:
+                return _prorate_daily_bucket(daily_rollups[date_str], fraction)
+        return None
 
     if date_str in daily_rollups:
         return _combine_buckets([daily_rollups[date_str]])
@@ -538,6 +606,158 @@ def compute_calendar_month_stats(
     )
 
 
+def monthly_bucket_to_period_stats(
+    month: str,
+    bucket: Dict[str, Any],
+    *,
+    now: datetime,
+) -> Dict[str, Any]:
+    """Convert a persisted monthly rollup bucket to panel ``period_stats`` shape."""
+    year, month_num = parse_month_key(month)
+    start, end = month_bounds(year, month_num, now=now)
+    local_now = now.astimezone()
+    if start.year == local_now.year and start.month == local_now.month:
+        end = local_now
+    totals = _combine_buckets([bucket])
+    return _finalize_period_stats(
+        month,
+        start,
+        end,
+        totals,
+        label=format_month_label(year, month_num),
+    )
+
+
+def list_years_from_monthly(monthly_rollups: Dict[str, Dict[str, Any]]) -> List[int]:
+    """Return years with any monthly data, newest first."""
+    years = {int(key[:4]) for key in monthly_rollups if _month_has_activity(monthly_rollups[key])}
+    return sorted(years, reverse=True)
+
+
+def build_months_by_year(
+    monthly_rollups: Dict[str, Dict[str, Any]],
+    *,
+    now: datetime,
+) -> Dict[str, Dict[str, Optional[Dict[str, Any]]]]:
+    """Build a full 12-month grid per year for the statistics year view."""
+    years = list_years_from_monthly(monthly_rollups)
+    result: Dict[str, Dict[str, Optional[Dict[str, Any]]]] = {}
+    for year in years:
+        year_key = str(year)
+        result[year_key] = {}
+        for month_num in range(1, 13):
+            month = month_key(year, month_num)
+            bucket = monthly_rollups.get(month)
+            if bucket is not None and _month_has_activity(bucket):
+                result[year_key][month] = monthly_bucket_to_period_stats(
+                    month, bucket, now=now,
+                )
+            else:
+                result[year_key][month] = None
+    return result
+
+
+def build_daily_series_for_month(
+    month: str,
+    daily_rollups: Dict[str, Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Daily charging breakdown for one calendar month from persisted daily buckets."""
+    series: List[Dict[str, Any]] = []
+    for date_str in sorted(d for d in daily_rollups if d.startswith(f"{month}-")):
+        bucket = daily_rollups[date_str]
+        samples = int(bucket.get("price_samples", 0))
+        avg_price = None
+        if samples > 0:
+            avg_price = round(float(bucket.get("price_sum", 0.0)) / samples, 4)
+        series.append({
+            "date": date_str,
+            "charging_energy_kwh": round(float(bucket.get("charging_energy_kwh", 0.0)), 3),
+            "charging_cost": round(float(bucket.get("charging_cost", 0.0)), 4),
+            "avg_price": avg_price,
+        })
+    return series
+
+
+def _metric_delta(base: Any, current: Any) -> Dict[str, Optional[float]]:
+    if base is None or current is None:
+        return {"abs": None, "pct": None}
+    try:
+        base_val = float(base)
+        current_val = float(current)
+    except (TypeError, ValueError):
+        return {"abs": None, "pct": None}
+    abs_delta = current_val - base_val
+    pct = None if base_val == 0 else (abs_delta / base_val) * 100.0
+    return {"abs": round(abs_delta, 4), "pct": round(pct, 4) if pct is not None else None}
+
+
+def validate_month_keys(months: List[str]) -> List[str]:
+    """Validate and return unique YYYY-MM month keys (order preserved)."""
+    if len(months) < 2:
+        raise ValueError("At least two months are required")
+    seen: set[str] = set()
+    validated: List[str] = []
+    pattern = re.compile(MONTH_KEY_PATTERN)
+    for raw in months:
+        if not isinstance(raw, str) or not pattern.match(raw):
+            raise ValueError(f"Invalid month key: {raw!r}")
+        year_str, month_str = raw.split("-", 1)
+        month_num = int(month_str)
+        if month_num < 1 or month_num > 12:
+            raise ValueError(f"Invalid month key: {raw!r}")
+        if raw not in seen:
+            seen.add(raw)
+            validated.append(raw)
+    if len(validated) < 2:
+        raise ValueError("At least two distinct months are required")
+    return validated
+
+
+def compute_month_comparison(
+    months: List[str],
+    *,
+    now: datetime,
+    daily_rollups: Dict[str, Dict[str, Any]],
+    monthly_rollups: Dict[str, Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Compare consecutive calendar months for the panel month-comparison view."""
+    validated = validate_month_keys(months)
+    sorted_months = sorted(validated)
+
+    stats: Dict[str, Dict[str, Any]] = {}
+    for month in sorted_months:
+        bucket = monthly_rollups.get(month)
+        if bucket is not None and _month_has_activity(bucket):
+            month_stats = monthly_bucket_to_period_stats(month, bucket, now=now)
+        else:
+            year, month_num = parse_month_key(month)
+            start, end = month_bounds(year, month_num, now=now)
+            month_stats = _empty_period_stats(
+                month,
+                start,
+                end,
+                label=format_month_label(year, month_num),
+            )
+        month_stats["daily_series"] = build_daily_series_for_month(month, daily_rollups)
+        stats[month] = month_stats
+
+    deltas: Dict[str, Dict[str, Dict[str, Optional[float]]]] = {}
+    for idx in range(1, len(sorted_months)):
+        prev_month = sorted_months[idx - 1]
+        curr_month = sorted_months[idx]
+        delta_key = f"{curr_month}_vs_{prev_month}"
+        deltas[delta_key] = {
+            metric: _metric_delta(stats[prev_month].get(metric), stats[curr_month].get(metric))
+            for metric in COMPARISON_DELTA_METRICS
+        }
+
+    return {
+        "months": sorted_months,
+        "stats": stats,
+        "deltas": deltas,
+    }
+
+
 def estimate_daily_savings(
     *,
     now: datetime,
@@ -631,6 +851,7 @@ def compute_all_period_stats(
     now: datetime,
     history: List[Dict[str, Any]],
     daily_rollups: Dict[str, Dict[str, Any]],
+    monthly_rollups: Dict[str, Dict[str, Any]],
     charge_efficiency: float,
     default_dt_s: float,
     currency: str,
@@ -660,6 +881,9 @@ def compute_all_period_stats(
         )
         for month in available_months
     }
+    current_month = local_date_str(now)[:7]
+    years = list_years_from_monthly(monthly_rollups)
+    months_by_year = build_months_by_year(monthly_rollups, now=now)
     return {
         "generated_at": now.isoformat(),
         "currency": currency,
@@ -668,4 +892,7 @@ def compute_all_period_stats(
         "available_months": available_months,
         "calendar_months": calendar_months,
         "default_period": "last_7d",
+        "years": years,
+        "current_month": current_month,
+        "months_by_year": months_by_year,
     }

@@ -46,6 +46,16 @@ export class HAConnection {
     }
   }
 
+  async getMonthComparison(months) {
+    try {
+      const result = await this.sendCommand('charging_assistant/get_month_comparison', { months });
+      return (result && typeof result === 'object') ? result : null;
+    } catch (e) {
+      console.warn('[HAConnection] getMonthComparison failed:', e);
+      return null;
+    }
+  }
+
   async getConfig() {
     try {
       const result = await this.sendCommand('charging_assistant/get_config');

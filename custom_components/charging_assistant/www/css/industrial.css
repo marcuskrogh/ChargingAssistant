@@ -3900,7 +3900,314 @@ input[type="checkbox"].toggle:checked::after {
   white-space: nowrap;
 }
 
+/* ── Monthly history grid ─────────────────────────────────────────────────── */
+
+.stats-section--monthly {
+  margin-top: 28px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.stats-monthly-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.stats-year-select {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 120px;
+}
+
+.stats-year-select__label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.stats-year-select__input {
+  min-width: 100px;
+}
+
+.stats-compare-toggle {
+  flex-shrink: 0;
+}
+
+.stats-compare-toggle--active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(0, 212, 170, 0.08);
+}
+
+.stats-month-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.stats-month-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 10px;
+  min-height: 96px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: inherit;
+  text-align: left;
+  cursor: default;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.stats-month-cell--has-data {
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.stats-month-cell--has-data:hover {
+  border-color: rgba(0, 212, 170, 0.35);
+}
+
+.stats-month-cell--empty {
+  opacity: 0.45;
+  background: var(--bg-primary);
+}
+
+.stats-month-cell--current {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(0, 212, 170, 0.2);
+}
+
+.stats-month-cell--selected {
+  border-color: var(--accent);
+  background: rgba(0, 212, 170, 0.1);
+}
+
+.stats-month-cell--compared {
+  border-color: var(--accent);
+  background: rgba(0, 212, 170, 0.12);
+}
+
+.stats-month-cell__name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.stats-month-cell__badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding: 2px 6px;
+  border: 1px solid rgba(0, 212, 170, 0.4);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 212, 170, 0.1);
+}
+
+.stats-month-cell__check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-primary);
+}
+
+.stats-month-cell--compared .stats-month-cell__check {
+  border-color: var(--accent);
+  background: rgba(0, 212, 170, 0.15);
+}
+
+.stats-month-cell__stat {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.stats-month-cell__empty {
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-top: auto;
+}
+
+.stats-compare-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.stats-compare-bar__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.stats-compare-bar__hint {
+  margin: 0;
+}
+
+.stats-compare-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.stats-compare-chip__remove {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.stats-compare-chip__remove:hover {
+  color: var(--text-primary);
+}
+
+.stats-detail-card--month {
+  margin-top: 0;
+}
+
+.stats-delta-col {
+  min-width: 100px;
+}
+
+.stats-delta {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stats-delta--good {
+  color: var(--status-green);
+}
+
+.stats-delta--bad {
+  color: var(--status-red);
+}
+
+.stats-delta--neutral {
+  color: var(--text-dim);
+}
+
+.stats-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.stats-summary-chip {
+  display: inline-block;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.stats-summary-chip.stats-delta--good {
+  border-color: rgba(107, 158, 122, 0.45);
+  background: var(--good-bg);
+  color: var(--status-green);
+}
+
+.stats-summary-chip.stats-delta--bad {
+  border-color: rgba(199, 92, 92, 0.45);
+  background: var(--alarm-bg);
+  color: var(--status-red);
+}
+
+.stats-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.stats-chart-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  padding: 12px;
+  overflow: hidden;
+}
+
+.stats-chart-block__title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+.stats-chart-legend {
+  margin-bottom: 6px;
+}
+
+.stats-daily-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.stats-comparison-error {
+  color: var(--status-red);
+}
+
 @media (max-width: 700px) {
+  .stats-month-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
   .stats-period-tabs__btn {
     flex: 1 1 calc(50% - 8px);
     text-align: center;

@@ -85,8 +85,7 @@ from .const import (
     DEFAULT_CAR_TELEMETRY_STALE_SECONDS,
     DEFAULT_TARGET_SOC,
     DEFAULT_UPDATE_INTERVAL,
-    HISTORY_BUFFER_SIZE,
-
+    history_buffer_size,
 )
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
@@ -97,11 +96,12 @@ from .presence_orchestrator import PresenceOrchestrator
 from .schedule_store import ScheduleStore
 from .statistics import (
     compute_all_period_stats,
+    compute_month_comparison,
     local_date_str,
     merge_daily_rollups,
     rollup_history_to_daily,
 )
-from .statistics_store import DailyStatisticsStore
+from .statistics_store import DailyStatisticsStore, update_current_month_rollup
 from .schedule_engine import (
     ScheduleEngineConfig,
     compute_availability as engine_compute_availability,
@@ -234,7 +234,8 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 self._current_soc_pct = self._manual_soc_pct
             except (TypeError, ValueError):
                 pass
-        self._history: deque = deque(maxlen=HISTORY_BUFFER_SIZE)
+        self._history_buffer_size = history_buffer_size(float(self._update_interval_s))
+        self._history: deque = deque(maxlen=self._history_buffer_size)
         self._history_store = PlotHistoryStore(hass, entry.entry_id)
         self._entities = EntityIO(
             hass,
@@ -250,6 +251,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             currency=self._currency,
         )
         self._daily_stats: Dict[str, Dict[str, Any]] = {}
+        self._monthly_stats: Dict[str, Dict[str, Any]] = {}
         self._statistics_store = DailyStatisticsStore(hass, entry.entry_id)
         self._unsub_price_entity: Optional[Callable[[], None]] = None
         self._unsub_car_link_source: Optional[Callable[[], None]] = None
@@ -282,8 +284,14 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._persist_entry_state()
         self._presence.set_read_presence_sample(self._read_presence_sample)
 
-    # ------------------------------------------------------------------
-    # Properties
+    def _ensure_history_buffer_size(self) -> None:
+        """Resize the in-memory history deque when the update interval changes."""
+        capacity = history_buffer_size(float(self._update_interval_s))
+        if capacity == self._history_buffer_size and self._history.maxlen == capacity:
+            return
+        self._history_buffer_size = capacity
+        self._history = deque(self._history, maxlen=capacity)
+
     # ------------------------------------------------------------------
 
     @property
@@ -338,9 +346,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
     async def async_load_persisted_state(self) -> None:
         """Restore plot history from HA storage before the first coordinator refresh."""
-        loaded = await self._history_store.async_load()
+        loaded = await self._history_store.async_load(maxlen=self._history_buffer_size)
         if loaded:
-            self._history = deque(loaded, maxlen=HISTORY_BUFFER_SIZE)
+            self._history = deque(loaded, maxlen=self._history_buffer_size)
             # The SoC sensor may not be available yet at construction time (e.g. on a
             # full Home Assistant restart, before other integrations have loaded). In
             # that case fall back to the last persisted reading instead of the 50 %
@@ -351,7 +359,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 if isinstance(last_soc, (int, float)):
                     self._current_soc_pct = float(last_soc)
         await self._presence.async_load()
-        self._daily_stats = await self._statistics_store.async_load()
+        self._daily_stats, self._monthly_stats = await self._statistics_store.async_load()
         self._rebuild_daily_statistics()
 
     def _rebuild_daily_statistics(self) -> None:
@@ -371,7 +379,10 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         }
         if missing:
             self._daily_stats = merge_daily_rollups(self._daily_stats, missing)
-            self._statistics_store.async_schedule_save(self._daily_stats)
+            self._monthly_stats = update_current_month_rollup(
+                self._daily_stats, self._monthly_stats, now=now,
+            )
+            self._statistics_store.async_schedule_save(self._daily_stats, self._monthly_stats)
 
     def _update_daily_statistics(self, now: datetime) -> None:
         """Refresh rollups from the history buffer and persist completed days."""
@@ -392,14 +403,17 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._daily_stats[date] = bucket
             dirty = True
         if dirty:
-            self._statistics_store.async_schedule_save(self._daily_stats)
+            self._monthly_stats = update_current_month_rollup(
+                self._daily_stats, self._monthly_stats, now=now,
+            )
+            self._statistics_store.async_schedule_save(self._daily_stats, self._monthly_stats)
 
     async def async_save_persisted_state(self) -> None:
         """Flush runtime and store-backed state (called on integration unload)."""
         self._persist_entry_state()
         await self._history_store.async_save_now(list(self._history))
         await self._presence.async_save_now()
-        await self._statistics_store.async_save_now(self._daily_stats)
+        await self._statistics_store.async_save_now(self._daily_stats, self._monthly_stats)
 
     async def async_setup_listeners(self) -> None:
         """Register entity listeners so late-loading integrations are picked up."""
@@ -889,6 +903,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
         if effects.reschedule_interval:
             self.update_interval = timedelta(seconds=self._update_interval_s)
+            self._ensure_history_buffer_size()
 
         if effects.rebind_price_listener:
             self._async_setup_price_entity_listener()
@@ -922,8 +937,18 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             now=ha_dt.now(),
             history=history,
             daily_rollups=self._daily_stats,
+            monthly_rollups=self._monthly_stats,
             charge_efficiency=self._charge_efficiency,
             default_dt_s=float(self._update_interval_s),
             currency=self._get_currency(),
             has_price_entity=bool(self._price_entity),
+        )
+
+    def get_month_comparison(self, months: List[str]) -> Dict[str, Any]:
+        """Return month-over-month comparison stats for the panel."""
+        return compute_month_comparison(
+            months,
+            now=ha_dt.now(),
+            daily_rollups=self._daily_stats,
+            monthly_rollups=self._monthly_stats,
         )
