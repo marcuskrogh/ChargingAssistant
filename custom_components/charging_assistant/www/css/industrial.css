@@ -1120,6 +1120,7 @@ input[type="checkbox"].toggle:checked::after {
 
   .content {
     padding: 16px;
+    overflow-anchor: none;
   }
 
   .kpi-grid {
@@ -2194,6 +2195,10 @@ input[type="checkbox"].toggle:checked::after {
 .ov-timeline-card .card-body {
   padding-top: 4px;
   overflow: hidden;
+}
+
+.ov-timeline-host {
+  min-height: 380px;
 }
 
 .ov-timeline-stack {
