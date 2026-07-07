@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEDULE_PAGE_HARNESS = ROOT / "tests" / "schedule_page.harness.mjs"
 TIMELINE_HARNESS = ROOT / "tests" / "timeline_constraints.harness.mjs"
 CHART_LIVE_SOC_HARNESS = ROOT / "tests" / "chart_live_soc.harness.mjs"
+PRICE_BAR_CHART_HARNESS = ROOT / "tests" / "price_bar_chart.harness.mjs"
 LEARNED_SCHEDULE_HARNESS = ROOT / "tests" / "learned_schedule.harness.mjs"
 
 
@@ -55,6 +56,19 @@ def test_chart_live_soc_harness_passes() -> None:
     """Overview plots must anchor stale MPC forecast at live sensor SoC."""
     result = subprocess.run(
         ["node", str(CHART_LIVE_SOC_HARNESS)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_price_bar_chart_harness_passes() -> None:
+    """Price Forecast bar chart must render history bars and compact layout."""
+    result = subprocess.run(
+        ["node", str(PRICE_BAR_CHART_HARNESS)],
         cwd=ROOT,
         capture_output=True,
         text=True,

@@ -1863,6 +1863,40 @@ input[type="checkbox"].toggle:checked::after {
   border: 1px solid var(--accent);
 }
 
+/* Price Forecast page — tighter vertical rhythm, chart host matched to SVG */
+.pf-page-header {
+  margin-bottom: 12px;
+}
+
+.pf-page-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary, #e8eaed);
+  margin: 0 0 4px;
+}
+
+.pf-page-subtitle {
+  font-size: 12px;
+  color: var(--text-dim, #6b7280);
+  margin: 0;
+}
+
+.pf-chart-card {
+  margin-bottom: 16px;
+}
+
+.pf-chart-card .card-body {
+  padding-bottom: 12px;
+}
+
+.pf-chart-host {
+  min-height: 0;
+}
+
+.pf-windows-card {
+  margin-bottom: 0;
+}
+
 /* Responsive SVG charts — width tracks the card; height is fixed per chart
    (inline style from viewBox H) so widening the plot does not scale tick labels.
    viewBox W is set to the measured pixel width at render time so x=1:1. */

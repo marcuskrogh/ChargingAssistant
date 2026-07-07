@@ -9,6 +9,7 @@ import {
   buildPriceBarChartLegend,
   cheapestWindowStartMs,
   createResponsiveTimeline,
+  PRICE_BAR_CHART_RESERVED_HEIGHT_PX,
 } from '../chart-helpers.js';
 import { buildPriceKpiCard } from '../ui-kpi.js';
 import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
@@ -31,6 +32,7 @@ function priceForecastVisualKey(state) {
     update_interval_s: state.update_interval_s,
     plan_start: state.plan_start,
     plot_forecast_hours: state.plot_forecast_hours,
+    plot_history_hours: state.plot_history_hours,
     history: state.history,
     away_periods: state.away_periods,
     scheduled_departures: state.scheduled_departures,
@@ -67,7 +69,9 @@ function wirePriceForecastChart(container, state, cheapestStartMs) {
   }
 
   priceForecastChartCtrl?.disconnect();
-  priceForecastChartCtrl = createResponsiveTimeline(host, builder);
+  priceForecastChartCtrl = createResponsiveTimeline(host, builder, {
+    reserveHeight: PRICE_BAR_CHART_RESERVED_HEIGHT_PX,
+  });
   priceForecastChartCtrl._host = host;
 }
 
@@ -160,14 +164,14 @@ function renderInto(container, state, conn) {
     container.innerHTML = `
     ${noPriceBanner}
 
-    <div style="margin-bottom:20px;">
-      <h2 style="font-size:16px;font-weight:700;color:#e8eaed;margin:0 0 4px;">Electricity Price Forecast</h2>
-      <p style="font-size:12px;color:#6b7280;margin:0;">Electricity spot price (${priceCurrencyLabel(currency)}/kWh)</p>
+    <div class="pf-page-header">
+      <h2 class="pf-page-title">Electricity Price Forecast</h2>
+      <p class="pf-page-subtitle">Electricity spot price (${priceCurrencyLabel(currency)}/kWh)</p>
     </div>
 
     ${statsRow}
 
-    <div class="card" style="margin-bottom:24px;">
+    <div class="card pf-chart-card">
       <div class="card-header">
         <span class="card-title">Price Forecast</span>
         <span style="font-size:11px;color:#6b7280;">${validPrices.length} steps</span>
@@ -179,7 +183,7 @@ function renderInto(container, state, conn) {
       </div>
     </div>
 
-    <div class="card">
+    <div class="card pf-windows-card">
       <div class="card-header">
         <span class="card-title">${windowsTitle}</span>
         <span style="font-size:11px;color:#6b7280;">${chargingBlocks.length} window${ chargingBlocks.length !== 1 ? 's' : ''}</span>
