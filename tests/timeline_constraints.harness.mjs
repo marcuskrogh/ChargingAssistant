@@ -65,6 +65,40 @@ async function main() {
   assert(typed.departures[0].scheduleId === 'dep-timeline-1', 'typed departure should carry scheduleId');
   assert(typed.departures[0].label.includes('85%'), 'recurring departure should use configured target SoC');
 
+  const dateStr = [
+    day.getFullYear(),
+    String(day.getMonth() + 1).padStart(2, '0'),
+    String(day.getDate()).padStart(2, '0'),
+  ].join('-');
+  const withOverride = computeTimelineConstraints({
+    schedules: typedSchedules,
+    schedule_skips: [],
+    schedule_overrides: [{
+      schedule_id: 'away-timeline-1',
+      date: dateStr,
+      away_start: '10:00',
+      away_end: '14:00',
+    }, {
+      schedule_id: 'dep-timeline-1',
+      date: dateStr,
+      time: '09:30',
+      target_soc: 92,
+    }],
+    target_soc_pct: 85,
+  }, domainStart, domainEnd);
+
+  assert(withOverride.away.length >= 1, 'override away window should be detected');
+  const awayStart = new Date(withOverride.away[0].startMs);
+  assert(awayStart.getHours() === 10, 'override should shift away start to 10:00');
+  assert(
+    withOverride.departures.some((d) => d.label.includes('09:30') || d.label.includes('9:30')),
+    'override should shift departure time',
+  );
+  assert(
+    withOverride.departures.some((d) => d.label.includes('92%')),
+    'override should apply custom target SoC',
+  );
+
   // Legacy combined row still supported.
   const legacy = computeTimelineConstraints({
     schedules: [{
