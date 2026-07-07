@@ -5,6 +5,9 @@
 /** Default unified-timeline width (viewBox units) when no container is measured. */
 export const CHART_BASE_W = 620;
 
+/** Reserved chart-host height so a repaint never collapses to zero briefly. */
+export const TIMELINE_RESERVED_HEIGHT_PX = 380;
+
 /**
  * Measure the pixel width available for a chart inside a card or timeline host.
  * @param {Element|null|undefined} anchorEl
@@ -21,51 +24,89 @@ export function measureChartWidth(anchorEl, fallback = CHART_BASE_W) {
 }
 
 /**
+ * Responsive timeline controller — paints synchronously on first draw and on
+ * explicit `repaint()` so the host never sits empty for a frame (which would
+ * collapse layout and jerk mobile scroll position).
+ *
+ * @param {Element|null|undefined} hostEl
+ * @param {(chartW: number) => string} buildHtml
+ * @param {{ minW?: number, reserveHeight?: number }} [opts]
+ * @returns {{ setBuilder: Function, repaint: Function, disconnect: Function }}
+ */
+export function createResponsiveTimeline(hostEl, buildHtml, {
+  minW = 280,
+  reserveHeight = TIMELINE_RESERVED_HEIGHT_PX,
+} = {}) {
+  const noop = () => {};
+  if (!hostEl || typeof buildHtml !== 'function') {
+    return { setBuilder: noop, repaint: noop, disconnect: noop };
+  }
+
+  if (reserveHeight > 0) {
+    hostEl.style.minHeight = `${reserveHeight}px`;
+  }
+
+  let builder = buildHtml;
+  let lastW = 0;
+  let lastHtml = '';
+  let raf = 0;
+
+  const paintNow = () => {
+    const w = Math.max(minW, Math.round(measureChartWidth(hostEl)));
+    const html = builder(w);
+    if (lastHtml && lastW > 0 && Math.abs(w - lastW) < 2 && html === lastHtml) return;
+    lastW = w;
+    lastHtml = html;
+    hostEl.innerHTML = html;
+  };
+
+  const paintDeferred = () => {
+    if (typeof requestAnimationFrame === 'undefined') {
+      paintNow();
+      return;
+    }
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(paintNow);
+  };
+
+  paintNow();
+
+  let ro;
+  const onResize = () => paintDeferred();
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(onResize);
+    ro.observe(hostEl);
+  } else if (typeof window !== 'undefined') {
+    window.addEventListener('resize', onResize);
+  }
+
+  return {
+    setBuilder(fn) {
+      if (typeof fn === 'function') builder = fn;
+    },
+    repaint() {
+      paintNow();
+    },
+    disconnect() {
+      if (typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(raf);
+      ro?.disconnect();
+      if (typeof window !== 'undefined') window.removeEventListener('resize', onResize);
+    },
+  };
+}
+
+/**
  * Paint a timeline (or other chart block) at the container's pixel width while
  * keeping the viewBox height fixed so axis text does not scale with width.
  *
  * @param {Element|null|undefined} hostEl - element whose innerHTML is replaced
  * @param {(chartW: number) => string} buildHtml
- * @param {{ minW?: number }} [opts]
+ * @param {{ minW?: number, reserveHeight?: number }} [opts]
  * @returns {() => void} disconnect (ResizeObserver / resize listener)
  */
-export function paintResponsiveTimeline(hostEl, buildHtml, { minW = 280 } = {}) {
-  if (!hostEl || typeof buildHtml !== 'function') return () => {};
-
-  let lastW = 0;
-  let raf = 0;
-
-  const paint = () => {
-    if (typeof requestAnimationFrame === 'undefined') {
-      const w = Math.max(minW, Math.round(measureChartWidth(hostEl)));
-      hostEl.innerHTML = buildHtml(w);
-      lastW = w;
-      return;
-    }
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => {
-      const w = Math.max(minW, Math.round(measureChartWidth(hostEl)));
-      if (lastW > 0 && Math.abs(w - lastW) < 2) return;
-      lastW = w;
-      hostEl.innerHTML = buildHtml(w);
-    });
-  };
-
-  paint();
-
-  let ro;
-  if (typeof ResizeObserver !== 'undefined') {
-    ro = new ResizeObserver(paint);
-    ro.observe(hostEl);
-  } else if (typeof window !== 'undefined') {
-    window.addEventListener('resize', paint);
-  }
-
-  return () => {
-    cancelAnimationFrame(raf);
-    ro?.disconnect();
-    if (typeof window !== 'undefined') window.removeEventListener('resize', paint);
-  };
+export function paintResponsiveTimeline(hostEl, buildHtml, opts = {}) {
+  const ctrl = createResponsiveTimeline(hostEl, buildHtml, opts);
+  return () => ctrl.disconnect();
 }
 
 /**

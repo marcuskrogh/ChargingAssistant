@@ -17,8 +17,9 @@ import {
   computeDailySavings,
   buildUnifiedTimeline,
   cheapestWindowStartMs,
-  paintResponsiveTimeline,
+  createResponsiveTimeline,
 } from '../chart-helpers.js';
+import { withPreservedScroll } from '../scroll-preserve.js';
 
 // ── Banners (Tier 0 — one strip only) ──────────────────────────────────────
 
@@ -728,36 +729,67 @@ function buildSessionCard(state, kpis, plan) {
 
 // ── Main render ────────────────────────────────────────────────────────────
 
-let unwireOverviewTimeline = null;
+let overviewTimelineCtrl = null;
+
+function buildOverviewSecondaryHtml(state, kpis, plan) {
+  return `
+    ${buildTodayScheduleCard(state, buildCardNameHtml)}
+    ${buildDepartureInline(state, plan)}
+    ${buildSessionCard(state, kpis, plan)}
+  `;
+}
 
 function wireOverviewTimeline(mainSlot, state, kpis, plan) {
-  unwireOverviewTimeline?.();
   const host = mainSlot?.querySelector('.ov-timeline-host');
   if (!host) return;
-  unwireOverviewTimeline = paintResponsiveTimeline(host, (chartW) =>
-    buildUnifiedTimeline(state, kpis, plan, { chartW }),
-  );
+
+  const builder = (chartW) => buildUnifiedTimeline(state, kpis, plan, { chartW });
+
+  if (overviewTimelineCtrl && overviewTimelineCtrl._host === host) {
+    overviewTimelineCtrl.setBuilder(builder);
+    overviewTimelineCtrl.repaint();
+    return;
+  }
+
+  overviewTimelineCtrl?.disconnect();
+  overviewTimelineCtrl = createResponsiveTimeline(host, builder);
+  overviewTimelineCtrl._host = host;
 }
 
 function buildOverviewMainHtml(state, kpis, conn, plan) {
   return `
-    ${buildBanners(state)}
-    ${buildHeroStatus(state, kpis, conn, plan)}
-    ${buildManualSocCard(state)}
+    <div id="ov-banners-slot">${buildBanners(state)}</div>
+    <div id="ov-hero-slot">${buildHeroStatus(state, kpis, conn, plan)}</div>
+    <div id="ov-manual-soc-slot">${buildManualSocCard(state)}</div>
 
     <div class="card card--named ov-timeline-card" style="margin-bottom:16px;">
       ${buildCardNameHtml('Charging Plan')}
       <div class="card-body ov-timeline-host"></div>
     </div>
 
-    ${buildPlanSummary(state, plan)}
+    <div id="ov-plan-slot">${buildPlanSummary(state, plan)}</div>
 
-    <div class="ov-secondary-grid">
-      ${buildTodayScheduleCard(state, buildCardNameHtml)}
-      ${buildDepartureInline(state, plan)}
-      ${buildSessionCard(state, kpis, plan)}
+    <div id="ov-secondary-slot" class="ov-secondary-grid">
+      ${buildOverviewSecondaryHtml(state, kpis, plan)}
     </div>
   `;
+}
+
+function setSlotHtml(slot, html) {
+  if (!slot || slot.innerHTML === html) return;
+  slot.innerHTML = html;
+}
+
+function patchOverviewMain(mainSlot, state, kpis, conn, plan) {
+  setSlotHtml(mainSlot.querySelector('#ov-banners-slot'), buildBanners(state));
+  setSlotHtml(mainSlot.querySelector('#ov-hero-slot'), buildHeroStatus(state, kpis, conn, plan));
+  setSlotHtml(mainSlot.querySelector('#ov-manual-soc-slot'), buildManualSocCard(state));
+  setSlotHtml(mainSlot.querySelector('#ov-plan-slot'), buildPlanSummary(state, plan));
+  setSlotHtml(
+    mainSlot.querySelector('#ov-secondary-slot'),
+    buildOverviewSecondaryHtml(state, kpis, plan),
+  );
+  wireOverviewTimeline(mainSlot, state, kpis, plan);
 }
 
 function wireOverviewInteractions(container, state, conn, refresh) {
@@ -888,8 +920,14 @@ function updateOverview(container, state, conn) {
   const depSocVal = mainSlot.querySelector('#dep-soc-input')?.value;
   const sessionOpen = mainSlot.querySelector('#session-details-panel')?.style.display === 'block';
 
-  mainSlot.innerHTML = buildOverviewMainHtml(state, kpis, conn, plan);
-  wireOverviewTimeline(mainSlot, state, kpis, plan);
+  withPreservedScroll(container, () => {
+    if (!mainSlot.querySelector('#ov-hero-slot')) {
+      mainSlot.innerHTML = buildOverviewMainHtml(state, kpis, conn, plan);
+      wireOverviewTimeline(mainSlot, state, kpis, plan);
+    } else {
+      patchOverviewMain(mainSlot, state, kpis, conn, plan);
+    }
+  });
 
   if (depFormOpen) {
     const newForm = mainSlot.querySelector('#departure-form');
@@ -945,8 +983,8 @@ function mountOverview(container, state, conn) {
       updateOverview(container, newState, conn);
     },
     destroy() {
-      unwireOverviewTimeline?.();
-      unwireOverviewTimeline = null;
+      overviewTimelineCtrl?.disconnect();
+      overviewTimelineCtrl = null;
     },
   };
 }
@@ -970,8 +1008,8 @@ export function renderOverview(container, state, conn) {
         updateOverview(container, newState, conn);
       },
       destroy() {
-        unwireOverviewTimeline?.();
-        unwireOverviewTimeline = null;
+        overviewTimelineCtrl?.disconnect();
+        overviewTimelineCtrl = null;
       },
     };
   }

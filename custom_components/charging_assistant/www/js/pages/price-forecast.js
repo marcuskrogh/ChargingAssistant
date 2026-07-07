@@ -8,16 +8,36 @@ import {
   buildPriceBarChart,
   buildPriceBarChartLegend,
   cheapestWindowStartMs,
-  paintResponsiveTimeline,
+  createResponsiveTimeline,
 } from '../chart-helpers.js';
 import { buildPriceKpiCard } from '../ui-kpi.js';
 import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
 import { createFullRenderPage } from '../page-base.js';
+import { withPreservedScroll } from '../scroll-preserve.js';
 
 // ── Price bar chart ────────────────────────────────────────────────────────
 // One flat bar per forecast step, planned charging windows highlighted in
 // the accent colour, a NOW marker and a cheapest-window underline. See
 // buildPriceBarChart (chart-helpers.js / price-bar-chart.js) for the layout.
+
+function priceForecastVisualKey(state) {
+  return JSON.stringify({
+    has_price_entity: state.has_price_entity,
+    price_forecast: state.price_forecast,
+    power_forecast: state.power_forecast,
+    price_now: state.price_now,
+    plugged_in: state.plugged_in,
+    car_connected: state.car_connected,
+    update_interval_s: state.update_interval_s,
+    plan_start: state.plan_start,
+    plot_forecast_hours: state.plot_forecast_hours,
+    history: state.history,
+    away_periods: state.away_periods,
+    scheduled_departures: state.scheduled_departures,
+    departure_time: state.departure_time,
+    currency: state.currency,
+  });
+}
 
 function buildPriceChartHtml(state, chartW, cheapestStartMs) {
   return `
@@ -28,38 +48,48 @@ function buildPriceChartHtml(state, chartW, cheapestStartMs) {
 
 // ── Main render ────────────────────────────────────────────────────────────
 
-let unwirePriceForecastCharts = null;
+let priceForecastChartCtrl = null;
 
 function wirePriceForecastChart(container, state, cheapestStartMs) {
-  unwirePriceForecastCharts?.();
   const host = container.querySelector('.pf-chart-host');
   if (!host) {
-    unwirePriceForecastCharts = null;
+    priceForecastChartCtrl?.disconnect();
+    priceForecastChartCtrl = null;
     return;
   }
-  unwirePriceForecastCharts = paintResponsiveTimeline(host, (chartW) =>
-    buildPriceChartHtml(state, chartW, cheapestStartMs),
-  );
+
+  const builder = (chartW) => buildPriceChartHtml(state, chartW, cheapestStartMs);
+
+  if (priceForecastChartCtrl && priceForecastChartCtrl._host === host) {
+    priceForecastChartCtrl.setBuilder(builder);
+    priceForecastChartCtrl.repaint();
+    return;
+  }
+
+  priceForecastChartCtrl?.disconnect();
+  priceForecastChartCtrl = createResponsiveTimeline(host, builder);
+  priceForecastChartCtrl._host = host;
 }
 
 export function renderPriceForecast(container, state, conn) {
-  const page = createFullRenderPage(container, state, conn, renderInto);
+  const page = createFullRenderPage(container, state, conn, renderInto, {
+    shouldUpdate(newState, prevState) {
+      return priceForecastVisualKey(newState) !== priceForecastVisualKey(prevState);
+    },
+  });
   return {
     update(newState) {
       page.update(newState);
     },
     destroy() {
-      unwirePriceForecastCharts?.();
-      unwirePriceForecastCharts = null;
+      priceForecastChartCtrl?.disconnect();
+      priceForecastChartCtrl = null;
       page.destroy();
     },
   };
 }
 
 function renderInto(container, state, conn) {
-  unwirePriceForecastCharts?.();
-  unwirePriceForecastCharts = null;
-
   const currency      = currencySymbol(state);
   const prices        = Array.isArray(state.price_forecast) ? state.price_forecast.map(Number) : [];
   const validPrices   = prices.filter(v => !isNaN(v));
@@ -126,7 +156,8 @@ function renderInto(container, state, conn) {
       ? `<p style="color:#6b7280;font-size:13px;">Plug in during these windows for lowest cost.</p>`
       : `<p style="color:#6b7280;font-size:13px;">No charging windows planned.</p>`;
 
-  container.innerHTML = `
+  withPreservedScroll(container, () => {
+    container.innerHTML = `
     ${noPriceBanner}
 
     <div style="margin-bottom:20px;">
@@ -156,6 +187,7 @@ function renderInto(container, state, conn) {
       <div class="card-body">${windowsHtml}</div>
     </div>
   `;
+  });
 
   wirePriceForecastChart(container, state, cheapestMs);
 }

@@ -13,8 +13,9 @@
  */
 
 import { formatPrice, formatEnergy, currencySymbol, showToast } from '../utils.js';
-import { buildUnifiedTimeline, computePlanKpis, paintResponsiveTimeline } from '../chart-helpers.js';
+import { buildUnifiedTimeline, computePlanKpis, createResponsiveTimeline } from '../chart-helpers.js';
 import { setPanelHash } from '../panel-hash.js';
+import { withPreservedScroll } from '../scroll-preserve.js';
 
 // ── Field definitions ──────────────────────────────────────────────────────
 
@@ -257,21 +258,6 @@ function buildActiveValuesHtml(state) {
 export async function renderTuning(container, state, conn) {
   container.innerHTML = `<div class="loading">Loading configuration...</div>`;
 
-  let unwireEffectCharts = null;
-
-  function wireEffectCharts(currentState) {
-    unwireEffectCharts?.();
-    const host = container.querySelector('#tuning-effect-charts');
-    if (!host) return;
-    unwireEffectCharts = paintResponsiveTimeline(host, (chartW) =>
-      buildUnifiedTimeline(currentState, null, null, {
-        idPrefix: 'tn',
-        chartW,
-        emptyMessage: TUNING_TIMELINE_EMPTY,
-      }),
-    );
-  }
-
   let config = {};
   try {
     config = (await conn.getConfig()) || {};
@@ -338,19 +324,48 @@ export async function renderTuning(container, state, conn) {
 
     <div id="tuning-effect-section">
       ${buildEffectPanel(state)}
-      ${buildModelEffectsPanel(state, config)}
+      <div id="tuning-model-effects-slot">${buildModelEffectsPanel(state, config)}</div>
     </div>
   `;
+
+  let effectChartCtrl = null;
+
+  function wireEffectCharts(currentState) {
+    const host = container.querySelector('#tuning-effect-charts');
+    if (!host) {
+      effectChartCtrl?.disconnect();
+      effectChartCtrl = null;
+      return;
+    }
+
+    const builder = (chartW) => buildUnifiedTimeline(currentState, null, null, {
+      idPrefix: 'tn',
+      chartW,
+      emptyMessage: TUNING_TIMELINE_EMPTY,
+    });
+
+    if (effectChartCtrl && effectChartCtrl._host === host) {
+      effectChartCtrl.setBuilder(builder);
+      effectChartCtrl.repaint();
+      return;
+    }
+
+    effectChartCtrl?.disconnect();
+    effectChartCtrl = createResponsiveTimeline(host, builder);
+    effectChartCtrl._host = host;
+  }
 
   // ── Re-render effect view from a fresh state (after recalculate) ──────────
   function rerenderEffect(newState) {
     state = newState;
-    const section = container.querySelector('#tuning-effect-section');
-    if (section) {
-      section.innerHTML = `${buildEffectPanel(state)}${buildModelEffectsPanel(state, config)}`;
+    withPreservedScroll(container, () => {
+      const modelSlot = container.querySelector('#tuning-model-effects-slot');
+      if (modelSlot) {
+        modelSlot.innerHTML = buildModelEffectsPanel(state, config);
+      }
       wireConfigLink();
       wireEffectCharts(state);
-    }
+    });
   }
 
   // ── Patch state-derived read-only panels without touching the form ────────
@@ -365,7 +380,11 @@ export async function renderTuning(container, state, conn) {
     const activeValuesSection = container.querySelector('#tuning-active-values-section');
     if (activeValuesSection) activeValuesSection.innerHTML = buildActiveValuesHtml(newState);
 
-    rerenderEffect(newState);
+    withPreservedScroll(container, () => {
+      const modelSlot = container.querySelector('#tuning-model-effects-slot');
+      if (modelSlot) modelSlot.innerHTML = buildModelEffectsPanel(newState, config);
+      wireEffectCharts(newState);
+    });
   }
 
   function wireConfigLink() {
@@ -442,8 +461,8 @@ export async function renderTuning(container, state, conn) {
   return {
     update: updateReadOnlyPanels,
     destroy() {
-      unwireEffectCharts?.();
-      unwireEffectCharts = null;
+      effectChartCtrl?.disconnect();
+      effectChartCtrl = null;
     },
   };
 }
