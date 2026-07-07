@@ -1,15 +1,9 @@
 /**
  * price-bar-chart.js — Price Forecast page bar-chart renderer.
  *
- * Replaces the shared step-line price plot (buildUnifiedTimeline in
- * price-only mode) with a dedicated bar instrument: one flat bar per
- * forecast step, bars inside planned charging windows highlighted in the
- * accent colour, a NOW marker, a cheapest-window underline + label, and a
- * light y/x grid. The bar/gridline/NOW-marker/cheapest-window structure
- * follows the VECTOR design-language mockup's renderPriceBars()
- * (Docs/design-language/mockups/vector-charts.js, redesign branch — read
- * for geometry ideas only) but every colour here is drawn from the existing
- * industrial.css tokens, not the VECTOR palette.
+ * One flat bar per price interval on a continuous history→NOW→forecast
+ * time axis: recorded prices left of NOW, forecast steps to the right.
+ * Bars inside planned charging windows are highlighted in the accent colour.
  */
 import { forecastAnchorMs } from './utils.js';
 import {
@@ -20,11 +14,15 @@ import {
   buildNowMarker,
   chargingIndices,
   chartTimeLabel,
-  computeNowX,
   escAttr,
   forecastCapSteps,
 } from './chart-primitives.js';
 import { cheapestWindowIndex } from './plan-kpis.js';
+
+/** SVG height (padT + chartH + padB) — keep in sync with geometry below. */
+export const PRICE_BAR_CHART_SVG_HEIGHT = 248;
+/** Chart host min-height: legend row + SVG + small buffer. */
+export const PRICE_BAR_CHART_RESERVED_HEIGHT_PX = PRICE_BAR_CHART_SVG_HEIGHT + 32;
 
 const FOUR_HOURS_MS = 4 * 3600 * 1000;
 
@@ -48,44 +46,78 @@ export function buildPriceBarChart(state, opts = {}) {
   const prices = priceForecast.map(Number);
   const dtSeconds = state?.update_interval_s || 1800;
   const dtMs = dtSeconds * 1000;
-  const anchorMs = forecastAnchorMs(state);
+  const planStartMs = forecastAnchorMs(state);
   const horizon = state?.horizon || 24;
+  const nowMs = Date.now();
 
-  // Forecast window: bounded by the controller horizon AND the configured
-  // plot_forecast_hours display window, matching every other forecast chart.
   const n = Math.min(
     horizon,
     forecastCapSteps(state?.plot_forecast_hours, dtMs),
     Math.max(prices.length, powerForecast.length, 1),
   );
 
+  const forecastEndMs = planStartMs + n * dtMs;
+
+  // ── History (same windowing as the overview timeline) ───────────────────
+  const histHours = Number(state?.plot_history_hours);
+  const HIST_CAP_MS = (histHours > 0 ? histHours : 6) * 3600 * 1000;
+  let hist = Array.isArray(state?.history)
+    ? state.history
+        .map(h => ({
+          ms: Date.parse(h.t),
+          power: Number(h.power),
+          price: h.price == null ? NaN : Number(h.price),
+        }))
+        .filter(h => !isNaN(h.ms) && h.ms <= nowMs)
+        .sort((a, b) => a.ms - b.ms)
+    : [];
+  const histStartMs = hist.length ? Math.max(hist[0].ms, nowMs - HIST_CAP_MS) : nowMs;
+  hist = hist.filter(h => h.ms >= histStartMs);
+
+  const priceNowVal = Number(state?.price_now);
+  if (!isNaN(priceNowVal)) {
+    const last = hist.length ? hist[hist.length - 1] : null;
+    if (!last || Math.abs(last.ms - nowMs) > 5000 || Math.abs(last.price - priceNowVal) > 0.0001) {
+      hist = [...hist, { ms: nowMs, power: Number(state?.optimal_power ?? 0), price: priceNowVal }];
+    }
+  }
+
+  const domainStartMs = hist.length > 1 || (hist.length === 1 && hist[0].ms < nowMs - 60000)
+    ? histStartMs
+    : Math.min(nowMs, planStartMs);
+  const domainEndMs = forecastEndMs;
+
   const validPrices = [];
   for (let i = 0; i < n; i++) {
     const p = prices[i];
     if (!isNaN(p)) validPrices.push(p);
   }
+  for (const h of hist) {
+    if (!isNaN(h.price)) validPrices.push(h.price);
+  }
+  if (!isNaN(priceNowVal)) validPrices.push(priceNowVal);
+
   if (n === 0 || validPrices.length === 0) {
     return '<p class="ov-empty">No price data.</p>';
   }
 
-  // ── Geometry (mirrors buildUnifiedTimeline's padL/padR so this chart's
-  // plot area lines up with the rest of the app) ─────────────────────────
+  // ── Geometry ────────────────────────────────────────────────────────────
   const W = Math.max(280, Math.round(chartW)), padL = 44, padR = 14;
   const plotL = padL, plotR = W - padR;
   const padT = 24, chartH = 170, padB = 54;
-  const H = padT + chartH + padB;
+  const H = PRICE_BAR_CHART_SVG_HEIGHT;
   const plotB = padT + chartH;
 
-  const slot = (plotR - plotL) / n;
-  const xLeft = (i) => plotL + i * slot;
-  const xRight = (i) => plotL + (i + 1) * slot;
+  const span = (domainEndMs - domainStartMs) || 1;
+  const xOf = (ms) => plotL + ((ms - domainStartMs) / span) * (plotR - plotL);
+  const xLeft = (i) => xOf(planStartMs + i * dtMs);
+  const xRight = (i) => xOf(planStartMs + (i + 1) * dtMs);
 
   const maxP = Math.max(...validPrices);
   const chartMax = maxP > 0 ? maxP * 1.12 : 0.5;
   const yAt = (p) => plotB - (Math.max(0, p) / chartMax) * chartH;
 
-  // ── Y gridlines + margin tick labels (the 0-line doubles as the axis
-  // baseline, drawn solid; the rest are faint) ───────────────────────────
+  // ── Y gridlines + margin tick labels ────────────────────────────────────
   const tickCount = 3;
   let grid = '';
   for (let t = 0; t <= tickCount; t++) {
@@ -99,15 +131,36 @@ export function buildPriceBarChart(state, opts = {}) {
             text-anchor="end" dominant-baseline="middle">${val.toFixed(2)}</text>`;
   }
 
-  // ── Bars: one per step, 1px gap, slight rounding; steps inside planned
-  // charging windows (chargingIndices) drawn in the accent colour ────────
-  const chargingSet = new Set(chargingIndices(powerForecast, n));
+  // ── Bars: history (left of NOW) + forecast (from plan start) ────────────
   let bars = '';
+  const minBarW = 1;
+
+  for (let i = 0; i < hist.length; i++) {
+    const p = hist[i].price;
+    if (isNaN(p)) continue;
+    const segStart = hist[i].ms;
+    const segEnd = i + 1 < hist.length ? hist[i + 1].ms : nowMs;
+    if (segEnd <= segStart) continue;
+    const x = xOf(segStart);
+    const w = Math.max(xOf(segEnd) - x, minBarW);
+    const y = yAt(p);
+    const h = Math.max(0, plotB - y);
+    const fill = hist[i].power > 0.05 ? 'var(--accent)' : 'var(--bg-elevated)';
+    bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}"
+                   height="${h.toFixed(1)}" rx="2" fill="${fill}" opacity="0.92"/>`;
+  }
+
+  const chargingSet = new Set(chargingIndices(powerForecast, n));
   for (let i = 0; i < n; i++) {
     const p = prices[i];
     if (isNaN(p)) continue;
-    const x = xLeft(i) + 0.5;
-    const w = Math.max(slot - 1, 1);
+    const segStart = planStartMs + i * dtMs;
+    const segEnd = planStartMs + (i + 1) * dtMs;
+    if (segEnd <= nowMs) continue;
+    const drawStart = Math.max(segStart, nowMs);
+    const x = xOf(drawStart);
+    const w = Math.max(xOf(segEnd) - x, minBarW);
+    if (w <= 0) continue;
     const y = yAt(p);
     const h = Math.max(0, plotB - y);
     const fill = chargingSet.has(i) ? 'var(--accent)' : 'var(--bg-elevated)';
@@ -115,18 +168,19 @@ export function buildPriceBarChart(state, opts = {}) {
                    height="${h.toFixed(1)}" rx="2" fill="${fill}"/>`;
   }
 
-  // ── NOW marker ───────────────────────────────────────────────────────────
-  const nowX = computeNowX({ startMs: anchorMs, stepSeconds: dtSeconds, n, xLeft, xRight });
+  // ── NOW marker at real time ─────────────────────────────────────────────
+  const nowX = xOf(nowMs);
   const nowMarker = buildNowMarker({ nowX, yTop: padT, yBottom: plotB, xMin: plotL, xMax: plotR });
 
-  // ── X axis: solid tick + time label roughly every 4 hours ──────────────
+  // ── X axis: tick + label roughly every 4 hours across the full domain ───
   let xAxis = '';
-  const totalMs = n * dtMs;
-  for (let t = 0; t <= totalMs; t += FOUR_HOURS_MS) {
-    const ms = anchorMs + t;
-    const frac = t / totalMs;
-    const x = plotL + frac * (plotR - plotL);
-    const anchor = t === 0 ? 'start' : (t === totalMs ? 'end' : 'middle');
+  const domainMs = domainEndMs - domainStartMs;
+  const tickStep = domainMs > FOUR_HOURS_MS * 2 ? FOUR_HOURS_MS : Math.max(dtMs, domainMs / 6);
+  const firstTick = Math.ceil(domainStartMs / tickStep) * tickStep;
+  for (let ms = firstTick; ms <= domainEndMs; ms += tickStep) {
+    const x = xOf(ms);
+    const anchor = ms <= domainStartMs + tickStep * 0.5 ? 'start'
+      : (ms >= domainEndMs - tickStep * 0.5 ? 'end' : 'middle');
     xAxis += `
       <line x1="${x.toFixed(1)}" y1="${plotB.toFixed(1)}" x2="${x.toFixed(1)}" y2="${(plotB + 5).toFixed(1)}"
             stroke="${CHART_TICK_COLOR}" stroke-width="1"/>
@@ -135,12 +189,10 @@ export function buildPriceBarChart(state, opts = {}) {
             fill="${CHART_TICK_COLOR}">${chartTimeLabel(ms)}</text>`;
   }
 
-  // ── Cheapest window: accent rule + uppercase label beneath the x-axis
-  // labels (its own row, so it never collides with the time labels above
-  // it regardless of where the window falls on the axis) ─────────────────
+  // ── Cheapest window underline ───────────────────────────────────────────
   let cheapestIdx = null;
   if (cheapestStartMs != null) {
-    const idx = Math.round((cheapestStartMs - anchorMs) / dtMs);
+    const idx = Math.round((cheapestStartMs - planStartMs) / dtMs);
     if (idx >= 0 && idx + 3 <= n) cheapestIdx = idx;
   } else {
     cheapestIdx = cheapestWindowIndex(prices.slice(0, n), 3);
@@ -157,7 +209,7 @@ export function buildPriceBarChart(state, opts = {}) {
       <text x="${((a + b) / 2).toFixed(1)}" y="${labelY.toFixed(1)}" font-size="${CHART_FONT.small}"
             font-weight="600" letter-spacing="0.6" fill="var(--accent)"
             text-anchor="middle">CHEAPEST</text>`;
-    cheapestLabelMs = anchorMs + cheapestIdx * dtMs;
+    cheapestLabelMs = planStartMs + cheapestIdx * dtMs;
   }
 
   const svg = `
@@ -166,8 +218,8 @@ export function buildPriceBarChart(state, opts = {}) {
       ${grid}${bars}${nowMarker}${xAxis}${cheapestMarkup}
     </svg>`;
 
-  // ── Accessibility summary ──────────────────────────────────────────────
   const clauses = [`${validPrices.length} price steps`];
+  if (hist.length > 1) clauses.push(`${hist.length - 1} historical intervals`);
   if (cheapestLabelMs != null) clauses.push(`cheapest window around ${chartTimeLabel(cheapestLabelMs)}`);
   if (chargingSet.size) {
     clauses.push(`${chargingSet.size} step${chargingSet.size === 1 ? '' : 's'} planned for charging`);
