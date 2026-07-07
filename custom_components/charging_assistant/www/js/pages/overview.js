@@ -10,6 +10,10 @@
 import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, forecastAnchorMs, showToast } from '../utils.js';
 import { buildSmartChargingControl, wireSmartChargingControl } from '../ui-smart-charging.js';
 import { buildTodayScheduleCard, wireTodayScheduleButtons } from '../overview-schedule-today.js';
+import {
+  isOccurrenceEditOpen,
+  openOccurrenceEditOverlay,
+} from '../schedule-occurrence-edit.js';
 import { computeKpis } from '../kpi-engine.js';
 import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
 import {
@@ -892,7 +896,25 @@ function wireOverviewInteractions(container, state, conn, refresh) {
     }
   });
 
-  wireTodayScheduleButtons(container, conn, refresh);
+  wireTodayScheduleButtons(container, conn, refresh, (scheduleId, date) => {
+    openOccurrenceEditOverlay(container, {
+      state,
+      conn,
+      scheduleId,
+      date,
+      showWeeklyLink: false,
+      onOverridesChanged: async (nextOverrides) => {
+        state.schedule_overrides = nextOverrides;
+        const mainSlot = container.querySelector('#ov-main-slot');
+        if (mainSlot) {
+          const kpis = computeKpis(state);
+          const plan = computePlanKpis(state);
+          wireOverviewTimeline(mainSlot, state, kpis, plan);
+        }
+        await refresh();
+      },
+    });
+  });
 }
 
 function updateOverview(container, state, conn) {
@@ -904,6 +926,9 @@ function updateOverview(container, state, conn) {
 
   const mainSlot = container.querySelector('#ov-main-slot');
   if (!mainSlot) return;
+
+  // Skip a background refresh while the occurrence editor overlay is open.
+  if (isOccurrenceEditOpen(container)) return;
 
   // Skip a background refresh (poll / hass update) while the user is actively
   // dragging/typing the manual SoC input — replacing it mid-interaction is

@@ -129,8 +129,16 @@ async function main() {
     'active occurrence skip button should have data-skipped=false',
   );
   assert(
-    html.includes(`href="#schedule/edit/${depId}/${today}"`),
-    'edit link should deep-link to today-scoped schedule editor',
+    html.includes('ov-today-edit-btn'),
+    'edit control should be an inline button',
+  );
+  assert(
+    html.includes(`data-schedule-id="${depId}"`),
+    'edit button should include schedule id data attribute',
+  );
+  assert(
+    !html.includes(`href="#schedule/edit/${depId}`),
+    'overview edit should not navigate to schedule page',
   );
   assert(
     !html.includes('btn-toggle-schedule-skip'),

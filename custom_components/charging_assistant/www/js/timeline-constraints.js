@@ -48,6 +48,18 @@ function _isOccurrenceSkipped(scheduleId, dateStr, globalSkipDates, scheduleSkip
   return false;
 }
 
+function _getScheduleOverride(scheduleId, dateStr, overrides) {
+  if (!scheduleId || !Array.isArray(overrides)) return null;
+  return overrides.find((o) => o.schedule_id === scheduleId && o.date === dateStr) || null;
+}
+
+function _overrideField(override, key, fallback) {
+  if (override && Object.prototype.hasOwnProperty.call(override, key)) {
+    return override[key];
+  }
+  return fallback;
+}
+
 function _pushAwayWindow(away, day, sch, awayStart, awayEnd, domainStartMs, domainEndMs, DAY_MS) {
   const scheduleId = _scheduleId(sch);
   const startMs = combineDateAndTime(day, awayStart);
@@ -88,6 +100,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
     Array.isArray(state.schedule_skip_dates) ? state.schedule_skip_dates : [],
   );
   const scheduleSkips = Array.isArray(state.schedule_skips) ? state.schedule_skips : [];
+  const scheduleOverrides = Array.isArray(state.schedule_overrides) ? state.schedule_overrides : [];
   const defaultTargetSoc = state.target_soc_pct ?? 80;
 
   const dayStart = new Date(domainStartMs);
@@ -104,6 +117,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
       const scheduleId = _scheduleId(sch);
       if (_isOccurrenceSkipped(scheduleId, dateStr, globalSkipDates, scheduleSkips)) continue;
 
+      const override = _getScheduleOverride(scheduleId, dateStr, scheduleOverrides);
       const schedType = sch.type;
       const isLegacy = !schedType;
 
@@ -113,14 +127,20 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
 
         if (sch.away_start && sch.away_end) {
           _pushAwayWindow(
-            away, day, sch, sch.away_start, sch.away_end,
+            away, day, sch,
+            _overrideField(override, 'away_start', sch.away_start),
+            _overrideField(override, 'away_end', sch.away_end),
             domainStartMs, domainEndMs, DAY_MS,
           );
         }
         if (sch.time) {
-          const depMs = combineDateAndTime(day, sch.time);
+          const depMs = combineDateAndTime(
+            day, _overrideField(override, 'time', sch.time),
+          );
           _pushDepartureMarker(
-            departures, depMs, sch.target_soc ?? defaultTargetSoc, scheduleId,
+            departures, depMs,
+            _overrideField(override, 'target_soc', sch.target_soc ?? defaultTargetSoc),
+            scheduleId,
             domainStartMs, domainEndMs,
           );
         }
@@ -130,12 +150,17 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
       if (schedType === 'away') {
         const days = Array.isArray(sch.days) ? sch.days : [];
         if (!days.includes(weekday)) continue;
+        const awayStart = _overrideField(override, 'away_start', sch.away_start);
+        const awayEnd = _overrideField(override, 'away_end', sch.away_end);
         _pushAwayWindow(
-          away, day, sch, sch.away_start, sch.away_end,
+          away, day, sch, awayStart, awayEnd,
           domainStartMs, domainEndMs, DAY_MS,
         );
-        if (sch.departure_at_start === true) {
-          const depMs = combineDateAndTime(day, sch.away_start || '08:00');
+        const depAtStart = _overrideField(
+          override, 'departure_at_start', sch.departure_at_start === true,
+        );
+        if (depAtStart === true) {
+          const depMs = combineDateAndTime(day, awayStart || '08:00');
           _pushDepartureMarker(
             departures, depMs, defaultTargetSoc, scheduleId,
             domainStartMs, domainEndMs,
@@ -149,18 +174,27 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
         if (recurring) {
           const days = Array.isArray(sch.days) ? sch.days : [];
           if (!days.includes(weekday)) continue;
-          const depMs = combineDateAndTime(day, sch.time || '07:00');
+          const depMs = combineDateAndTime(
+            day, _overrideField(override, 'time', sch.time || '07:00'),
+          );
           _pushDepartureMarker(
-            departures, depMs, defaultTargetSoc, scheduleId,
+            departures, depMs,
+            _overrideField(override, 'target_soc', defaultTargetSoc),
+            scheduleId,
             domainStartMs, domainEndMs,
           );
         } else {
-          const depMs = sch.datetime ? Date.parse(sch.datetime) : NaN;
+          let depMs = sch.datetime ? Date.parse(sch.datetime) : NaN;
           if (!isNaN(depMs)) {
             const depDay = new Date(depMs);
             if (_dateStrFromDay(depDay) !== dateStr) continue;
+            if (override?.time) {
+              depMs = combineDateAndTime(day, override.time);
+            }
             _pushDepartureMarker(
-              departures, depMs, sch.target_soc ?? defaultTargetSoc, scheduleId,
+              departures, depMs,
+              _overrideField(override, 'target_soc', sch.target_soc ?? defaultTargetSoc),
+              scheduleId,
               domainStartMs, domainEndMs,
             );
           }

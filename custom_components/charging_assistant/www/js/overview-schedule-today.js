@@ -124,8 +124,10 @@ export function buildTodayScheduleCard(state, buildCardNameHtml) {
                   data-skipped="${skipped ? 'true' : 'false'}">
             ${skipped ? 'Resume today' : 'Skip today'}
           </button>
-          <a class="btn-secondary btn-sm"
-             href="#schedule/edit/${scheduleId}/${today}">Edit</a>
+          <button type="button"
+                  class="btn-secondary btn-sm ov-today-edit-btn"
+                  data-schedule-id="${scheduleId}"
+                  data-date="${today}">Edit</button>
         </div>
       </div>`;
   }).join('');
@@ -139,7 +141,7 @@ export function buildTodayScheduleCard(state, buildCardNameHtml) {
     </div>`;
 }
 
-export function wireTodayScheduleButtons(container, conn, refresh) {
+export function wireTodayScheduleButtons(container, conn, refresh, onEdit) {
   container.querySelectorAll('.ov-today-skip-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const scheduleId = btn.dataset.scheduleId;
@@ -168,4 +170,14 @@ export function wireTodayScheduleButtons(container, conn, refresh) {
       }
     });
   });
+
+  if (typeof onEdit === 'function') {
+    container.querySelectorAll('.ov-today-edit-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const scheduleId = btn.dataset.scheduleId;
+        const date = btn.dataset.date;
+        if (scheduleId && date) onEdit(scheduleId, date);
+      });
+    });
+  }
 }
