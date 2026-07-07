@@ -128,16 +128,16 @@ export function computeDailySavings(state, kpis) {
 // ── Unified Overview timeline (history → NOW → forecast) ───────────────────
 
 /**
- * Find the start time (ms) of the cheapest contiguous `slots`-wide price window
- * within `prices`. Scans the forecast for the lowest mean over a sliding window.
+ * Find the index of the cheapest contiguous `slots`-wide price window within
+ * `prices`. Scans the forecast for the lowest mean over a sliding window.
+ * Shared by cheapestWindowStartMs() (KPI cards) and the price bar chart's
+ * cheapest-window underline, so both agree on the same window.
  *
  * @param {Array<number>} prices  - forecast prices (per interval).
- * @param {number} dtMs           - interval length in ms.
- * @param {number} nowMs          - forecast start time in ms.
  * @param {number} slots          - window width in intervals (default 3).
- * @returns {number|null} ms of the window start, or null when too few valid prices.
+ * @returns {number|null} start index of the window, or null when too few valid prices.
  */
-export function cheapestWindowStartMs(prices, dtMs, nowMs, slots = 3) {
+export function cheapestWindowIndex(prices, slots = 3) {
   const arr = Array.isArray(prices) ? prices.map(Number) : [];
   if (arr.length < slots) return null;
   let bestIdx = null;
@@ -153,5 +153,20 @@ export function cheapestWindowStartMs(prices, dtMs, nowMs, slots = 3) {
     const m = sum / valid;
     if (m < bestMean) { bestMean = m; bestIdx = i; }
   }
+  return bestIdx;
+}
+
+/**
+ * Find the start time (ms) of the cheapest contiguous `slots`-wide price window
+ * within `prices`. See cheapestWindowIndex() for the underlying scan.
+ *
+ * @param {Array<number>} prices  - forecast prices (per interval).
+ * @param {number} dtMs           - interval length in ms.
+ * @param {number} nowMs          - forecast start time in ms.
+ * @param {number} slots          - window width in intervals (default 3).
+ * @returns {number|null} ms of the window start, or null when too few valid prices.
+ */
+export function cheapestWindowStartMs(prices, dtMs, nowMs, slots = 3) {
+  const bestIdx = cheapestWindowIndex(prices, slots);
   return bestIdx == null ? null : nowMs + bestIdx * dtMs;
 }

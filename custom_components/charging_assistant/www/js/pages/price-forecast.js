@@ -5,8 +5,8 @@
 
 import { formatPrice, formatTime, currencySymbol, priceCurrencyLabel, forecastAnchorMs } from '../utils.js';
 import {
-  buildPriceChartLegend,
-  buildUnifiedTimeline,
+  buildPriceBarChart,
+  buildPriceBarChartLegend,
   cheapestWindowStartMs,
   createResponsiveTimeline,
 } from '../chart-helpers.js';
@@ -15,11 +15,10 @@ import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
 import { createFullRenderPage } from '../page-base.js';
 import { withPreservedScroll } from '../scroll-preserve.js';
 
-// ── Price timeline chart ───────────────────────────────────────────────────
-// Rendered by the shared buildUnifiedTimeline (price-only mode) so it is
-// visually identical to the Overview's price plot: recorded history left of
-// the NOW marker, zone bands, charging bands, away/scheduled periods and
-// departure markers, all in the same colours.
+// ── Price bar chart ────────────────────────────────────────────────────────
+// One flat bar per forecast step, planned charging windows highlighted in
+// the accent colour, a NOW marker and a cheapest-window underline. See
+// buildPriceBarChart (chart-helpers.js / price-bar-chart.js) for the layout.
 
 function priceForecastVisualKey(state) {
   return JSON.stringify({
@@ -40,10 +39,10 @@ function priceForecastVisualKey(state) {
   });
 }
 
-function buildPriceChartHtml(state, chartW) {
+function buildPriceChartHtml(state, chartW, cheapestStartMs) {
   return `
-    ${buildPriceChartLegend()}
-    ${buildUnifiedTimeline(state, null, null, { plots: 'price', idPrefix: 'pf', chartW })}
+    ${buildPriceBarChartLegend()}
+    ${buildPriceBarChart(state, { chartW, cheapestStartMs })}
   `;
 }
 
@@ -51,7 +50,7 @@ function buildPriceChartHtml(state, chartW) {
 
 let priceForecastChartCtrl = null;
 
-function wirePriceForecastChart(container, state) {
+function wirePriceForecastChart(container, state, cheapestStartMs) {
   const host = container.querySelector('.pf-chart-host');
   if (!host) {
     priceForecastChartCtrl?.disconnect();
@@ -59,7 +58,7 @@ function wirePriceForecastChart(container, state) {
     return;
   }
 
-  const builder = (chartW) => buildPriceChartHtml(state, chartW);
+  const builder = (chartW) => buildPriceChartHtml(state, chartW, cheapestStartMs);
 
   if (priceForecastChartCtrl && priceForecastChartCtrl._host === host) {
     priceForecastChartCtrl.setBuilder(builder);
@@ -190,5 +189,5 @@ function renderInto(container, state, conn) {
   `;
   });
 
-  wirePriceForecastChart(container, state);
+  wirePriceForecastChart(container, state, cheapestMs);
 }

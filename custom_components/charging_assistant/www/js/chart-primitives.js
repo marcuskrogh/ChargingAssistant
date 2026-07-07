@@ -380,25 +380,18 @@ export function buildChargingBands(indices, xLeft, xRight, yTop, yBottom) {
 }
 
 /**
- * HTML legend row for price charts (Price line, charging windows, zone bands).
+ * HTML legend row for the Price Forecast bar chart (price bars, charging
+ * windows). No zone-tint entries — the bar chart doesn't paint cheap/normal/
+ * expensive background bands, unlike the step-line plot it replaced.
  */
-export function buildPriceChartLegend() {
+export function buildPriceBarChartLegend() {
   return `
     <div class="chart-legend">
       <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--line" aria-hidden="true"></span>Price
+        <span class="chart-legend__swatch chart-legend__swatch--price-bar" aria-hidden="true"></span>Price
       </span>
       <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--charging" aria-hidden="true"></span>Charging window
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--zone-cheap" aria-hidden="true"></span>Cheap
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--zone-normal" aria-hidden="true"></span>Normal
-      </span>
-      <span class="chart-legend__item">
-        <span class="chart-legend__swatch chart-legend__swatch--zone-expensive" aria-hidden="true"></span>Expensive
+        <span class="chart-legend__swatch chart-legend__swatch--price-bar-accent" aria-hidden="true"></span>Charging window
       </span>
     </div>`;
 }
