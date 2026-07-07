@@ -181,6 +181,26 @@ export class HAConnection {
     }
   }
 
+  async setScheduleOccurrenceOverride(override) {
+    try {
+      return await this.sendCommand('charging_assistant/set_schedule_occurrence_override', override);
+    } catch (e) {
+      console.warn('[HAConnection] setScheduleOccurrenceOverride failed:', e);
+      return null;
+    }
+  }
+
+  async clearScheduleOccurrenceOverride(scheduleId, date = null) {
+    try {
+      const params = { schedule_id: scheduleId };
+      if (date) params.date = date;
+      return await this.sendCommand('charging_assistant/clear_schedule_occurrence_override', params);
+    } catch (e) {
+      console.warn('[HAConnection] clearScheduleOccurrenceOverride failed:', e);
+      return null;
+    }
+  }
+
   async getLearnedSchedule() {
     try {
       const result = await this.sendCommand('charging_assistant/get_learned_schedule');

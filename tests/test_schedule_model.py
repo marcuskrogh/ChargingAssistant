@@ -211,3 +211,38 @@ class TestScheduleOccurrences:
             CONF_SCHEDULE_TIME: "07:00",
         })
         assert schedule_occurrences(sched, date(2026, 6, 29), 7) == []
+
+    def test_occurrence_override_changes_time(self):
+        sched = validate_schedule({
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_RECURRING: True,
+            CONF_SCHEDULE_DAYS: [0],
+            CONF_SCHEDULE_TIME: "07:30",
+        })
+        schedule_id = sched[CONF_SCHEDULE_ID]
+        overrides = [{
+            "schedule_id": schedule_id,
+            "date": "2026-06-29",
+            CONF_SCHEDULE_TIME: "08:45",
+        }]
+        occ = schedule_occurrences(sched, date(2026, 6, 29), 1, overrides)
+        assert len(occ) == 1
+        assert occ[0]["time"] == "08:45"
+
+    def test_occurrence_override_changes_away_window(self):
+        sched = validate_schedule({
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+            CONF_SCHEDULE_DAYS: [0],
+            CONF_SCHEDULE_AWAY_START: "09:00",
+            CONF_SCHEDULE_AWAY_END: "17:00",
+        })
+        schedule_id = sched[CONF_SCHEDULE_ID]
+        overrides = [{
+            "schedule_id": schedule_id,
+            "date": "2026-06-29",
+            CONF_SCHEDULE_AWAY_START: "10:00",
+            CONF_SCHEDULE_AWAY_END: "15:00",
+        }]
+        occ = schedule_occurrences(sched, date(2026, 6, 29), 1, overrides)
+        assert occ[0]["away_start"] == "10:00"
+        assert occ[0]["away_end"] == "15:00"

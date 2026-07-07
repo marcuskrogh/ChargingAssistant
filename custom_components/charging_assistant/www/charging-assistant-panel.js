@@ -320,9 +320,13 @@ class HaChargingAssistantPanel extends HTMLElement {
         overview: (container) => renderOverview(container, this._panelState(), this._conn),
         schedule: (container) => {
           const subRoute = this._router.getSubRoute() || '';
-          const editMatch = subRoute.match(/^edit\/(.+)$/);
+          const editMatch = subRoute.match(/^edit\/([^/]+)(?:\/(\d{4}-\d{2}-\d{2}))?$/);
           const editScheduleId = editMatch ? editMatch[1] : null;
-          return renderSchedule(container, this._panelState(), this._conn, { editScheduleId });
+          const editOccurrenceDate = editMatch?.[2] || null;
+          return renderSchedule(container, this._panelState(), this._conn, {
+            editScheduleId,
+            editOccurrenceDate,
+          });
         },
         'price-forecast': (container) => renderPriceForecast(container, this._panelState(), this._conn),
         statistics: (container) => renderStatistics(container, this._panelState(), this._conn),

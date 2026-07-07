@@ -38,6 +38,8 @@ def live_coordinator(hass, entry, coordinator):
     coordinator.resume_schedule_for_date = MagicMock(return_value=None)
     coordinator.skip_schedule_occurrence = MagicMock(return_value=None)
     coordinator.resume_schedule_occurrence = MagicMock(return_value=None)
+    coordinator.set_schedule_occurrence_override = MagicMock(return_value=None)
+    coordinator.clear_schedule_occurrence_override = MagicMock(return_value=None)
     coordinator.async_refresh = AsyncMock()
     coordinator.async_train_presence_model = AsyncMock()
     coordinator._entry = entry
@@ -153,6 +155,29 @@ async def test_ws_schedule_commands(hass, ws_handlers, live_coordinator):
     )
     live_coordinator.resume_schedule_occurrence.assert_called_once_with("sched-1", "2026-06-29")
 
+    await ws_handlers["ws_set_schedule_occurrence_override"](
+        hass,
+        conn,
+        {
+            "id": 20,
+            "schedule_id": "sched-1",
+            "date": "2026-06-29",
+            "time": "08:30",
+        },
+    )
+    live_coordinator.set_schedule_occurrence_override.assert_called_once_with({
+        "schedule_id": "sched-1",
+        "date": "2026-06-29",
+        "time": "08:30",
+    })
+
+    await ws_handlers["ws_clear_schedule_occurrence_override"](
+        hass, conn, {"id": 21, "schedule_id": "sched-1", "date": "2026-06-29"},
+    )
+    live_coordinator.clear_schedule_occurrence_override.assert_called_once_with(
+        "sched-1", "2026-06-29",
+    )
+
     await ws_handlers["ws_get_schedule_skips"](hass, conn, {"id": 12})
     conn.send_result.assert_called_with(12, {"skips": []})
 
@@ -210,4 +235,4 @@ def test_register_websocket_api_registers_all_commands(hass):
     ) as register:
         register_websocket_api(hass)
 
-    assert register.call_count == 21
+    assert register.call_count == 23

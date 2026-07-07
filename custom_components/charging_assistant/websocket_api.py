@@ -309,6 +309,53 @@ def register_websocket_api(hass: HomeAssistant) -> None:
             refresh=True,
         )
 
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/set_schedule_occurrence_override",
+        vol.Required("schedule_id"): str,
+        vol.Required("date"): str,
+        vol.Optional("time"): str,
+        vol.Optional("target_soc"): vol.Coerce(float),
+        vol.Optional("away_start"): str,
+        vol.Optional("away_end"): str,
+        vol.Optional("departure_at_start"): bool,
+    })
+    @websocket_api.async_response
+    async def ws_set_schedule_occurrence_override(hass, connection, msg):
+        def _set(c, m):
+            override = {
+                "schedule_id": m["schedule_id"],
+                "date": m["date"],
+            }
+            for key in ("time", "target_soc", "away_start", "away_end", "departure_at_start"):
+                if key in m:
+                    override[key] = m[key]
+            c.set_schedule_occurrence_override(override)
+            return {"ok": True, "override": override}
+
+        await _run_coordinator_command(
+            hass, connection, msg, "set_schedule_occurrence_override_failed",
+            _set,
+            refresh=True,
+        )
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "charging_assistant/clear_schedule_occurrence_override",
+        vol.Required("schedule_id"): str,
+        vol.Optional("date"): str,
+    })
+    @websocket_api.async_response
+    async def ws_clear_schedule_occurrence_override(hass, connection, msg):
+        def _clear(c, m):
+            date_str = m.get("date") or ha_dt.now().strftime("%Y-%m-%d")
+            c.clear_schedule_occurrence_override(m["schedule_id"], date_str)
+            return {"ok": True, "schedule_id": m["schedule_id"], "date": date_str}
+
+        await _run_coordinator_command(
+            hass, connection, msg, "clear_schedule_occurrence_override_failed",
+            _clear,
+            refresh=True,
+        )
+
     @websocket_api.websocket_command({vol.Required("type"): "charging_assistant/get_schedule_skips"})
     @websocket_api.async_response
     async def ws_get_schedule_skips(hass, connection, msg):
@@ -350,6 +397,8 @@ def register_websocket_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_resume_schedule_date)
     websocket_api.async_register_command(hass, ws_skip_schedule_occurrence)
     websocket_api.async_register_command(hass, ws_resume_schedule_occurrence)
+    websocket_api.async_register_command(hass, ws_set_schedule_occurrence_override)
+    websocket_api.async_register_command(hass, ws_clear_schedule_occurrence_override)
     websocket_api.async_register_command(hass, ws_get_schedule_skips)
     websocket_api.async_register_command(hass, ws_get_learned_schedule)
     websocket_api.async_register_command(hass, ws_train_schedule_model)
