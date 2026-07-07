@@ -19,7 +19,7 @@ Charging Assistant is a **single Home Assistant custom integration** (`custom_co
 - Suite layers: unit tests (MPC, schedule engine, statistics), `@integration` tests (coordinator cycle, all 21 WebSocket commands, config flow, HA entity platforms, panel registration), and Node harness tests for the shadow-DOM panel.
 - CI enforces **≥85% line coverage** on `custom_components/charging_assistant`.
 - Some Python tests shell out to `node` to run `tests/*.harness.mjs` (plain Node, no npm deps). Node must be on PATH (v22 present).
-- GitHub Actions (`.github/workflows/ci.yml`): **hassfest** manifest validation + **pytest** with coverage on push/PR to `main`.
+- GitHub Actions (`.github/workflows/ci.yml`): **hassfest** manifest validation + **pytest** with coverage on PR to `main`.
 - No lint step and no build step are defined (README: "no external formatters are mandated"; JS/CSS served as static assets).
 
 ### Running the application (Home Assistant)
