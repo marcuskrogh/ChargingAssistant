@@ -208,9 +208,15 @@ A custom lovelace panel is registered at `/ha-charging-assistant`. It is a shado
 
 Contributions are welcome. Please open an issue first to discuss proposed changes. When submitting a pull request:
 
-1. Run `pytest` and ensure all tests pass.
+1. Run the test suite and ensure all tests pass:
+   ```bash
+   bash scripts/run-tests.sh
+   ```
+   Or install deps manually (`pip install -r requirements.txt -r requirements_test.txt`) and run `pytest -m 'not system'`.
 2. Follow the existing code style (no external formatters are mandated).
 3. Update `PROGRESS.md` with a brief description of the change.
+
+Pull requests to `main` are validated by GitHub Actions (hassfest + pytest with coverage).
 
 ## License
 

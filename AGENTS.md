@@ -14,8 +14,10 @@ Charging Assistant is a **single Home Assistant custom integration** (`custom_co
 - `homeassistant` is required even just to run the tests: `custom_components/charging_assistant/__init__.py` imports `homeassistant.*`, so `test_battery_model.py` / `test_controller.py` fail to import without it (the other tests mock HA, but importing the package still triggers it).
 
 ### Tests / lint / build
-- Tests: `pytest` (run from `/workspace`; config in `pytest.ini`, `asyncio_mode=auto`). All 88 currently pass.
+- Tests: `pytest` (run from `/workspace`; config in `pytest.ini`, `asyncio_mode=auto`). CI excludes `@system` smoke tests (`-m 'not system'`).
+- Local/CI install: `pip install -r requirements.txt -r requirements_test.txt` (or `bash scripts/run-tests.sh`).
 - Some Python tests shell out to `node` to run `tests/*.harness.mjs` (plain Node, no npm deps). Node must be on PATH (v22 present).
+- GitHub Actions (`.github/workflows/ci.yml`): **hassfest** manifest validation + **pytest** with coverage on push/PR to `main`.
 - No lint step and no build step are defined (README: "no external formatters are mandated"; JS/CSS served as static assets).
 
 ### Running the application (Home Assistant)
