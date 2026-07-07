@@ -10,7 +10,7 @@
     "highspy",
     "mbc@https://github.com/marcuskrogh/mbc/archive/5b0a7098d403d35eac0d97092ef21437573ab94f.zip"
   ],
-  "dependencies": [],
+  "dependencies": ["http", "frontend"],
   "after_dependencies": ["recorder"],
   "codeowners": ["@marcuskrogh"],
   "iot_class": "local_push",

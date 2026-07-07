@@ -56,7 +56,9 @@
       "reconfigure_successful": "Configuration updated successfully."
     }
   },
-  "options": {},
+  "options": {
+    "step": {}
+  },
   "services": {
     "set_smart_charging": {
       "name": "Set smart charging",

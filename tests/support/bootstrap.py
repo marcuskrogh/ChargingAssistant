@@ -73,6 +73,9 @@ def install_ha_mocks(*, now: datetime | None = None) -> None:
         "homeassistant.helpers.storage": {"Store": MockStore},
         "homeassistant.helpers.entity_platform": {"AddEntitiesCallback": MagicMock},
         "homeassistant.helpers.selector": {},
+        "homeassistant.helpers.config_validation": {
+            "config_entry_only_config_schema": lambda domain: MagicMock(),
+        },
         "homeassistant.helpers.entity": {
             "DeviceInfo": MagicMock,
             "EntityCategory": MagicMock(),
