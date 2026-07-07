@@ -125,7 +125,7 @@ export function buildTodayScheduleCard(state, buildCardNameHtml) {
             ${skipped ? 'Resume today' : 'Skip today'}
           </button>
           <a class="btn-secondary btn-sm"
-             href="#schedule/edit/${scheduleId}">Edit</a>
+             href="#schedule/edit/${scheduleId}/${today}">Edit</a>
         </div>
       </div>`;
   }).join('');

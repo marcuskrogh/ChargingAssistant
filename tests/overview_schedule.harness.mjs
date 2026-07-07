@@ -129,8 +129,8 @@ async function main() {
     'active occurrence skip button should have data-skipped=false',
   );
   assert(
-    html.includes(`href="#schedule/edit/${depId}"`),
-    'edit link should deep-link to schedule editor',
+    html.includes(`href="#schedule/edit/${depId}/${today}"`),
+    'edit link should deep-link to today-scoped schedule editor',
   );
   assert(
     !html.includes('btn-toggle-schedule-skip'),

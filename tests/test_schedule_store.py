@@ -61,6 +61,7 @@ ScheduleStore = store_mod.ScheduleStore
 
 from custom_components.charging_assistant.const import (  # noqa: E402
     CONF_PERSISTED_SCHEDULES,
+    CONF_PERSISTED_SCHEDULE_OVERRIDES,
     CONF_PERSISTED_SCHEDULE_SKIPS,
     CONF_PERSISTED_SKIP_DATES,
     CONF_SCHEDULE_DAYS,
@@ -130,3 +131,23 @@ def test_persist_fields_round_trip():
     assert CONF_PERSISTED_SCHEDULES in fields
     assert CONF_PERSISTED_SCHEDULE_SKIPS in fields
     assert CONF_PERSISTED_SKIP_DATES in fields
+    assert CONF_PERSISTED_SCHEDULE_OVERRIDES in fields
+
+
+def test_set_and_clear_occurrence_override():
+    on_changed = MagicMock()
+    store = ScheduleStore([_departure_schedule()], [], [], on_changed=on_changed)
+    store.set_schedule_occurrence_override({
+        "schedule_id": "sched-a",
+        "date": "2026-06-29",
+        "time": "09:00",
+    })
+    assert store.get_schedule_overrides() == [{
+        "schedule_id": "sched-a",
+        "date": "2026-06-29",
+        "time": "09:00",
+    }]
+    on_changed.assert_called_once()
+
+    store.clear_schedule_occurrence_override("sched-a", "2026-06-29")
+    assert store.get_schedule_overrides() == []

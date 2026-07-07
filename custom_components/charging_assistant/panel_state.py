@@ -227,6 +227,7 @@ def build_panel_state(coordinator: "ChargingAssistantCoordinator") -> Dict[str, 
         "schedules": coordinator.get_schedules(),
         "schedule_skips": coordinator.get_schedule_skips(),
         "schedule_skip_dates": coordinator.get_schedule_skip_dates(),
+        "schedule_overrides": coordinator.get_schedule_overrides(),
         "upcoming_departures": data.get(
             "upcoming_departures",
             coordinator._resolve_upcoming_departures(now),

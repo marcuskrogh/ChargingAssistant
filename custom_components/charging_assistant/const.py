@@ -65,6 +65,7 @@ CONF_SCHEDULE_AWAY_END = "away_end"      # optional "HH:MM" end of away/unavaila
 CONF_SCHEDULE_DEPARTURE_AT_START = "departure_at_start"  # away: target SoC at away_start (else min)
 CONF_PERSISTED_SKIP_DATES = "persisted_skip_dates"  # legacy: YYYY-MM-DD whole-day skips
 CONF_PERSISTED_SCHEDULE_SKIPS = "persisted_schedule_skips"  # per-schedule skip exceptions
+CONF_PERSISTED_SCHEDULE_OVERRIDES = "persisted_schedule_overrides"  # per-occurrence field overrides
 
 SCHEDULE_TYPE_DEPARTURE = "departure"
 SCHEDULE_TYPE_AWAY = "away"

@@ -1,7 +1,7 @@
 """Schedule resolution, departure constraints, and availability for MPC."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -20,7 +20,7 @@ from .const import (
     SCHEDULE_TYPE_AWAY,
     SCHEDULE_TYPE_DEPARTURE,
 )
-from .schedule_model import is_schedule_skipped
+from .schedule_model import get_schedule_override, is_schedule_skipped, merge_schedule_override
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,7 @@ class ScheduleEngineConfig:
     horizon: int
     update_interval_s: int
     car_connected: bool
+    schedule_overrides: List[Dict[str, Any]] = field(default_factory=list)
 
 
 def parse_hhmm(time_str: str) -> Optional[Tuple[int, int]]:
@@ -110,6 +111,53 @@ def is_occurrence_skipped(
     if schedule_id and is_schedule_skipped(schedule_id, date_str, schedule_skips):
         return True
     return is_schedule_skipped_on_date(dt, schedule_skip_dates)
+
+
+def _override_time_str(
+    schedule_id: str,
+    date_str: str,
+    config: ScheduleEngineConfig,
+    default_time: str,
+) -> str:
+    override = get_schedule_override(schedule_id, date_str, config.schedule_overrides)
+    if override and CONF_SCHEDULE_TIME in override:
+        return str(override[CONF_SCHEDULE_TIME])
+    return default_time
+
+
+def _override_away_start_str(
+    schedule_id: str,
+    date_str: str,
+    config: ScheduleEngineConfig,
+    default_time: str,
+) -> str:
+    override = get_schedule_override(schedule_id, date_str, config.schedule_overrides)
+    if override and CONF_SCHEDULE_AWAY_START in override:
+        return str(override[CONF_SCHEDULE_AWAY_START])
+    return default_time
+
+
+def _override_target_pct(
+    schedule_id: str,
+    date_str: str,
+    config: ScheduleEngineConfig,
+    default_target_pct: float,
+) -> float:
+    override = get_schedule_override(schedule_id, date_str, config.schedule_overrides)
+    if override and CONF_SCHEDULE_TARGET_SOC in override:
+        return float(override[CONF_SCHEDULE_TARGET_SOC])
+    return default_target_pct
+
+
+def _away_start_target_pct(
+    sched: Dict[str, Any],
+    override: Optional[Dict[str, Any]],
+    config: ScheduleEngineConfig,
+) -> float:
+    effective = merge_schedule_override(sched, override)
+    if effective.get(CONF_SCHEDULE_DEPARTURE_AT_START, False):
+        return config.target_soc_pct
+    return config.min_soc_pct
 
 
 def away_window_bounds(
@@ -208,19 +256,31 @@ def resolve_departures_in_horizon(
                 schedule_id, candidate, config.schedule_skips, config.schedule_skip_dates,
             ):
                 continue
-            results.append((candidate, target, schedule_id))
+            date_str = candidate.strftime("%Y-%m-%d")
+            occ_target = _override_target_pct(
+                schedule_id, date_str, config, target * 100.0,
+            ) / 100.0
+            occ_time = _override_time_str(
+                schedule_id, date_str, config, candidate.strftime("%H:%M"),
+            )
+            occ_parsed = parse_hhmm(occ_time)
+            if occ_parsed is not None:
+                oh, om = occ_parsed
+                candidate = candidate.replace(hour=oh, minute=om, second=0, microsecond=0)
+            results.append((candidate, occ_target, schedule_id))
             continue
 
         days = sched.get(CONF_SCHEDULE_DAYS, sched.get("days", list(range(7))))
         time_str = sched.get(CONF_SCHEDULE_TIME, sched.get("time", "07:00"))
-        parsed = parse_hhmm(time_str)
-        if parsed is None:
-            continue
-        h, m = parsed
         for offset in range(max_days):
-            candidate = (now + timedelta(days=offset)).replace(
-                hour=h, minute=m, second=0, microsecond=0,
-            )
+            day = now + timedelta(days=offset)
+            date_str = day.strftime("%Y-%m-%d")
+            occ_time = _override_time_str(schedule_id, date_str, config, time_str)
+            parsed = parse_hhmm(occ_time)
+            if parsed is None:
+                continue
+            h, m = parsed
+            candidate = day.replace(hour=h, minute=m, second=0, microsecond=0)
             if candidate <= now:
                 continue
             if candidate > horizon_end_dt:
@@ -231,17 +291,33 @@ def resolve_departures_in_horizon(
                 schedule_id, candidate, config.schedule_skips, config.schedule_skip_dates,
             ):
                 continue
-            results.append((candidate, target, schedule_id))
+            occ_target = _override_target_pct(
+                schedule_id, date_str, config, target * 100.0,
+            ) / 100.0
+            results.append((candidate, occ_target, schedule_id))
 
+    away_by_id = {
+        s.get(CONF_SCHEDULE_ID, ""): s
+        for s in config.schedules
+        if s.get(CONF_SCHEDULE_ENABLED, True)
+        and s.get(CONF_SCHEDULE_TYPE) == SCHEDULE_TYPE_AWAY
+    }
     for schedule_id, days, time_str, target_pct in away_specs:
-        parsed = parse_hhmm(time_str)
-        if parsed is None:
-            continue
-        h, m = parsed
         for offset in range(max_days):
-            candidate = (now + timedelta(days=offset)).replace(
-                hour=h, minute=m, second=0, microsecond=0,
+            day = now + timedelta(days=offset)
+            date_str = day.strftime("%Y-%m-%d")
+            away_sched = away_by_id.get(schedule_id, {})
+            override = get_schedule_override(
+                schedule_id, date_str, config.schedule_overrides,
             )
+            occ_time = _override_away_start_str(
+                schedule_id, date_str, config, time_str,
+            )
+            parsed = parse_hhmm(occ_time)
+            if parsed is None:
+                continue
+            h, m = parsed
+            candidate = day.replace(hour=h, minute=m, second=0, microsecond=0)
             if candidate <= now:
                 continue
             if candidate > horizon_end_dt:
@@ -252,7 +328,8 @@ def resolve_departures_in_horizon(
                 schedule_id, candidate, config.schedule_skips, config.schedule_skip_dates,
             ):
                 continue
-            results.append((candidate, target_pct / 100.0, schedule_id))
+            occ_target_pct = _away_start_target_pct(away_sched, override, config)
+            results.append((candidate, occ_target_pct / 100.0, schedule_id))
 
     results.sort(key=lambda x: x[0])
     return results, manual_cleared
@@ -338,24 +415,34 @@ def resolve_upcoming_departures(
                 schedule_id, candidate, config.schedule_skips, config.schedule_skip_dates,
             ):
                 continue
+            date_str = candidate.strftime("%Y-%m-%d")
+            occ_target = _override_target_pct(schedule_id, date_str, config, target)
+            occ_time = _override_time_str(
+                schedule_id, date_str, config, candidate.strftime("%H:%M"),
+            )
+            occ_parsed = parse_hhmm(occ_time)
+            if occ_parsed is not None:
+                oh, om = occ_parsed
+                candidate = candidate.replace(hour=oh, minute=om, second=0, microsecond=0)
             upcoming.append({
                 "schedule_id": schedule_id,
                 "datetime": candidate.isoformat(),
-                "target_soc": target,
+                "target_soc": occ_target,
                 "recurring": False,
             })
             continue
 
         days = sched.get(CONF_SCHEDULE_DAYS, list(range(7)))
         time_str = sched.get(CONF_SCHEDULE_TIME, "07:00")
-        parsed = parse_hhmm(time_str)
-        if parsed is None:
-            continue
-        h, m = parsed
         for offset in range(max_days):
-            candidate = (now + timedelta(days=offset)).replace(
-                hour=h, minute=m, second=0, microsecond=0,
-            )
+            day = now + timedelta(days=offset)
+            date_str = day.strftime("%Y-%m-%d")
+            occ_time = _override_time_str(schedule_id, date_str, config, time_str)
+            parsed = parse_hhmm(occ_time)
+            if parsed is None:
+                continue
+            h, m = parsed
+            candidate = day.replace(hour=h, minute=m, second=0, microsecond=0)
             if candidate <= now:
                 continue
             if candidate > window_end:
@@ -366,24 +453,33 @@ def resolve_upcoming_departures(
                 schedule_id, candidate, config.schedule_skips, config.schedule_skip_dates,
             ):
                 continue
+            occ_target = _override_target_pct(schedule_id, date_str, config, target)
             upcoming.append({
                 "schedule_id": schedule_id,
                 "datetime": candidate.isoformat(),
-                "target_soc": target,
+                "target_soc": occ_target,
                 "recurring": True,
             })
 
     for schedule_id, days, time_str, target_pct in away_specs:
         sched = away_schedules.get(schedule_id, {})
-        departure_at_start = bool(sched.get(CONF_SCHEDULE_DEPARTURE_AT_START, False))
-        parsed = parse_hhmm(time_str)
-        if parsed is None:
-            continue
-        h, m = parsed
         for offset in range(max_days):
-            candidate = (now + timedelta(days=offset)).replace(
-                hour=h, minute=m, second=0, microsecond=0,
+            day = now + timedelta(days=offset)
+            date_str = day.strftime("%Y-%m-%d")
+            override = get_schedule_override(
+                schedule_id, date_str, config.schedule_overrides,
             )
+            departure_at_start = merge_schedule_override(sched, override).get(
+                CONF_SCHEDULE_DEPARTURE_AT_START, False,
+            )
+            occ_time = _override_away_start_str(
+                schedule_id, date_str, config, time_str,
+            )
+            parsed = parse_hhmm(occ_time)
+            if parsed is None:
+                continue
+            h, m = parsed
+            candidate = day.replace(hour=h, minute=m, second=0, microsecond=0)
             if candidate <= now:
                 continue
             if candidate > window_end:
@@ -394,10 +490,11 @@ def resolve_upcoming_departures(
                 schedule_id, candidate, config.schedule_skips, config.schedule_skip_dates,
             ):
                 continue
+            occ_target = _away_start_target_pct(sched, override, config)
             entry: Dict[str, Any] = {
                 "schedule_id": schedule_id,
                 "datetime": candidate.isoformat(),
-                "target_soc": target_pct,
+                "target_soc": occ_target,
                 "recurring": True,
                 "away_start": True,
             }
@@ -455,20 +552,29 @@ def resolve_next_departure(
                 schedule_id, candidate, config.schedule_skips, config.schedule_skip_dates,
             ):
                 continue
+            date_str = candidate.strftime("%Y-%m-%d")
+            occ_time = _override_time_str(
+                schedule_id, date_str, config, candidate.strftime("%H:%M"),
+            )
+            occ_parsed = parse_hhmm(occ_time)
+            if occ_parsed is not None:
+                oh, om = occ_parsed
+                candidate = candidate.replace(hour=oh, minute=om, second=0, microsecond=0)
             if best is None or candidate < best:
                 best = candidate
             continue
 
         days = sched.get(CONF_SCHEDULE_DAYS, sched.get("days", list(range(7))))
         time_str = sched.get(CONF_SCHEDULE_TIME, sched.get("time", "07:00"))
-        parsed = parse_hhmm(time_str)
-        if parsed is None:
-            continue
-        h, m = parsed
         for offset in range(8):
-            candidate = (now + timedelta(days=offset)).replace(
-                hour=h, minute=m, second=0, microsecond=0,
-            )
+            day = now + timedelta(days=offset)
+            date_str = day.strftime("%Y-%m-%d")
+            occ_time = _override_time_str(schedule_id, date_str, config, time_str)
+            parsed = parse_hhmm(occ_time)
+            if parsed is None:
+                continue
+            h, m = parsed
+            candidate = day.replace(hour=h, minute=m, second=0, microsecond=0)
             if candidate <= now:
                 continue
             if candidate.weekday() not in days:
@@ -482,14 +588,17 @@ def resolve_next_departure(
             break
 
     for schedule_id, days, time_str, _target in away_specs:
-        parsed = parse_hhmm(time_str)
-        if parsed is None:
-            continue
-        h, m = parsed
         for offset in range(8):
-            candidate = (now + timedelta(days=offset)).replace(
-                hour=h, minute=m, second=0, microsecond=0,
+            day = now + timedelta(days=offset)
+            date_str = day.strftime("%Y-%m-%d")
+            occ_time = _override_away_start_str(
+                schedule_id, date_str, config, time_str,
             )
+            parsed = parse_hhmm(occ_time)
+            if parsed is None:
+                continue
+            h, m = parsed
+            candidate = day.replace(hour=h, minute=m, second=0, microsecond=0)
             if candidate <= now:
                 continue
             if candidate.weekday() not in days:
@@ -528,7 +637,12 @@ def is_charging_allowed_at(
         if not schedule_id and is_schedule_skipped_on_date(dt, config.schedule_skip_dates):
             continue
 
-        bounds = away_window_bounds(sched, dt)
+        date_str = dt.strftime("%Y-%m-%d")
+        override = get_schedule_override(
+            schedule_id, date_str, config.schedule_overrides,
+        )
+        effective_sched = merge_schedule_override(sched, override)
+        bounds = away_window_bounds(effective_sched, dt)
         if bounds is None:
             continue
         away_start, away_end = bounds

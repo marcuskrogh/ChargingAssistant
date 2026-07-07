@@ -325,6 +325,14 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._schedule_store.schedule_skip_dates = value
 
     @property
+    def _schedule_overrides(self) -> List[Dict]:
+        return self._schedule_store.schedule_overrides
+
+    @_schedule_overrides.setter
+    def _schedule_overrides(self, value: List[Dict]) -> None:
+        self._schedule_store.schedule_overrides = value
+
+    @property
     def _presence_log(self):
         return self._presence.log
 
@@ -714,6 +722,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             schedules=self._schedules,
             schedule_skips=self._schedule_skips,
             schedule_skip_dates=self._schedule_skip_dates,
+            schedule_overrides=self._schedule_overrides,
             target_soc_pct=self._target_soc_pct,
             min_soc_pct=self._min_soc_pct,
             horizon=self._horizon,
@@ -760,8 +769,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     def _schedule_occurrences_for_panel(self, now: datetime) -> List[Dict[str, Any]]:
         """Expanded schedule occurrences for today through 7 days ahead."""
         result: List[Dict[str, Any]] = []
+        overrides = self._schedule_overrides
         for sched in self._schedules:
-            result.extend(schedule_occurrences(sched, now, 7))
+            result.extend(schedule_occurrences(sched, now, 7, overrides))
         result.sort(key=lambda x: (x.get("date", ""), x.get("schedule_id", "")))
         return result
 
@@ -839,6 +849,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     def get_schedule_skip_dates(self) -> List[str]:
         return self._schedule_store.get_schedule_skip_dates()
 
+    def get_schedule_overrides(self) -> List[Dict]:
+        return self._schedule_store.get_schedule_overrides()
+
     def save_schedules(self, schedules: List[Dict]) -> None:
         self._schedule_store.save_schedules(schedules)
         self._persist_entry_state()
@@ -857,6 +870,14 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
     def resume_schedule_occurrence(self, schedule_id: str, date_str: str) -> None:
         if self._schedule_store.resume_schedule_occurrence(schedule_id, date_str):
+            self._persist_entry_state()
+
+    def set_schedule_occurrence_override(self, override: Dict[str, Any]) -> None:
+        self._schedule_store.set_schedule_occurrence_override(override)
+        self._persist_entry_state()
+
+    def clear_schedule_occurrence_override(self, schedule_id: str, date_str: str) -> None:
+        if self._schedule_store.clear_schedule_occurrence_override(schedule_id, date_str):
             self._persist_entry_state()
 
     # ------------------------------------------------------------------
