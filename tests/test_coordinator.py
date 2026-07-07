@@ -84,7 +84,7 @@ def _install_ha_mocks() -> None:
         "homeassistant.components.datetime": {"DateTimeEntity": object},
         "homeassistant.components.websocket_api": {
             "async_register_command": MagicMock(),
-            "websocket_command": lambda fn: fn,
+            "websocket_command": lambda schema: (lambda fn: fn),
             "async_response": lambda fn: fn,
         },
         "homeassistant.const": {

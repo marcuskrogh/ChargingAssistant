@@ -39,6 +39,17 @@ class MockStore:
         self.async_delay_save = MagicMock()
 
 
+class _ConfigFlowBase:
+    """Config flow base accepting HA's domain= keyword in subclass definitions."""
+
+    VERSION = 1
+
+    def __init_subclass__(cls, domain=None, **kwargs):
+        super().__init_subclass__()
+        if domain is not None:
+            cls.domain = domain
+
+
 class _CoordinatorEntity:
     def __init__(self, coordinator, *args, **kwargs):
         self.coordinator = coordinator
@@ -51,7 +62,10 @@ def install_ha_mocks(*, now: datetime | None = None) -> None:
     ha.__path__ = []
 
     modules = {
-        "homeassistant.config_entries": {"ConfigEntry": MagicMock},
+        "homeassistant.config_entries": {
+            "ConfigEntry": MagicMock,
+            "ConfigFlow": _ConfigFlowBase,
+        },
         "homeassistant.core": {
             "HomeAssistant": MagicMock,
             "ServiceCall": MagicMock,
@@ -72,7 +86,23 @@ def install_ha_mocks(*, now: datetime | None = None) -> None:
         },
         "homeassistant.helpers.storage": {"Store": MockStore},
         "homeassistant.helpers.entity_platform": {"AddEntitiesCallback": MagicMock},
-        "homeassistant.helpers.selector": {},
+        "homeassistant.helpers.selector": {
+            "EntitySelector": type("EntitySelector", (), {"__init__": lambda self, *a, **k: None}),
+            "EntitySelectorConfig": type(
+                "EntitySelectorConfig", (), {"__init__": lambda self, *a, **k: None},
+            ),
+            "NumberSelector": type("NumberSelector", (), {"__init__": lambda self, *a, **k: None}),
+            "NumberSelectorConfig": type(
+                "NumberSelectorConfig", (), {"__init__": lambda self, *a, **k: None},
+            ),
+            "NumberSelectorMode": SimpleNamespace(BOX="box"),
+            "SelectSelector": type("SelectSelector", (), {"__init__": lambda self, *a, **k: None}),
+            "SelectSelectorConfig": type(
+                "SelectSelectorConfig", (), {"__init__": lambda self, *a, **k: None},
+            ),
+            "SelectSelectorMode": SimpleNamespace(DROPDOWN="dropdown"),
+            "TextSelector": type("TextSelector", (), {}),
+        },
         "homeassistant.helpers.config_validation": {
             "config_entry_only_config_schema": lambda domain: MagicMock(),
         },
@@ -110,7 +140,7 @@ def install_ha_mocks(*, now: datetime | None = None) -> None:
         },
         "homeassistant.components.websocket_api": {
             "async_register_command": MagicMock(),
-            "websocket_command": lambda fn: fn,
+            "websocket_command": lambda schema: (lambda fn: fn),
             "async_response": lambda fn: fn,
         },
         "homeassistant.const": {
@@ -176,6 +206,7 @@ def bootstrap_charging_assistant(*, now: datetime | None = None) -> None:
         ("statistics_store", "statistics_store.py"),
         ("statistics", "statistics.py"),
         ("config_validation", "config_validation.py"),
+        ("config_flow", "config_flow.py"),
         ("config_runtime", "config_runtime.py"),
         ("config_persistence", "config_persistence.py"),
         ("entity_io", "entity_io.py"),
