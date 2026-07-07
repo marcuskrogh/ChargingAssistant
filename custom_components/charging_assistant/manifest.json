@@ -1,8 +1,12 @@
 {
   "domain": "charging_assistant",
   "name": "Charging Assistant",
-  "version": "1.0.1",
+  "after_dependencies": ["recorder"],
+  "codeowners": ["@marcuskrogh"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend"],
   "documentation": "https://github.com/marcuskrogh/ChargingAssistant",
+  "iot_class": "local_push",
   "issue_tracker": "https://github.com/marcuskrogh/ChargingAssistant/issues",
   "requirements": [
     "numpy>=1.21.0",
@@ -10,9 +14,5 @@
     "highspy",
     "mbc@https://github.com/marcuskrogh/mbc/archive/5b0a7098d403d35eac0d97092ef21437573ab94f.zip"
   ],
-  "dependencies": [],
-  "after_dependencies": ["recorder"],
-  "codeowners": ["@marcuskrogh"],
-  "iot_class": "local_push",
-  "config_flow": true
+  "version": "1.0.1"
 }
