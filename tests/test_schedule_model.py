@@ -37,6 +37,7 @@ CONF_SCHEDULE_AWAY_END = const.CONF_SCHEDULE_AWAY_END
 CONF_SCHEDULE_AWAY_START = const.CONF_SCHEDULE_AWAY_START
 CONF_SCHEDULE_DATETIME = const.CONF_SCHEDULE_DATETIME
 CONF_SCHEDULE_DAYS = const.CONF_SCHEDULE_DAYS
+CONF_SCHEDULE_DEPARTURE_AT_START = const.CONF_SCHEDULE_DEPARTURE_AT_START
 CONF_SCHEDULE_ENABLED = const.CONF_SCHEDULE_ENABLED
 CONF_SCHEDULE_ID = const.CONF_SCHEDULE_ID
 CONF_SCHEDULE_RECURRING = const.CONF_SCHEDULE_RECURRING
@@ -46,12 +47,16 @@ CONF_SCHEDULE_TYPE = const.CONF_SCHEDULE_TYPE
 SCHEDULE_TYPE_AWAY = const.SCHEDULE_TYPE_AWAY
 SCHEDULE_TYPE_DEPARTURE = const.SCHEDULE_TYPE_DEPARTURE
 
+apply_occurrence_override = schedule_model.apply_occurrence_override
+get_schedule_override = schedule_model.get_schedule_override
 is_schedule_skipped = schedule_model.is_schedule_skipped
+merge_schedule_override = schedule_model.merge_schedule_override
 migrate_schedules = schedule_model.migrate_schedules
 migrate_skip_dates = schedule_model.migrate_skip_dates
 needs_migration = schedule_model.needs_migration
 schedule_occurrences = schedule_model.schedule_occurrences
 validate_schedule = schedule_model.validate_schedule
+validate_schedule_override = schedule_model.validate_schedule_override
 
 
 class TestNeedsMigration:
@@ -246,3 +251,101 @@ class TestScheduleOccurrences:
         occ = schedule_occurrences(sched, date(2026, 6, 29), 1, overrides)
         assert occ[0]["away_start"] == "10:00"
         assert occ[0]["away_end"] == "15:00"
+
+
+class TestGetScheduleOverride:
+    def test_finds_matching_override(self):
+        overrides = [
+            {"schedule_id": "s1", "date": "2026-06-29", CONF_SCHEDULE_TIME: "08:00"},
+            {"schedule_id": "s2", "date": "2026-06-30", CONF_SCHEDULE_TIME: "09:00"},
+        ]
+        assert get_schedule_override("s1", "2026-06-29", overrides) == overrides[0]
+
+    def test_returns_none_when_missing(self):
+        overrides = [{"schedule_id": "s1", "date": "2026-06-29", CONF_SCHEDULE_TIME: "08:00"}]
+        assert get_schedule_override("s2", "2026-06-29", overrides) is None
+        assert get_schedule_override("s1", "2026-06-30", overrides) is None
+        assert get_schedule_override("s1", "2026-06-29", None) is None
+        assert get_schedule_override("s1", "2026-06-29", []) is None
+
+
+class TestValidateScheduleOverride:
+    def test_requires_schedule_id_and_date(self):
+        with pytest.raises(ValueError, match="schedule_id and date"):
+            validate_schedule_override({"date": "2026-06-29"})
+        with pytest.raises(ValueError, match="schedule_id and date"):
+            validate_schedule_override({"schedule_id": "s1"})
+
+    def test_requires_at_least_one_field_beyond_id_date(self):
+        with pytest.raises(ValueError, match="at least one field"):
+            validate_schedule_override({"schedule_id": "s1", "date": "2026-06-29"})
+
+    def test_normalizes_target_soc_float(self):
+        result = validate_schedule_override({
+            "schedule_id": "s1",
+            "date": "2026-06-29",
+            CONF_SCHEDULE_TARGET_SOC: "85",
+        })
+        assert result[CONF_SCHEDULE_TARGET_SOC] == 85.0
+        assert result["schedule_id"] == "s1"
+        assert result["date"] == "2026-06-29"
+
+    def test_normalizes_departure_and_away_fields(self):
+        result = validate_schedule_override({
+            "schedule_id": "s1",
+            "date": "2026-06-29",
+            CONF_SCHEDULE_TIME: "08:30",
+            CONF_SCHEDULE_AWAY_START: "10:00",
+            CONF_SCHEDULE_AWAY_END: "15:00",
+            CONF_SCHEDULE_DEPARTURE_AT_START: 1,
+        })
+        assert result[CONF_SCHEDULE_TIME] == "08:30"
+        assert result[CONF_SCHEDULE_AWAY_START] == "10:00"
+        assert result[CONF_SCHEDULE_AWAY_END] == "15:00"
+        assert result[CONF_SCHEDULE_DEPARTURE_AT_START] is True
+
+
+class TestApplyOccurrenceOverride:
+    def test_merges_fields_into_occurrence(self):
+        occurrence = {
+            "schedule_id": "s1",
+            "date": "2026-06-29",
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_TIME: "07:00",
+        }
+        override = {
+            "schedule_id": "s1",
+            "date": "2026-06-29",
+            CONF_SCHEDULE_TIME: "08:45",
+            CONF_SCHEDULE_TARGET_SOC: 90.0,
+        }
+        result = apply_occurrence_override(occurrence, override)
+        assert result[CONF_SCHEDULE_TIME] == "08:45"
+        assert result[CONF_SCHEDULE_TARGET_SOC] == 90.0
+        assert occurrence[CONF_SCHEDULE_TIME] == "07:00"
+
+    def test_returns_occurrence_unchanged_when_no_override(self):
+        occurrence = {"schedule_id": "s1", "date": "2026-06-29"}
+        assert apply_occurrence_override(occurrence, None) is occurrence
+
+
+class TestMergeScheduleOverride:
+    def test_merges_into_schedule_template(self):
+        sched = validate_schedule({
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_RECURRING: True,
+            CONF_SCHEDULE_DAYS: [0],
+            CONF_SCHEDULE_TIME: "07:00",
+        })
+        override = {
+            "schedule_id": sched[CONF_SCHEDULE_ID],
+            "date": "2026-06-29",
+            CONF_SCHEDULE_TIME: "09:15",
+        }
+        result = merge_schedule_override(sched, override)
+        assert result[CONF_SCHEDULE_TIME] == "09:15"
+        assert sched[CONF_SCHEDULE_TIME] == "07:00"
+
+    def test_returns_schedule_unchanged_when_no_override(self):
+        sched = {CONF_SCHEDULE_TIME: "07:00"}
+        assert merge_schedule_override(sched, None) is sched

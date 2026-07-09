@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -44,6 +45,71 @@ def live_coordinator(hass, entry, coordinator):
     coordinator.async_train_presence_model = AsyncMock()
     coordinator._entry = entry
     return coordinator
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_ws_get_config(hass, ws_handlers, live_coordinator):
+    conn = ws_connection()
+    config = {"ev_name": "Test EV", "target_soc": 80}
+    live_coordinator.get_config.return_value = config
+
+    await ws_handlers["ws_get_config"](hass, conn, {"id": 22})
+
+    live_coordinator.get_config.assert_called_once()
+    conn.send_result.assert_called_once_with(22, config)
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_ws_skip_schedule_date(hass, ws_handlers, live_coordinator):
+    conn = ws_connection()
+
+    await ws_handlers["ws_skip_schedule_date"](
+        hass, conn, {"id": 23, "date": "2026-07-01"},
+    )
+    live_coordinator.skip_schedule_for_date.assert_called_once_with("2026-07-01")
+    live_coordinator.async_refresh.assert_awaited()
+    conn.send_result.assert_called_with(23, {"ok": True, "date": "2026-07-01"})
+
+    live_coordinator.skip_schedule_for_date.reset_mock()
+    live_coordinator.async_refresh.reset_mock()
+
+    fixed_now = datetime(2026, 7, 9, 12, 0, 0)
+    with patch(
+        "custom_components.charging_assistant.websocket_api.ha_dt.now",
+        return_value=fixed_now,
+    ):
+        await ws_handlers["ws_skip_schedule_date"](hass, conn, {"id": 24})
+
+    live_coordinator.skip_schedule_for_date.assert_called_once_with("2026-07-09")
+    conn.send_result.assert_called_with(24, {"ok": True, "date": "2026-07-09"})
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_ws_resume_schedule_date(hass, ws_handlers, live_coordinator):
+    conn = ws_connection()
+
+    await ws_handlers["ws_resume_schedule_date"](
+        hass, conn, {"id": 25, "date": "2026-07-02"},
+    )
+    live_coordinator.resume_schedule_for_date.assert_called_once_with("2026-07-02")
+    live_coordinator.async_refresh.assert_awaited()
+    conn.send_result.assert_called_with(25, {"ok": True, "date": "2026-07-02"})
+
+    live_coordinator.resume_schedule_for_date.reset_mock()
+    live_coordinator.async_refresh.reset_mock()
+
+    fixed_now = datetime(2026, 7, 9, 15, 30, 0)
+    with patch(
+        "custom_components.charging_assistant.websocket_api.ha_dt.now",
+        return_value=fixed_now,
+    ):
+        await ws_handlers["ws_resume_schedule_date"](hass, conn, {"id": 26})
+
+    live_coordinator.resume_schedule_for_date.assert_called_once_with("2026-07-09")
+    conn.send_result.assert_called_with(26, {"ok": True, "date": "2026-07-09"})
 
 
 @pytest.mark.integration
