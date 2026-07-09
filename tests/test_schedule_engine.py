@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
+
 from custom_components.charging_assistant.const import (
     CONF_SCHEDULE_AWAY_END,
     CONF_SCHEDULE_AWAY_START,
@@ -20,6 +22,8 @@ from custom_components.charging_assistant.schedule_engine import (
     parse_hhmm,
     resolve_departures_in_horizon,
 )
+
+pytestmark = pytest.mark.unit
 
 NOW = datetime(2026, 7, 4, 10, 0, tzinfo=timezone.utc)
 

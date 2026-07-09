@@ -6,7 +6,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tests.test_coordinator import (
+pytestmark = pytest.mark.integration
+
+from tests.support.coordinator_fixtures import (
     ChargingAssistantCoordinator,
     MOCK_PRICES,
     _make_entry,

@@ -7,7 +7,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from tests.test_coordinator import (
+pytestmark = pytest.mark.integration
+
+from tests.support.coordinator_fixtures import (
     NOW,
     ChargingAssistantCoordinator,
     _make_entry,

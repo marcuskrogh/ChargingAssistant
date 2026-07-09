@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
+
 from custom_components.charging_assistant.time_utils import parse_iso_timestamp
+
+pytestmark = pytest.mark.unit
 
 
 def test_parse_iso_timestamp_none_and_invalid():

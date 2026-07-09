@@ -7,6 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 try:
     from custom_components.charging_assistant.const import (
         CONF_SCHEDULE_DAYS,

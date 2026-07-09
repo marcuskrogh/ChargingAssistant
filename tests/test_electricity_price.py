@@ -13,6 +13,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from custom_components.charging_assistant.electricity_price import build_price_forecast, extract_currency
 

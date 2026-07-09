@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 from custom_components.charging_assistant.const import (
     DOMAIN,
     SERVICE_FORCE_CHARGE,
@@ -13,6 +15,8 @@ from custom_components.charging_assistant.const import (
     SERVICE_SET_DEPARTURE,
     SERVICE_SET_SMART_CHARGING,
 )
+from homeassistant.exceptions import ConfigEntryNotReady
+
 from custom_components.charging_assistant.__init__ import async_setup_entry, async_unload_entry
 from tests.support.bootstrap import make_entry, make_hass
 
@@ -126,3 +130,29 @@ async def test_service_handlers_delegate_to_coordinator(hass, entry, mock_coordi
 
     await captured[SERVICE_RECALCULATE](call)
     assert mock_coordinator.async_refresh.await_count >= 2
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_async_setup_entry_raises_not_ready_when_first_refresh_fails(
+    hass, entry, mock_coordinator,
+):
+    mock_coordinator.async_config_entry_first_refresh = AsyncMock(
+        side_effect=RuntimeError("refresh failed"),
+    )
+
+    with patch(
+        "custom_components.charging_assistant.coordinator.ChargingAssistantCoordinator",
+        return_value=mock_coordinator,
+    ), patch(
+        "custom_components.charging_assistant.__init__.register_websocket_api",
+    ), patch(
+        "custom_components.charging_assistant.__init__._register_panel",
+        new_callable=AsyncMock,
+    ):
+        with pytest.raises(ConfigEntryNotReady, match="first refresh failed"):
+            await async_setup_entry(hass, entry)
+
+    mock_coordinator.async_load_persisted_state.assert_awaited_once()
+    mock_coordinator.async_setup_listeners.assert_awaited_once()
+    mock_coordinator.async_config_entry_first_refresh.assert_awaited_once()

@@ -6,13 +6,21 @@ from unittest.mock import MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from tests.support.bootstrap import make_state
+from datetime import datetime, timezone
+
 from custom_components.charging_assistant.panel_state import (
+    _next_charge_time_label,
     anchor_soc_forecast_at_live,
     build_panel_state,
     history_for_panel,
     soc_forecast_for_panel,
+    today_savings,
 )
+
+NOW = datetime(2024, 6, 15, 10, 0, 0, tzinfo=timezone.utc)
 
 
 def test_anchor_soc_forecast_at_live_no_shift_when_close():
@@ -113,3 +121,73 @@ def test_build_panel_state_includes_core_fields(coordinator):
     assert state["soc_forecast"][1] == pytest.approx(57.0)
     assert state["ev_name"] == "Test EV"
     assert state["has_price_entity"] is True
+
+
+def test_today_savings_none_without_price_entity(coordinator):
+    coordinator._price_entity = ""
+    coordinator._update_interval_s = 1800
+    coordinator._price_forecast = [0.12]
+    coordinator._session_energy_kwh = 1.0
+    coordinator._session_cost = 0.1
+    data = {
+        "power_forecast": [3.6],
+        "price_forecast": [0.10],
+        "session_energy": 1.0,
+        "session_cost": 0.1,
+    }
+    assert today_savings(coordinator, data) is None
+
+
+def test_today_savings_with_price_entity(coordinator):
+    coordinator._price_entity = "sensor.electricity_price"
+    coordinator._update_interval_s = 1800
+    coordinator._price_forecast = [0.10, 0.12]
+    coordinator._session_energy_kwh = 2.0
+    coordinator._session_cost = 0.30
+    data = {
+        "power_forecast": [3.6, 0.0],
+        "price_forecast": [0.10, 0.12],
+        "session_energy": 2.0,
+        "session_cost": 0.30,
+        "plan_start": NOW.isoformat(),
+    }
+    savings = today_savings(coordinator, data)
+    assert savings is not None
+    assert savings >= 0.0
+
+
+def test_next_charge_time_label_empty_forecast_returns_none():
+    assert (
+        _next_charge_time_label([], plan_start=None, update_interval_s=1800.0, now=NOW)
+        is None
+    )
+
+
+def test_next_charge_time_label_skips_zero_power_slots():
+    label = _next_charge_time_label(
+        [0.0, 0.0, 7.4, 0.0],
+        plan_start="2024-06-15T08:00:00+00:00",
+        update_interval_s=1800.0,
+        now=NOW,
+    )
+    assert label == "09:00"
+
+
+def test_next_charge_time_label_parses_plan_start():
+    label = _next_charge_time_label(
+        [7.4],
+        plan_start="2024-06-15T14:30:00+00:00",
+        update_interval_s=3600.0,
+        now=NOW,
+    )
+    assert label == "14:30"
+
+
+def test_next_charge_time_label_falls_back_to_now_on_bad_plan_start():
+    label = _next_charge_time_label(
+        [7.4],
+        plan_start="not-a-timestamp",
+        update_interval_s=1800.0,
+        now=NOW,
+    )
+    assert label == "10:00"

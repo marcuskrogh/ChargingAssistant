@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
+
+import pytest
+
+from tests.support.harness import run_harness
+
+pytestmark = pytest.mark.harness
 
 ROOT = Path(__file__).resolve().parent.parent
 PANEL_JS = ROOT / "custom_components" / "charging_assistant" / "www" / "charging-assistant-panel.js"
@@ -42,15 +47,7 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     assert "this._state = await this._conn.getState()" not in source
     assert "this._fetchState();" in source
 
-    result = subprocess.run(
-        ["node", str(HARNESS)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(HARNESS)
 
 
 def test_panel_hash_does_not_leak_onto_ha_routes() -> None:
@@ -59,44 +56,17 @@ def test_panel_hash_does_not_leak_onto_ha_routes() -> None:
     assert "stripLeakedPanelHash" in source or "_stripLeakedPanelHash" in source
     assert "installPanelHashGuard" in source
 
-    harness = ROOT / "tests" / "panel_hash.harness.mjs"
-    result = subprocess.run(
-        ["node", str(harness)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(ROOT / "tests" / "panel_hash.harness.mjs")
 
 
 def test_panel_watchdog_recovers_stalled_boot() -> None:
     """A boot that stalls before a router exists must self-recover (no reload)."""
-    harness = ROOT / "tests" / "panel_watchdog.harness.mjs"
-    result = subprocess.run(
-        ["node", str(harness)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(ROOT / "tests" / "panel_watchdog.harness.mjs")
 
 
 def test_panel_remount_after_sidebar_navigation() -> None:
     """Fresh element must boot on every HA sidebar visit without a full reload."""
-    harness = ROOT / "tests" / "panel_remount.harness.mjs"
-    result = subprocess.run(
-        ["node", str(harness)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(ROOT / "tests" / "panel_remount.harness.mjs")
 
 
 def test_panel_global_scope_survives_cross_panel_navigation() -> None:
@@ -105,16 +75,7 @@ def test_panel_global_scope_survives_cross_panel_navigation() -> None:
     assert "(() => {" in source
     assert "customElements.get('ha-charging-assistant-panel')" in source
 
-    harness = ROOT / "tests" / "panel_global_scope.harness.mjs"
-    result = subprocess.run(
-        ["node", str(harness)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(ROOT / "tests" / "panel_global_scope.harness.mjs")
 
 
 def test_panel_state_refresh_after_boot() -> None:
@@ -124,13 +85,4 @@ def test_panel_state_refresh_after_boot() -> None:
     assert "_scheduleStateRetry" in source
     assert "_isMeaningfulState" in source
 
-    harness = ROOT / "tests" / "panel_state_refresh.harness.mjs"
-    result = subprocess.run(
-        ["node", str(harness)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(ROOT / "tests" / "panel_state_refresh.harness.mjs")

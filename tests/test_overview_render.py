@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
+
+import pytest
+
+from tests.support.harness import run_harness
+
+pytestmark = pytest.mark.harness
 
 ROOT = Path(__file__).resolve().parent.parent
 OVERVIEW_JS = ROOT / "custom_components" / "charging_assistant" / "www" / "js" / "pages" / "overview.js"
@@ -25,64 +30,24 @@ def test_overview_plan_summary_defines_currency() -> None:
 
 def test_overview_render_harness_passes() -> None:
     """Overview must render charge windows without throwing a currency ReferenceError."""
-    result = subprocess.run(
-        ["node", str(HARNESS)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(HARNESS)
 
 
 def test_overview_states_harness_passes() -> None:
     """Overview must render across the full state matrix without throwing."""
-    result = subprocess.run(
-        ["node", str(STATES_HARNESS)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(STATES_HARNESS)
 
 
 def test_overview_schedule_harness_passes() -> None:
     """Overview today-schedule card must render occurrences and skip data attributes."""
-    result = subprocess.run(
-        ["node", str(SCHEDULE_HARNESS)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(SCHEDULE_HARNESS)
 
 
 def test_daily_savings_harness_passes() -> None:
     """Daily savings KPI helper must compute non-negative values."""
-    result = subprocess.run(
-        ["node", str(DAILY_SAVINGS_HARNESS)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(DAILY_SAVINGS_HARNESS)
 
 
 def test_scroll_preserve_harness_passes() -> None:
     """Scroll preservation and slot-based overview updates must not regress."""
-    result = subprocess.run(
-        ["node", str(SCROLL_PRESERVE_HARNESS)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
+    run_harness(SCROLL_PRESERVE_HARNESS)

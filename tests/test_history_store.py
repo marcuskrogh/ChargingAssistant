@@ -126,9 +126,10 @@ async def test_plot_history_store_load_and_save():
     store.async_schedule_save.assert_called_once()
 
 
+@pytest.mark.integration
 @pytest.mark.asyncio
 async def test_coordinator_schedules_history_save_after_update():
-    from tests.test_coordinator import (
+    from tests.support.coordinator_fixtures import (
         ChargingAssistantCoordinator,
         _make_entry,
         _make_hass,
@@ -154,9 +155,10 @@ async def test_coordinator_schedules_history_save_after_update():
     assert saved[0]["price"] == coord._current_price
 
 
+@pytest.mark.integration
 @pytest.mark.asyncio
 async def test_coordinator_loads_persisted_history():
-    from tests.test_coordinator import (
+    from tests.support.coordinator_fixtures import (
         ChargingAssistantCoordinator,
         _make_entry,
         _make_hass,

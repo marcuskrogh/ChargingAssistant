@@ -7,6 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.status_evaluator import (
     build_status_snapshot,
     evaluate_activity_status,

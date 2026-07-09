@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 # Run the Charging Assistant test suite locally (mirrors CI, minus hassfest).
+#
+# Layers (pytest markers):
+#   scripts/run-tests.sh                 # full suite minus @system (CI default)
+#   scripts/run-tests.sh -m unit           # fast pure-Python unit tests
+#   scripts/run-tests.sh -m integration    # coordinator, WS, HA entity wiring
+#   scripts/run-tests.sh -m harness        # Node shadow-DOM panel harnesses
+#   scripts/run-tests.sh -m system         # live HA on localhost:8123 (optional)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
