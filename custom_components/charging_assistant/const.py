@@ -191,3 +191,7 @@ ATTR_CAR_CONNECTED = "car_connected"
 ATTR_CAR_TELEMETRY_LINK = "car_telemetry_link"
 ATTR_SOLVE_TIME_MS = "solve_time_ms"
 ATTR_OCP_STATUS = "ocp_status"
+
+# Switch chargers are on/off only: any planned power above this threshold
+# commands full max power; at or below turns the charger off.
+CHARGER_SWITCH_ON_THRESHOLD_KW = 0.01

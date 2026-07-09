@@ -194,6 +194,39 @@ async def test_apply_charging_power_switch(hass):
 
 
 @pytest.mark.asyncio
+async def test_apply_charging_power_switch_off_at_zero(hass):
+    io = EntityIO(hass, charger_entity="switch.ev_charger")
+    await io.apply_charging_power(0.0)
+    hass.services.async_call.assert_awaited_once_with(
+        "switch", "turn_off", {"entity_id": "switch.ev_charger"}
+    )
+
+
+def test_effective_charging_power_switch_snaps_to_max(hass):
+    io = EntityIO(hass, charger_entity="switch.ev_charger", max_charge_power=11.0)
+    assert io.effective_charging_power(0.0) == 0.0
+    assert io.effective_charging_power(0.02) == 11.0
+    assert io.effective_charging_power(7.4) == 11.0
+
+
+def test_effective_charging_power_number_passes_through(hass):
+    io = EntityIO(hass, charger_entity="number.ev_power", max_charge_power=11.0)
+    assert io.effective_charging_power(7.4) == 7.4
+    assert io.effective_charging_power(15.0) == 11.0
+
+
+def test_binarize_power_schedule_switch(hass):
+    io = EntityIO(hass, charger_entity="switch.ev_charger", max_charge_power=11.0)
+    assert io.binarize_power_schedule([0.0, 0.03, 7.4, 0.0]) == [0.0, 11.0, 11.0, 0.0]
+
+
+def test_binarize_power_schedule_number_unchanged(hass):
+    io = EntityIO(hass, charger_entity="number.ev_power", max_charge_power=11.0)
+    schedule = [0.0, 3.6, 7.4]
+    assert io.binarize_power_schedule(schedule) == schedule
+
+
+@pytest.mark.asyncio
 async def test_apply_charging_power_number(hass):
     io = EntityIO(hass, charger_entity="number.ev_power", max_charge_power=11.0)
     await io.apply_charging_power(7.4)

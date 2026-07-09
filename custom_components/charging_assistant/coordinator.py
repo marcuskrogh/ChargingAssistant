@@ -255,6 +255,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._statistics_store = DailyStatisticsStore(hass, entry.entry_id)
         self._unsub_price_entity: Optional[Callable[[], None]] = None
         self._unsub_car_link_source: Optional[Callable[[], None]] = None
+        self._unsub_car_connected_sensor: Optional[Callable[[], None]] = None
 
         # Self-learning schedule prediction: long-horizon plugged-in log plus
         # the nightly-trained weekly presence model.
@@ -427,6 +428,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         """Register entity listeners so late-loading integrations are picked up."""
         self._async_setup_price_entity_listener()
         self._async_setup_car_link_source_listener()
+        self._async_setup_car_connected_listener()
         self._presence.setup_listeners()
 
     def async_shutdown_listeners(self) -> None:
@@ -437,6 +439,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if self._unsub_car_link_source:
             self._unsub_car_link_source()
             self._unsub_car_link_source = None
+        if self._unsub_car_connected_sensor:
+            self._unsub_car_connected_sensor()
+            self._unsub_car_connected_sensor = None
         self._presence.shutdown_listeners()
 
     def _async_setup_price_entity_listener(self) -> None:
@@ -484,6 +489,36 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             tracked,
             _on_car_link_inputs_changed,
         )
+
+    def _async_setup_car_connected_listener(self) -> None:
+        """React immediately when the car is plugged in or unplugged."""
+        if self._unsub_car_connected_sensor:
+            self._unsub_car_connected_sensor()
+            self._unsub_car_connected_sensor = None
+
+        if not self._car_connected_sensor:
+            return
+
+        @callback
+        def _on_car_connected_changed(event) -> None:
+            new_state = event.data.get("new_state")
+            if new_state is None or new_state.state in ("unknown", "unavailable"):
+                return
+            if new_state.state == "on":
+                self.hass.async_create_task(self.async_refresh())
+            else:
+                self.hass.async_create_task(self._async_handle_car_disconnected())
+
+        self._unsub_car_connected_sensor = async_track_state_change_event(
+            self.hass,
+            [self._car_connected_sensor],
+            _on_car_connected_changed,
+        )
+
+    async def _async_handle_car_disconnected(self) -> None:
+        """Stop charging immediately when the cable is unplugged."""
+        self._car_connected = False
+        await self._apply_charging_power(0.0)
 
     async def async_schedule_price_retry(self) -> None:
         """Retry loading prices after startup when the upstream integration loads late."""
@@ -615,28 +650,33 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 optimal_power_kw = 0.0
 
         # 5. Apply charging command (no-op in advisory mode)
-        if self._car_connected:
-            await self._apply_charging_power(optimal_power_kw)
+        applied_power_kw = (
+            self._entities.effective_charging_power(optimal_power_kw)
+            if self._car_connected
+            else 0.0
+        )
+        await self._apply_charging_power(applied_power_kw)
+        if self._car_connected and applied_power_kw > 0:
             # Track session energy and cost over the actual elapsed duration
             # until the next grid boundary (may be shorter than a full
             # interval right after an off-grid restart).
             dt_h = first_step_seconds / 3600.0
-            self._session_energy_kwh += optimal_power_kw * dt_h * self._charge_efficiency
-            if self._current_price is not None and optimal_power_kw > 0:
-                self._session_cost += optimal_power_kw * dt_h * self._current_price
+            self._session_energy_kwh += applied_power_kw * dt_h * self._charge_efficiency
+            if self._current_price is not None:
+                self._session_cost += applied_power_kw * dt_h * self._current_price
 
         # 6. Store history point
         self._history.append({
             "t": now.isoformat(),
             "soc": self._current_soc_pct,
-            "power": optimal_power_kw,
+            "power": applied_power_kw,
             "car_connected": self._car_connected,
             "price": self._current_price,
         })
         self._history_store.async_schedule_save(list(self._history))
         self._update_daily_statistics(now)
 
-        return self._build_data_dict(optimal_power_kw, now, grid_start)
+        return self._build_data_dict(applied_power_kw, now, grid_start)
 
     def _build_data_dict(
         self, optimal_power_kw: float, now: datetime, grid_start: Optional[datetime] = None,
@@ -664,7 +704,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             "min_soc_pct": self._min_soc_pct,
             "force_charging": self._force_charge_until is not None and now < self._force_charge_until,
             "soc_forecast": sol.soc_trajectory if sol else [],
-            "power_forecast": sol.optimal_power_kw if sol else [],
+            "power_forecast": self._entities.binarize_power_schedule(
+                sol.optimal_power_kw if sol else []
+            ),
             "price_forecast": self._price_forecast,
             "history": list(self._history),
             "upcoming_departures": upcoming,
@@ -935,6 +977,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if effects.rebind_presence_listener:
             self._presence.update_car_connected_sensor(self._car_connected_sensor)
             self._presence.setup_listeners()
+            self._async_setup_car_connected_listener()
 
         self._controller.update_config(
             horizon=self._horizon,
