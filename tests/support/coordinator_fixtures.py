@@ -204,12 +204,12 @@ def _make_hass(
     return hass
 
 
-def _make_solution():
+def _make_solution(*, power=None, soc=None):
     from custom_components.charging_assistant.controller import MPCSolution
 
     return MPCSolution(
-        optimal_power_kw=list(MOCK_POWER),
-        soc_trajectory=list(MOCK_SOC),
+        optimal_power_kw=list(power if power is not None else MOCK_POWER),
+        soc_trajectory=list(soc if soc is not None else MOCK_SOC),
         total_cost=1.23,
         departure_slack=0.0,
         status="optimal",

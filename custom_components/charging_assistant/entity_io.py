@@ -10,7 +10,7 @@ import numpy as np
 
 from homeassistant.core import HomeAssistant
 
-from .const import DEFAULT_CAR_TELEMETRY_STALE_SECONDS
+from .const import CHARGER_SWITCH_ON_THRESHOLD_KW, DEFAULT_CAR_TELEMETRY_STALE_SECONDS
 
 from .electricity_price import extract_currency
 
@@ -227,6 +227,30 @@ class EntityIO:
             return None
         return state.state == "on"
 
+    def charger_is_switch(self) -> bool:
+        """True when the configured charger entity is a switch (on/off only)."""
+        return bool(self.charger_entity) and self.charger_entity.split(".")[0] == "switch"
+
+    def effective_charging_power(self, planned_kw: float) -> float:
+        """Map MPC-planned power to what the hardware can actually deliver.
+
+        Switch chargers cannot regulate kW — any positive plan becomes max power.
+        Number/input_number entities pass the planned value through (clipped).
+        """
+        if self.charger_is_switch():
+            if planned_kw > CHARGER_SWITCH_ON_THRESHOLD_KW:
+                return self.max_charge_power
+            return 0.0
+        return float(np.clip(planned_kw, 0.0, self.max_charge_power))
+
+    def binarize_power_schedule(self, schedule: List[float]) -> List[float]:
+        """Convert an MPC power schedule to hardware-realistic values for display."""
+        if not self.charger_is_switch():
+            return list(schedule)
+        threshold = CHARGER_SWITCH_ON_THRESHOLD_KW
+        max_kw = self.max_charge_power
+        return [max_kw if p > threshold else 0.0 for p in schedule]
+
     async def apply_charging_power(self, power_kw: float) -> None:
         """Send charging command to the charger entity. Silent no-op when unconfigured."""
         if not self.charger_entity:
@@ -234,7 +258,7 @@ class EntityIO:
         domain = self.charger_entity.split(".")[0]
         try:
             if domain == "switch":
-                if power_kw > 0.01:
+                if power_kw > CHARGER_SWITCH_ON_THRESHOLD_KW:
                     await self.hass.services.async_call(
                         "switch", "turn_on", {"entity_id": self.charger_entity}
                     )

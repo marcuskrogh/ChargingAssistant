@@ -339,13 +339,14 @@ async def test_price_entity_listener_registered_on_setup(
         "custom_components.charging_assistant.presence_orchestrator.async_track_state_change_event",
     ) as track_presence:
         await coordinator.async_setup_listeners()
-        # Price entity listener plus car-link input listener (SoC when no link source).
-        assert track_price.call_count == 2
+        # Price entity, car-link input, and plug-sensor listeners in coordinator.
+        assert track_price.call_count == 3
         assert track_presence.call_count == 1
         price_tracked = [call[0][1] for call in track_price.call_args_list]
         presence_tracked = [call[0][1] for call in track_presence.call_args_list]
         assert ["sensor.electricity_price"] in price_tracked
         assert ["sensor.ev_soc"] in price_tracked
+        assert ["binary_sensor.car_plugged_in"] in price_tracked
         assert ["binary_sensor.car_plugged_in"] in presence_tracked
 
 
@@ -377,6 +378,119 @@ async def test_price_listener_triggers_refresh_when_entity_becomes_available(
     event = SimpleNamespace(data={"new_state": new_state})
     callback_holder["fn"](event)
     hass.async_create_task.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_car_connected_listener_triggers_refresh_on_plug_in(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Plug-in should trigger an immediate coordinator refresh."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator.async_refresh = AsyncMock()
+
+    callback_holder = {}
+
+    def _capture_callback(_hass, entities, callback):
+        if entities == ["binary_sensor.car_plugged_in"]:
+            callback_holder["fn"] = callback
+        return MagicMock()
+
+    with patch(
+        "custom_components.charging_assistant.coordinator.async_track_state_change_event",
+        side_effect=_capture_callback,
+    ):
+        await coordinator.async_setup_listeners()
+
+    new_state = SimpleNamespace(state="on", attributes={})
+    event = SimpleNamespace(data={"new_state": new_state})
+    callback_holder["fn"](event)
+    hass.async_create_task.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_car_connected_listener_stops_charger_on_unplug(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Unplug should stop the charger immediately without waiting for the next grid tick."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._charger_entity = "switch.ev_charger"
+    coordinator._entities.charger_entity = "switch.ev_charger"
+    coordinator._car_connected = True
+
+    callback_holder = {}
+
+    def _capture_callback(_hass, entities, callback):
+        if entities == ["binary_sensor.car_plugged_in"]:
+            callback_holder["fn"] = callback
+        return MagicMock()
+
+    with patch(
+        "custom_components.charging_assistant.coordinator.async_track_state_change_event",
+        side_effect=_capture_callback,
+    ):
+        await coordinator.async_setup_listeners()
+
+    new_state = SimpleNamespace(state="off", attributes={})
+    event = SimpleNamespace(data={"new_state": new_state})
+    callback_holder["fn"](event)
+    hass.async_create_task.assert_called_once()
+    await hass.async_create_task.call_args[0][0]
+
+    assert coordinator._car_connected is False
+    hass.services.async_call.assert_awaited_with(
+        "switch", "turn_off", {"entity_id": "switch.ev_charger"}
+    )
+
+
+@pytest.mark.asyncio
+async def test_unplugged_update_stops_charger(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Coordinator tick while unplugged must explicitly turn the charger off."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._charger_entity = "switch.ev_charger"
+    coordinator._entities.charger_entity = "switch.ev_charger"
+
+    await coordinator._async_update_data()
+
+    hass.services.async_call.assert_awaited_with(
+        "switch", "turn_off", {"entity_id": "switch.ev_charger"}
+    )
+
+
+@pytest.mark.asyncio
+async def test_switch_charger_snaps_fractional_mpc_to_max_power(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Switch chargers cannot regulate kW — any positive MPC step becomes max power."""
+    fractional = [0.03 if i == 0 else 0.0 for i in range(HORIZON)]
+    mock_controller_solve.solve.return_value = _make_solution(power=fractional)
+
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._charger_entity = "switch.ev_charger"
+    coordinator._entities.charger_entity = "switch.ev_charger"
+    coordinator._max_charge_power = 11.0
+    coordinator._entities.max_charge_power = 11.0
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == 11.0
+    hass.services.async_call.assert_awaited_with(
+        "switch", "turn_on", {"entity_id": "switch.ev_charger"}
+    )
+    assert data["power_forecast"][0] == 11.0
 
 
 @pytest.mark.asyncio
