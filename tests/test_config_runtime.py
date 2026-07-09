@@ -79,7 +79,7 @@ def test_build_entity_io_kwargs_includes_entity_bindings():
 
 
 def test_coordinator_get_config_uses_runtime_spec():
-    from tests.test_coordinator import ChargingAssistantCoordinator, _make_entry, _make_hass
+    from tests.support.coordinator_fixtures import ChargingAssistantCoordinator, _make_entry, _make_hass
 
     coord = ChargingAssistantCoordinator(_make_hass(), _make_entry())
     coord._target_soc_pct = 77.0
@@ -89,7 +89,7 @@ def test_coordinator_get_config_uses_runtime_spec():
 
 
 def test_coordinator_update_config_applies_runtime_spec():
-    from tests.test_coordinator import ChargingAssistantCoordinator, _make_entry, _make_hass
+    from tests.support.coordinator_fixtures import ChargingAssistantCoordinator, _make_entry, _make_hass
 
     coord = ChargingAssistantCoordinator(_make_hass(), _make_entry())
     coord.update_config({"target_soc": 88.0, "grid_limit": 15.0})

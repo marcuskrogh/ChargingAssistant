@@ -55,7 +55,7 @@ def test_persist_entry_fields_merges_runtime_state():
 
 @pytest.mark.asyncio
 async def test_coordinator_hydrates_persisted_runtime_state():
-    from tests.test_coordinator import ChargingAssistantCoordinator, _make_entry, _make_hass
+    from tests.support.coordinator_fixtures import ChargingAssistantCoordinator, _make_entry, _make_hass
 
     future = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
     entry = _make_entry()
@@ -76,7 +76,7 @@ async def test_coordinator_hydrates_persisted_runtime_state():
 
 
 def test_set_departure_persists_to_config_entry():
-    from tests.test_coordinator import ChargingAssistantCoordinator, _make_entry, _make_hass
+    from tests.support.coordinator_fixtures import ChargingAssistantCoordinator, _make_entry, _make_hass
 
     hass = _make_hass()
     entry = _make_entry()

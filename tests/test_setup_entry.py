@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 from custom_components.charging_assistant.const import (
     DOMAIN,
     SERVICE_FORCE_CHARGE,

@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 from custom_components.charging_assistant.const import (
     ATTR_CAR_CONNECTED,
     ATTR_OCP_STATUS,
