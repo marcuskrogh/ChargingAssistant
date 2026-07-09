@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.const import (
     DEFAULT_UPDATE_INTERVAL,
     HISTORY_BUFFER_SIZE,

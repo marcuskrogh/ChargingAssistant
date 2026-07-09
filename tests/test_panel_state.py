@@ -6,6 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from tests.support.bootstrap import make_state
 from datetime import datetime, timezone
 

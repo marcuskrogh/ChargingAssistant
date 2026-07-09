@@ -6,6 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.storage_base import DebouncedJsonStore
 
 

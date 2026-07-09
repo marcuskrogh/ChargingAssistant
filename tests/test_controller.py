@@ -28,9 +28,12 @@ try:
 except ImportError:
     HIGHS_AVAILABLE = False
 
-pytestmark = pytest.mark.skipif(
-    not HIGHS_AVAILABLE, reason="highspy not installed"
-)
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.skipif(
+        not HIGHS_AVAILABLE, reason="highspy not installed"
+    ),
+]
 
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,8 @@
 """Tests for config_validation.normalize_config_value."""
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.config_validation import normalize_config_value
 
 

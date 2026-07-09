@@ -13,6 +13,8 @@ import os
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from custom_components.charging_assistant.battery_model import BatteryModel
 

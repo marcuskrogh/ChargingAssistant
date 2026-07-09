@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.statistics import (
     accumulate_interval,
     compute_all_period_stats,

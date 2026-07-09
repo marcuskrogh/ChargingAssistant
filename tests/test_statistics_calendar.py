@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.statistics import (
     compute_calendar_month_stats,
     format_month_label,

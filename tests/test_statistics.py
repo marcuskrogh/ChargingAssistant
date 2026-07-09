@@ -7,6 +7,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 COMP = ROOT / "custom_components" / "charging_assistant"
 
@@ -54,6 +56,8 @@ empty_daily_bucket = statistics.empty_daily_bucket
 merge_daily_rollups = statistics.merge_daily_rollups
 rollup_history_to_daily = statistics.rollup_history_to_daily
 NOW = datetime(2024, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
+
+pytestmark = pytest.mark.unit
 
 
 def _history_point(offset_min: int, *, power: float, price: float, connected: bool = True):

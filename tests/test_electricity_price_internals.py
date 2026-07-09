@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.electricity_price import (
     _lookup_price,
     align_prices_to_horizon,

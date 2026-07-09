@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.statistics import estimate_daily_savings
 
 NOW = datetime(2024, 6, 15, 14, 0, 0, tzinfo=timezone.utc)
