@@ -2,61 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
-import types
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).resolve().parent.parent
-COMP = ROOT / "custom_components" / "charging_assistant"
+from custom_components.charging_assistant import entity_io as entity_io_mod
+from tests.support.bootstrap import NOW
 
-
-def _install_ha_mocks() -> None:
-    if "custom_components.charging_assistant.entity_io" in sys.modules:
-        return
-    ha = types.ModuleType("homeassistant")
-    ha.__path__ = []
-    core = types.ModuleType("homeassistant.core")
-    core.HomeAssistant = MagicMock
-    core.callback = lambda fn: fn
-    sys.modules["homeassistant"] = ha
-    sys.modules["homeassistant.core"] = core
-
-
-def _load_entity_io():
-    _install_ha_mocks()
-    pkg = types.ModuleType("custom_components")
-    pkg.__path__ = [str(ROOT / "custom_components")]
-    subpkg = types.ModuleType("custom_components.charging_assistant")
-    subpkg.__path__ = [str(COMP)]
-    sys.modules.setdefault("custom_components", pkg)
-    sys.modules.setdefault("custom_components.charging_assistant", subpkg)
-
-    ep_spec = importlib.util.spec_from_file_location(
-        "custom_components.charging_assistant.electricity_price",
-        COMP / "electricity_price.py",
-    )
-    ep_mod = importlib.util.module_from_spec(ep_spec)
-    sys.modules["custom_components.charging_assistant.electricity_price"] = ep_mod
-    ep_spec.loader.exec_module(ep_mod)
-
-    spec = importlib.util.spec_from_file_location(
-        "custom_components.charging_assistant.entity_io",
-        COMP / "entity_io.py",
-    )
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["custom_components.charging_assistant.entity_io"] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-entity_io_mod = _load_entity_io()
 EntityIO = entity_io_mod.EntityIO
 
 
@@ -102,7 +57,7 @@ def test_read_at_home_device_tracker(hass):
 
 
 def test_read_soc_telemetry_freshness(hass):
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = MagicMock(
         entity_id="sensor.ev_soc",
         state="72",
@@ -118,7 +73,7 @@ def test_read_soc_telemetry_freshness(hass):
 
 
 def test_is_car_reachable_false_when_soc_stale(hass):
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = MagicMock(
         entity_id="sensor.ev_soc",
         state="72",
@@ -137,7 +92,7 @@ def test_read_charger_active_switch(hass):
 
 
 def test_read_car_link_binary_sensor(hass):
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = MagicMock(
         entity_id="binary_sensor.model_y_telemetry_link",
         state="on",
@@ -153,7 +108,7 @@ def test_read_car_link_binary_sensor(hass):
 
 
 def test_read_car_link_unavailable_is_offline(hass):
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = _state("binary_sensor.model_y_telemetry_link", "unavailable")
     io = EntityIO(hass, car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link")
     link = io.read_car_link(stale_seconds=1800, now=now)
@@ -164,7 +119,7 @@ def test_read_car_link_unavailable_is_offline(hass):
 
 def test_read_car_link_on_stays_online_when_timestamp_old(hass):
     """Template link sensors stay on without bumping last_updated while in range."""
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = MagicMock(
         entity_id="binary_sensor.model_y_telemetry_link",
         state="on",

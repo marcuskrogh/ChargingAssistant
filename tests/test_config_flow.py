@@ -5,6 +5,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+pytestmark = pytest.mark.integration
 import voluptuous as vol
 
 from custom_components.charging_assistant.config_flow import (

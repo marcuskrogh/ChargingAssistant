@@ -12,15 +12,27 @@ from custom_components.charging_assistant.const import (
     CONF_SCHEDULE_DAYS,
     CONF_SCHEDULE_ENABLED,
     CONF_SCHEDULE_ID,
+    CONF_SCHEDULE_RECURRING,
+    CONF_SCHEDULE_TARGET_SOC,
+    CONF_SCHEDULE_TIME,
     CONF_SCHEDULE_TYPE,
     SCHEDULE_TYPE_AWAY,
+    SCHEDULE_TYPE_DEPARTURE,
 )
 from custom_components.charging_assistant.schedule_engine import (
     ScheduleEngineConfig,
     away_window_bounds,
     compute_availability,
+    compute_departure_constraints,
+    horizon_end,
+    is_charging_allowed_at,
+    is_occurrence_skipped,
+    is_schedule_skipped_on_date,
     parse_hhmm,
     resolve_departures_in_horizon,
+    resolve_next_departure,
+    resolve_upcoming_departures,
+    schedule_departure_target_pct,
 )
 
 pytestmark = pytest.mark.unit
@@ -83,3 +95,129 @@ def test_compute_availability_blocks_away_window():
     avail = compute_availability(config, during, NOW)
     # Step index 4 is 12:00 when grid starts at 10:00 with 30-minute intervals.
     assert avail[4] is False
+
+
+def test_is_charging_allowed_at_agrees_with_compute_availability():
+    """is_charging_allowed_at is the per-instant view of compute_availability."""
+    config = _config(schedules=[{
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: [NOW.weekday()],
+        CONF_SCHEDULE_AWAY_START: "11:00",
+        CONF_SCHEDULE_AWAY_END: "13:00",
+    }], car_connected=False)
+    avail = compute_availability(config, NOW, NOW)
+    # Steps 2..5 span 11:00-13:00 on the 30-minute grid anchored at 10:00.
+    assert is_charging_allowed_at(config, NOW.replace(hour=12), NOW) is avail[4]
+    assert is_charging_allowed_at(config, NOW.replace(hour=10), NOW) is avail[0]
+    assert avail[4] is False
+    assert avail[0] is True
+
+
+def test_horizon_end_uses_grid_start():
+    grid = NOW.replace(hour=9)
+    end = horizon_end(NOW, grid, horizon=4, update_interval_s=1800)
+    assert end == grid.replace(hour=11)
+
+
+def test_schedule_departure_target_pct_one_off():
+    sched = {
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+        CONF_SCHEDULE_RECURRING: False,
+        CONF_SCHEDULE_TARGET_SOC: 92,
+    }
+    assert schedule_departure_target_pct(sched, 80.0) == 92.0
+
+
+def test_schedule_departure_target_pct_away_uses_default():
+    sched = {CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY}
+    assert schedule_departure_target_pct(sched, 80.0) == 80.0
+
+
+def test_is_schedule_skipped_on_date():
+    dt = NOW.replace(hour=12)
+    assert is_schedule_skipped_on_date(dt, ["2026-07-04"]) is True
+    assert is_schedule_skipped_on_date(dt, ["2026-07-05"]) is False
+
+
+def test_is_occurrence_skipped_by_date_or_global_skip():
+    dt = NOW.replace(hour=12)
+    assert is_occurrence_skipped("sched-a", dt, [], ["2026-07-04"]) is True
+    assert is_occurrence_skipped(
+        "sched-a", dt, [{"schedule_id": "sched-a", "date": "2026-07-04"}], [],
+    ) is True
+    assert is_occurrence_skipped("sched-a", dt, [], []) is False
+
+
+def test_compute_departure_constraints_maps_manual_departure_to_step():
+    manual = NOW.replace(hour=14)
+    config = _config()
+    constraints, cleared = compute_departure_constraints(config, NOW, NOW, manual)
+    assert cleared is False
+    assert any(step == 8 and abs(target - 0.8) < 0.01 for step, target in constraints)
+
+
+def test_resolve_upcoming_departures_includes_recurring():
+    weekday = NOW.weekday()
+    config = _config(schedules=[{
+        CONF_SCHEDULE_ID: "dep-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_RECURRING: True,
+        CONF_SCHEDULE_DAYS: [weekday],
+        CONF_SCHEDULE_TIME: "14:00",
+        CONF_SCHEDULE_TARGET_SOC: 85,
+    }])
+    upcoming = resolve_upcoming_departures(config, NOW, None)
+    assert any(item["schedule_id"] == "dep-1" for item in upcoming)
+
+
+def test_resolve_next_departure_prefers_manual():
+    manual = NOW.replace(hour=16)
+    config = _config()
+    nxt, cleared = resolve_next_departure(config, NOW, manual)
+    assert nxt == manual
+    assert cleared is False
+
+
+def test_resolve_departures_in_horizon_multiple_recurring_schedules():
+    """Multiple departure schedules within the horizon are all resolved."""
+    config = _config(
+        horizon=48,
+        update_interval_s=3600,
+        schedules=[
+            {
+                CONF_SCHEDULE_ID: "dep-a",
+                CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+                CONF_SCHEDULE_RECURRING: True,
+                CONF_SCHEDULE_ENABLED: True,
+                CONF_SCHEDULE_DAYS: list(range(7)),
+                CONF_SCHEDULE_TIME: "07:00",
+                CONF_SCHEDULE_TARGET_SOC: 80,
+            },
+            {
+                CONF_SCHEDULE_ID: "dep-b",
+                CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+                CONF_SCHEDULE_RECURRING: True,
+                CONF_SCHEDULE_ENABLED: True,
+                CONF_SCHEDULE_DAYS: list(range(7)),
+                CONF_SCHEDULE_TIME: "18:00",
+                CONF_SCHEDULE_TARGET_SOC: 90,
+            },
+        ],
+    )
+    now = datetime(2026, 6, 29, 6, 0, 0)  # Monday 06:00
+    departures, cleared = resolve_departures_in_horizon(config, now, now, None)
+    assert cleared is False
+    assert len(departures) >= 2
+    assert departures[0][0].hour == 7
+    assert departures[0][1] == pytest.approx(0.80)
+    assert departures[1][0].hour == 18
+    assert departures[1][1] == pytest.approx(0.80)
+
+    constraints, _ = compute_departure_constraints(config, now, now, None)
+    assert len(constraints) >= 2
+    assert constraints[0] == (1, pytest.approx(0.80))
+    assert constraints[1] == (12, pytest.approx(0.80))
+    assert (48, pytest.approx(0.80)) in constraints

@@ -6,6 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 from custom_components.charging_assistant.config_persistence import UPDATE_CONFIG_CONF_MAP
 from custom_components.charging_assistant.config_runtime import (
     CONFIG_UPDATE_KEYS,

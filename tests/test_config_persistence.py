@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from unittest.mock import MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 from custom_components.charging_assistant.config_persistence import (
-    UPDATE_CONFIG_CONF_MAP,
     persist_config_updates,
     persist_entry_fields,
 )
@@ -19,11 +20,7 @@ from custom_components.charging_assistant.const import (
     CONF_SMART_CHARGING_ENABLED,
     CONF_TARGET_SOC,
 )
-
-
-def test_update_config_conf_map_covers_tuning_keys():
-    assert "target_soc" in UPDATE_CONFIG_CONF_MAP
-    assert "grid_limit" in UPDATE_CONFIG_CONF_MAP
+from tests.support.bootstrap import NOW
 
 
 def test_persist_config_updates_writes_mapped_fields():
@@ -57,7 +54,7 @@ def test_persist_entry_fields_merges_runtime_state():
 async def test_coordinator_hydrates_persisted_runtime_state():
     from tests.support.coordinator_fixtures import ChargingAssistantCoordinator, _make_entry, _make_hass
 
-    future = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+    future = (NOW + timedelta(hours=6)).isoformat()
     entry = _make_entry()
     entry.data = {
         **entry.data,
@@ -82,7 +79,7 @@ def test_set_departure_persists_to_config_entry():
     entry = _make_entry()
     coord = ChargingAssistantCoordinator(hass, entry)
     coord.hass = hass
-    departure = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
+    departure = (NOW + timedelta(hours=3)).isoformat()
     coord.set_departure(departure, 88)
     hass.config_entries.async_update_entry.assert_called()
     saved = hass.config_entries.async_update_entry.call_args.kwargs["data"]

@@ -1,39 +1,12 @@
 """Unit tests for schedule_model migration, validation, and occurrence helpers."""
 
-import importlib.util
-import os
-import sys
-import types
 from datetime import date
-from pathlib import Path
 
 import pytest
 
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).resolve().parent.parent
-COMP = ROOT / "custom_components" / "charging_assistant"
-
-
-def _load_module(name: str, filename: str):
-    fq = f"custom_components.charging_assistant.{name}"
-    spec = importlib.util.spec_from_file_location(fq, COMP / filename)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[fq] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-sys.path.insert(0, str(ROOT))
-cc_pkg = types.ModuleType("custom_components")
-cc_pkg.__path__ = [str(ROOT / "custom_components")]
-ca_pkg = types.ModuleType("custom_components.charging_assistant")
-ca_pkg.__path__ = [str(COMP)]
-sys.modules["custom_components"] = cc_pkg
-sys.modules["custom_components.charging_assistant"] = ca_pkg
-
-const = _load_module("const", "const.py")
-schedule_model = _load_module("schedule_model", "schedule_model.py")
+from custom_components.charging_assistant import const, schedule_model
 
 CONF_SCHEDULE_AWAY_END = const.CONF_SCHEDULE_AWAY_END
 CONF_SCHEDULE_AWAY_START = const.CONF_SCHEDULE_AWAY_START

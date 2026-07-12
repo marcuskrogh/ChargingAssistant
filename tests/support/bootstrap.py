@@ -285,7 +285,12 @@ def make_hass(*, car_connected: bool = False, soc: str = "55") -> MagicMock:
     hass.states.get.side_effect = lambda entity_id: states.get(entity_id)
     hass.services.async_call = AsyncMock()
     hass.services.async_register = MagicMock()
-    hass.async_create_task = MagicMock()
+    # Close received coroutines so un-awaited AsyncMock calls don't warn at GC.
+    # Tests that need to await the scheduled coroutine should replace this with
+    # a plain MagicMock() and pull the coroutine from call_args.
+    hass.async_create_task = MagicMock(
+        side_effect=lambda coro, *args, **kwargs: coro.close(),
+    )
     hass.data = {}
     hass.config_entries = MagicMock()
     hass.config_entries.async_forward_entry_setups = AsyncMock(return_value=True)

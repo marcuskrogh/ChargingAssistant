@@ -16,27 +16,10 @@ from custom_components.charging_assistant.statistics import (
     monthly_bucket_to_period_stats,
     parse_month_key,
 )
-from custom_components.charging_assistant.statistics_store import empty_daily_bucket, empty_monthly_bucket
+from custom_components.charging_assistant.statistics_store import empty_monthly_bucket
+from tests.support.statistics_fixtures import make_daily_bucket as _daily
 
 NOW = datetime(2024, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
-
-
-def _daily(date_str: str, *, energy: float = 10.0, cost: float = 2.0) -> dict:
-    return {
-        **empty_daily_bucket(date_str),
-        "charging_energy_kwh": energy,
-        "charging_cost": cost,
-        "price_sum": 0.20,
-        "price_samples": 1,
-        "charging_price_sum": 0.20,
-        "charging_price_samples": 1,
-        "charging_hours": 1.0,
-        "connected_hours": 2.0,
-        "max_power_kw": 7.4,
-        "charging_sessions": 1,
-        "price_min": 0.20,
-        "price_max": 0.20,
-    }
 
 
 def test_format_month_label():
