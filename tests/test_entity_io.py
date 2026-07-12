@@ -211,3 +211,79 @@ def test_read_current_price_from_entity_with_adders(hass):
 def test_get_currency_override(hass):
     io = EntityIO(hass, currency="kr")
     assert io.get_currency() == "kr"
+
+
+def test_read_charger_active_number_domain(hass):
+    hass.states.get.return_value = _state("number.ev_power", "7.4")
+    io = EntityIO(hass, charger_entity="number.ev_power")
+    assert io.read_charger_active() is True
+
+    hass.states.get.return_value = _state("number.ev_power", "0.0")
+    assert io.read_charger_active() is False
+
+    hass.states.get.return_value = _state("number.ev_power", "not-a-number")
+    assert io.read_charger_active() is None
+
+
+def test_read_charger_active_unsupported_domain(hass):
+    hass.states.get.return_value = _state("light.charger", "on")
+    io = EntityIO(hass, charger_entity="light.charger")
+    assert io.read_charger_active() is None
+
+
+@pytest.mark.asyncio
+async def test_apply_charging_power_survives_service_failure(hass):
+    """A failing service call is logged, never raised into the update loop."""
+    hass.services.async_call = AsyncMock(side_effect=RuntimeError("service down"))
+    io = EntityIO(hass, charger_entity="switch.ev_charger")
+    await io.apply_charging_power(7.4)  # must not raise
+    hass.services.async_call.assert_awaited_once()
+
+
+def test_read_current_price_attribute_fallback(hass):
+    """A non-numeric entity state falls back to the current_price attribute."""
+    hass.states.get.return_value = _state("sensor.price", "unknown-format", current_price="0.25")
+    io = EntityIO(hass, price_entity="sensor.price", price_net_tariff=0.05)
+    assert io.read_current_price(price_forecast=[], current_price=None) == pytest.approx(0.30)
+
+
+def test_read_current_price_returns_last_known_when_unparseable(hass):
+    hass.states.get.return_value = _state("sensor.price", "text", current_price="also-text")
+    io = EntityIO(hass, price_entity="sensor.price")
+    assert io.read_current_price(price_forecast=[], current_price=0.42) == pytest.approx(0.42)
+
+
+def test_get_currency_auto_detects_from_price_entity(hass):
+    hass.states.get.return_value = _state("sensor.price", "0.10", unit_of_measurement="DKK/kWh")
+    io = EntityIO(hass, price_entity="sensor.price")
+    assert io.get_currency() == "kr"
+
+
+def test_get_currency_defaults_to_euro_without_sources(hass):
+    io = EntityIO(hass)
+    assert io.get_currency() == "€"
+
+
+def test_update_config_link_sensor_precedence(hass):
+    """telemetry_link > link_source > online_sensor when rebinding the link."""
+    io = EntityIO(hass)
+
+    io.update_config(car_online_sensor="binary_sensor.online")
+    assert io.car_telemetry_link_sensor == "binary_sensor.online"
+
+    io.update_config(
+        car_link_source="binary_sensor.link_source",
+        car_online_sensor="binary_sensor.online",
+    )
+    assert io.car_telemetry_link_sensor == "binary_sensor.link_source"
+
+    io.update_config(
+        car_telemetry_link_sensor="binary_sensor.telemetry",
+        car_link_source="binary_sensor.link_source",
+        car_online_sensor="binary_sensor.online",
+    )
+    assert io.car_telemetry_link_sensor == "binary_sensor.telemetry"
+
+    # None leaves the binding untouched.
+    io.update_config(price_entity="sensor.price")
+    assert io.car_telemetry_link_sensor == "binary_sensor.telemetry"

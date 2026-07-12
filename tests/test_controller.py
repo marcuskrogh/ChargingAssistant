@@ -18,6 +18,7 @@ from custom_components.charging_assistant.controller import (
     EVChargingController,
     MPCConfig,
     MPCSolution,
+    _format_solver_status,
     _MAX_TIME_PENALTY_TOTAL,
     _PRICE_QUANTIZATION,
 )
@@ -28,12 +29,12 @@ try:
 except ImportError:
     HIGHS_AVAILABLE = False
 
-pytestmark = [
-    pytest.mark.unit,
-    pytest.mark.skipif(
-        not HIGHS_AVAILABLE, reason="highspy not installed"
-    ),
-]
+pytestmark = pytest.mark.unit
+
+# Tests that actually build and solve the LP need the solver; pure helpers
+# (status formatting, fallback path) must run everywhere so the module never
+# silently drops out of coverage.
+requires_highs = pytest.mark.skipif(not HIGHS_AVAILABLE, reason="highspy not installed")
 
 
 # ---------------------------------------------------------------------------
@@ -75,6 +76,7 @@ def uniform_prices(n: int, price: float = 0.10) -> list:
 # Test: output structure
 # ---------------------------------------------------------------------------
 
+@requires_highs
 class TestOutputStructure:
     """Tests that the MPCSolution has the expected shape regardless of inputs."""
 
@@ -144,6 +146,7 @@ class TestOutputStructure:
 # Test: power bounds
 # ---------------------------------------------------------------------------
 
+@requires_highs
 class TestPowerBounds:
     """All optimised power values must lie within charger limits."""
 
@@ -179,6 +182,7 @@ class TestPowerBounds:
 # Test: optimisation behaviour
 # ---------------------------------------------------------------------------
 
+@requires_highs
 class TestOptimisationBehaviour:
     """Tests that the LP finds economically sensible schedules."""
 
@@ -287,6 +291,7 @@ class TestOptimisationBehaviour:
 # Test: update_config
 # ---------------------------------------------------------------------------
 
+@requires_highs
 class TestUpdateConfig:
     """Tests for update_config()."""
 
@@ -311,6 +316,7 @@ class TestUpdateConfig:
         ctrl.update_config(nonexistent_param=99)  # must not raise
 
 
+@requires_highs
 class TestHighsCompatibility:
     """Objective cost setup must work across highspy API versions."""
 
@@ -343,6 +349,7 @@ class TestHighsCompatibility:
 # Test: None/missing prices
 # ---------------------------------------------------------------------------
 
+@requires_highs
 class TestPriceHandling:
     """Tests that None and short price lists are handled gracefully."""
 
@@ -382,6 +389,7 @@ def contiguous_from_start(power_schedule, tol=1e-6):
     return active == list(range(len(active)))
 
 
+@requires_highs
 class TestTimePenalty:
     """The small time penalty on the objective must break price ties in
     favour of one coherent charging block as early as possible, without
@@ -513,6 +521,7 @@ class TestTimePenalty:
 # Test: fixed-grid alignment (partial first step after an off-grid restart)
 # ---------------------------------------------------------------------------
 
+@requires_highs
 class TestFirstStepSeconds:
     """When the solve is triggered off the fixed grid (e.g. a restart mid
     interval), step 0 only covers the remaining seconds until the next grid
@@ -676,3 +685,90 @@ class TestFirstStepSeconds:
             0.5 * sol.optimal_power_kw[0] + sum(sol.optimal_power_kw[1:])
         )
         assert math.isclose(sol.total_cost, expected, rel_tol=1e-9)
+
+
+# ---------------------------------------------------------------------------
+# Solver-independent behaviour (must run even without highspy)
+# ---------------------------------------------------------------------------
+
+class TestFormatSolverStatus:
+    """_format_solver_status maps HiGHS statuses to the panel label."""
+
+    @pytest.mark.parametrize(
+        ("model_status", "primal_status", "expected"),
+        [
+            ("HighsModelStatus.kOptimal", None, "optimal"),
+            ("HighsModelStatus.kInfeasible", None, "infeasible"),
+            ("HighsModelStatus.kUnbounded", None, "unbounded"),
+            ("kIterationLimit", 0, "none"),
+            ("kIterationLimit", 1, "infeasible"),
+            ("kIterationLimit", 2, "feasible"),
+            ("kIterationLimit", 7, "unknown"),
+            ("kIterationLimit", "2", "feasible"),
+            ("kIterationLimit", "9", "unknown"),
+            ("kIterationLimit", "kFeasible", "feasible"),
+            ("kIterationLimit", "kInfeasiblePoint", "infeasible"),
+            ("kIterationLimit", "SomethingElse", "somethingelse"),
+            ("kIterationLimit", None, "unknown"),
+            ("kIterationLimit", "", "unknown"),
+        ],
+    )
+    def test_status_mapping(self, model_status, primal_status, expected):
+        assert _format_solver_status(model_status, primal_status) == expected
+
+
+class TestSolverFailureFallback:
+    """solve() degrades to the greedy fallback when the LP solver dies."""
+
+    def test_solver_exception_produces_greedy_fallback(self, monkeypatch):
+        N = 12
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.3)
+
+        def _boom(*args, **kwargs):
+            raise RuntimeError("solver exploded")
+
+        monkeypatch.setattr(ctrl, "_solve_highs", _boom)
+        prices = [0.10 + 0.01 * i for i in range(N)]
+        sol = ctrl.solve(
+            soc_current=0.3, battery_model=bat,
+            prices=prices, availability=None,
+            departure_step=None, target_soc=0.8,
+        )
+
+        assert sol.status == "fallback_greedy"
+        assert len(sol.optimal_power_kw) == N
+        assert len(sol.soc_trajectory) == N
+        assert sol.prices == prices
+        assert sol.solve_time_ms >= 0.0
+        # Greedy fallback fills the cheapest steps first at max power.
+        assert sol.optimal_power_kw[0] == bat.max_charge_power_kw
+        assert all(p in (0.0, bat.max_charge_power_kw) for p in sol.optimal_power_kw)
+
+    def test_solver_exception_pads_short_price_forecast(self, monkeypatch):
+        """The fallback receives the padded lambda_vec, not the raw prices."""
+        N = 8
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.5)
+        monkeypatch.setattr(
+            ctrl, "_solve_highs",
+            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")),
+        )
+
+        sol = ctrl.solve(
+            soc_current=0.5, battery_model=bat,
+            prices=[0.10, 0.20], availability=None,
+            departure_step=None, target_soc=0.8,
+        )
+
+        assert len(sol.prices) == N
+        assert sol.prices == [0.10, 0.20] + [0.20] * (N - 2)
+        assert len(sol.optimal_power_kw) == N
+
+
+def test_highspy_installed_in_ci():
+    """CI must run the real solver tests; a silent skip would leave the
+    most critical module untested while the coverage gate still passes."""
+    if os.environ.get("CI") != "1":
+        pytest.skip("guard only enforced in CI")
+    assert HIGHS_AVAILABLE, "highspy failed to import in CI - controller tests were skipped"

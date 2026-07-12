@@ -909,3 +909,102 @@ async def test_update_config_clears_entities_with_empty_string(
     state = coordinator.get_panel_state()
     assert state["has_charger_entity"] is False
     assert state["has_price_entity"] is False
+
+
+@pytest.mark.asyncio
+async def test_mpc_solve_exception_zeroes_applied_power(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """A solver crash must degrade to zero power, not break the refresh."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    mock_controller_solve.solve.side_effect = RuntimeError("solver exploded")
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == 0.0
+    assert data[ATTR_CAR_CONNECTED] is True
+
+
+@pytest.mark.asyncio
+async def test_force_charge_window_applies_max_power(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """An active force-charge window bypasses the MPC and applies max power."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._force_charge_until = NOW + timedelta(hours=1)
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == coordinator._max_charge_power
+    mock_controller_solve.solve.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_expired_force_charge_window_falls_back_to_mpc(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """A force-charge window in the past has no effect on planning."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._force_charge_until = NOW - timedelta(minutes=1)
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == MOCK_POWER[0]
+    mock_controller_solve.solve.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_dumb_mode_charges_at_max_below_target(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Smart charging off + connected + SoC below target => max power."""
+    hass = _make_hass(car_connected=True, soc="55")
+    entry = _make_entry(smart_charging=False)
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == coordinator._max_charge_power
+    mock_controller_solve.solve.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_dumb_mode_stops_at_target(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Smart charging off + connected + SoC at target => no charging."""
+    hass = _make_hass(car_connected=True, soc="80")
+    entry = _make_entry(smart_charging=False)
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._target_soc_pct = 80.0
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == 0.0
+    mock_controller_solve.solve.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_no_price_entity_surfaces_no_price_data_status(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Smart charging without a price source must surface no_price_data."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry(price_entity="")
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+
+    assert data[const.ATTR_OCP_STATUS] == "no_price_data"
