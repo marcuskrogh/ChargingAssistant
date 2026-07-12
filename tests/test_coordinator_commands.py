@@ -124,21 +124,35 @@ def test_set_manual_soc_updates_internal_state(coordinator, persist_patch):
 
 @pytest.mark.integration
 def test_skip_and_resume_schedule_for_date_delegate_to_store(coordinator, persist_patch):
-    coordinator._schedule_store._schedules = [{
-        CONF_SCHEDULE_ID: "dep-1",
-        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
-        CONF_SCHEDULE_RECURRING: True,
-        CONF_SCHEDULE_ENABLED: True,
-        CONF_SCHEDULE_DAYS: [0, 1, 2, 3, 4],
-        CONF_SCHEDULE_TIME: "07:00",
-        CONF_SCHEDULE_TARGET_SOC: 80,
-    }]
+    """The legacy date-wide skip covers every schedule, and resume undoes it."""
+    coordinator._schedule_store._schedules = [
+        {
+            CONF_SCHEDULE_ID: "dep-1",
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_RECURRING: True,
+            CONF_SCHEDULE_ENABLED: True,
+            CONF_SCHEDULE_DAYS: [0, 1, 2, 3, 4],
+            CONF_SCHEDULE_TIME: "07:00",
+            CONF_SCHEDULE_TARGET_SOC: 80,
+        },
+        {
+            CONF_SCHEDULE_ID: "dep-2",
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_RECURRING: True,
+            CONF_SCHEDULE_ENABLED: True,
+            CONF_SCHEDULE_DAYS: [5, 6],
+            CONF_SCHEDULE_TIME: "09:00",
+            CONF_SCHEDULE_TARGET_SOC: 90,
+        },
+    ]
     date_str = "2026-06-29"
 
     coordinator.skip_schedule_for_date(date_str)
 
     assert date_str in coordinator.get_schedule_skip_dates()
-    assert coordinator.get_schedule_skips() == [{"schedule_id": "dep-1", "date": date_str}]
+    skips = coordinator.get_schedule_skips()
+    assert {"schedule_id": "dep-1", "date": date_str} in skips
+    assert {"schedule_id": "dep-2", "date": date_str} in skips
     persist_patch.assert_called_once()
 
     persist_patch.reset_mock()
@@ -147,3 +161,83 @@ def test_skip_and_resume_schedule_for_date_delegate_to_store(coordinator, persis
     assert coordinator.get_schedule_skip_dates() == []
     assert coordinator.get_schedule_skips() == []
     persist_patch.assert_called_once()
+
+
+def _set_two_schedules(coordinator) -> None:
+    coordinator._schedules = [
+        {
+            CONF_SCHEDULE_ID: "sched-a",
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_ENABLED: True,
+            CONF_SCHEDULE_DAYS: [0, 1, 2, 3, 4],
+            CONF_SCHEDULE_TIME: "07:30",
+            CONF_SCHEDULE_TARGET_SOC: 80,
+        },
+        {
+            CONF_SCHEDULE_ID: "sched-b",
+            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
+            CONF_SCHEDULE_ENABLED: True,
+            CONF_SCHEDULE_DAYS: [5, 6],
+            CONF_SCHEDULE_TIME: "09:00",
+            CONF_SCHEDULE_TARGET_SOC: 90,
+        },
+    ]
+    coordinator._schedule_skips = []
+    coordinator._schedule_skip_dates = []
+
+
+@pytest.mark.integration
+def test_skip_schedule_occurrence_adds_single_skip(coordinator):
+    _set_two_schedules(coordinator)
+    coordinator.skip_schedule_occurrence("sched-a", "2026-06-29")
+
+    assert coordinator.get_schedule_skips() == [
+        {"schedule_id": "sched-a", "date": "2026-06-29"}
+    ]
+    assert coordinator.get_schedule_skip_dates() == []
+
+
+@pytest.mark.integration
+def test_skip_schedule_occurrence_idempotent(coordinator):
+    _set_two_schedules(coordinator)
+    coordinator.skip_schedule_occurrence("sched-a", "2026-06-29")
+    coordinator.skip_schedule_occurrence("sched-a", "2026-06-29")
+
+    assert coordinator.get_schedule_skips() == [
+        {"schedule_id": "sched-a", "date": "2026-06-29"}
+    ]
+
+
+@pytest.mark.integration
+def test_resume_schedule_occurrence_removes_single_skip(coordinator):
+    _set_two_schedules(coordinator)
+    coordinator.skip_schedule_occurrence("sched-a", "2026-06-29")
+    coordinator.skip_schedule_occurrence("sched-b", "2026-06-29")
+    coordinator.resume_schedule_occurrence("sched-a", "2026-06-29")
+
+    assert coordinator.get_schedule_skips() == [
+        {"schedule_id": "sched-b", "date": "2026-06-29"}
+    ]
+
+
+@pytest.mark.integration
+def test_get_panel_state_includes_schedule_fields(coordinator):
+    _set_two_schedules(coordinator)
+    coordinator.skip_schedule_occurrence("sched-a", "2026-06-29")
+    coordinator.data = {
+        "upcoming_departures": [{"schedule_id": "sched-a", "time": "07:30"}],
+        "today_schedule_occurrences": [{"schedule_id": "sched-a", "skipped": True}],
+    }
+
+    panel = coordinator.get_panel_state()
+
+    assert len(panel["schedules"]) == 2
+    assert panel["schedule_skips"] == [
+        {"schedule_id": "sched-a", "date": "2026-06-29"}
+    ]
+    assert panel["upcoming_departures"] == [
+        {"schedule_id": "sched-a", "time": "07:30"}
+    ]
+    assert panel["today_schedule_occurrences"] == [
+        {"schedule_id": "sched-a", "skipped": True}
+    ]

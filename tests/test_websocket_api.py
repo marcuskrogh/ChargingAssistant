@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 from custom_components.charging_assistant.const import DOMAIN
 from custom_components.charging_assistant.websocket_api import (
     _get_coordinator,

@@ -7,6 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests.support.bootstrap import NOW
+
 pytestmark = pytest.mark.unit
 
 from custom_components.charging_assistant.status_evaluator import (
@@ -73,7 +75,7 @@ def test_plug_status_assumed_without_sensor():
 
 
 def test_location_at_home_when_unplugged():
-    now = datetime.now(timezone.utc)
+    now = NOW
     entities = _entities(
         at_home_sensor="device_tracker.ev",
         states={
@@ -92,7 +94,7 @@ def test_location_at_home_when_unplugged():
 
 
 def test_telemetry_stale_soc_is_offline():
-    now = datetime.now(timezone.utc)
+    now = NOW
     stale = now - timedelta(hours=2)
     entities = _entities(
         states={"sensor.ev_soc": _state("sensor.ev_soc", "72", last_updated=stale)}
@@ -108,7 +110,7 @@ def test_telemetry_stale_soc_is_offline():
 
 
 def test_telemetry_fresh_soc_is_online():
-    now = datetime.now(timezone.utc)
+    now = NOW
     fresh = now - timedelta(minutes=5)
     entities = _entities(
         states={"sensor.ev_soc": _state("sensor.ev_soc", "72", last_updated=fresh)}
@@ -124,7 +126,7 @@ def test_telemetry_fresh_soc_is_online():
 
 
 def test_telemetry_prefers_link_sensor_over_soc():
-    now = datetime.now(timezone.utc)
+    now = NOW
     entities = _entities(
         car_telemetry_link_sensor="binary_sensor.ev_telemetry_link",
         states={
@@ -147,7 +149,7 @@ def test_telemetry_prefers_link_sensor_over_soc():
 
 
 def test_telemetry_link_binary_online():
-    now = datetime.now(timezone.utc)
+    now = NOW
     entities = _entities(
         car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link",
         states={
@@ -170,7 +172,7 @@ def test_telemetry_link_binary_online():
 
 
 def test_telemetry_link_on_not_stale_when_timestamp_old():
-    now = datetime.now(timezone.utc)
+    now = NOW
     entities = _entities(
         car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link",
         states={
@@ -198,7 +200,7 @@ def test_telemetry_link_on_not_stale_when_timestamp_old():
 
 
 def test_telemetry_link_unavailable_not_fooled_by_stale_soc():
-    now = datetime.now(timezone.utc)
+    now = NOW
     entities = _entities(
         car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link",
         states={
@@ -250,7 +252,7 @@ def test_activity_uses_charger_feedback():
 
 
 def test_build_status_snapshot_includes_status_objects():
-    now = datetime.now(timezone.utc)
+    now = NOW
     entities = _entities(
         states={
             "binary_sensor.plug": _state("binary_sensor.plug", "on"),

@@ -10,6 +10,7 @@ pytestmark = pytest.mark.unit
 
 from custom_components.charging_assistant.electricity_price import (
     _lookup_price,
+    infer_list_interval_seconds,
     align_prices_to_horizon,
     collect_price_series,
     parse_price_list,
@@ -105,3 +106,45 @@ def test_lookup_price_uses_tomorrow_when_step_is_next_day():
     ]
     price = _lookup_price(series, step_time, NOW, has_known_tomorrow=True)
     assert price == pytest.approx(0.08)
+
+
+@pytest.mark.parametrize(
+    ("n_entries", "expected_interval"),
+    [
+        (24, 3600.0),   # normal day, hourly
+        (23, 3600.0),   # DST spring-forward day, hourly
+        (25, 3600.0),   # DST fall-back day, hourly
+        (48, 1800.0),   # normal day, half-hourly
+        (96, 900.0),    # normal day, quarter-hourly
+        (100, 900.0),   # DST fall-back day, quarter-hourly
+        (92, 900.0),    # DST spring-forward day, quarter-hourly
+        (12, 3600.0),   # partial day defaults to hourly
+        (40, 1800.0),   # unlisted length in the 26-50 band
+        (60, 900.0),    # unlisted length above 50
+    ],
+)
+def test_infer_list_interval_seconds(n_entries, expected_interval):
+    assert infer_list_interval_seconds(n_entries) == expected_interval
+
+
+def test_lookup_price_falls_back_to_earliest_allowed_entry():
+    """A step before every series entry uses the reversed-scan fallback."""
+    series = [
+        (DAY_START + timedelta(hours=6), 0.30, 2, "today"),
+    ]
+    step_time = DAY_START + timedelta(hours=2)  # before the only entry
+    price = _lookup_price(series, step_time, NOW, has_known_tomorrow=False)
+    assert price == pytest.approx(0.30)
+
+
+def test_lookup_price_last_resort_ignores_source_scoping():
+    """When no allowed source matches at all, any entry may serve the price."""
+    tomorrow_start = DAY_START + timedelta(days=1)
+    series = [
+        (tomorrow_start, 0.40, 2, "tomorrow"),
+    ]
+    # Step today, but the only data is a scoped tomorrow entry: the final
+    # series[-1] fallback must still return a price rather than crash.
+    step_time = NOW
+    price = _lookup_price(series, step_time, NOW, has_known_tomorrow=True)
+    assert price == pytest.approx(0.40)

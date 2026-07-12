@@ -2,61 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
-import types
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).resolve().parent.parent
-COMP = ROOT / "custom_components" / "charging_assistant"
+from custom_components.charging_assistant import entity_io as entity_io_mod
+from tests.support.bootstrap import NOW
 
-
-def _install_ha_mocks() -> None:
-    if "custom_components.charging_assistant.entity_io" in sys.modules:
-        return
-    ha = types.ModuleType("homeassistant")
-    ha.__path__ = []
-    core = types.ModuleType("homeassistant.core")
-    core.HomeAssistant = MagicMock
-    core.callback = lambda fn: fn
-    sys.modules["homeassistant"] = ha
-    sys.modules["homeassistant.core"] = core
-
-
-def _load_entity_io():
-    _install_ha_mocks()
-    pkg = types.ModuleType("custom_components")
-    pkg.__path__ = [str(ROOT / "custom_components")]
-    subpkg = types.ModuleType("custom_components.charging_assistant")
-    subpkg.__path__ = [str(COMP)]
-    sys.modules.setdefault("custom_components", pkg)
-    sys.modules.setdefault("custom_components.charging_assistant", subpkg)
-
-    ep_spec = importlib.util.spec_from_file_location(
-        "custom_components.charging_assistant.electricity_price",
-        COMP / "electricity_price.py",
-    )
-    ep_mod = importlib.util.module_from_spec(ep_spec)
-    sys.modules["custom_components.charging_assistant.electricity_price"] = ep_mod
-    ep_spec.loader.exec_module(ep_mod)
-
-    spec = importlib.util.spec_from_file_location(
-        "custom_components.charging_assistant.entity_io",
-        COMP / "entity_io.py",
-    )
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["custom_components.charging_assistant.entity_io"] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-entity_io_mod = _load_entity_io()
 EntityIO = entity_io_mod.EntityIO
 
 
@@ -102,7 +57,7 @@ def test_read_at_home_device_tracker(hass):
 
 
 def test_read_soc_telemetry_freshness(hass):
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = MagicMock(
         entity_id="sensor.ev_soc",
         state="72",
@@ -118,7 +73,7 @@ def test_read_soc_telemetry_freshness(hass):
 
 
 def test_is_car_reachable_false_when_soc_stale(hass):
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = MagicMock(
         entity_id="sensor.ev_soc",
         state="72",
@@ -137,7 +92,7 @@ def test_read_charger_active_switch(hass):
 
 
 def test_read_car_link_binary_sensor(hass):
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = MagicMock(
         entity_id="binary_sensor.model_y_telemetry_link",
         state="on",
@@ -153,7 +108,7 @@ def test_read_car_link_binary_sensor(hass):
 
 
 def test_read_car_link_unavailable_is_offline(hass):
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = _state("binary_sensor.model_y_telemetry_link", "unavailable")
     io = EntityIO(hass, car_telemetry_link_sensor="binary_sensor.model_y_telemetry_link")
     link = io.read_car_link(stale_seconds=1800, now=now)
@@ -164,7 +119,7 @@ def test_read_car_link_unavailable_is_offline(hass):
 
 def test_read_car_link_on_stays_online_when_timestamp_old(hass):
     """Template link sensors stay on without bumping last_updated while in range."""
-    now = datetime.now(timezone.utc)
+    now = NOW
     hass.states.get.return_value = MagicMock(
         entity_id="binary_sensor.model_y_telemetry_link",
         state="on",
@@ -256,3 +211,79 @@ def test_read_current_price_from_entity_with_adders(hass):
 def test_get_currency_override(hass):
     io = EntityIO(hass, currency="kr")
     assert io.get_currency() == "kr"
+
+
+def test_read_charger_active_number_domain(hass):
+    hass.states.get.return_value = _state("number.ev_power", "7.4")
+    io = EntityIO(hass, charger_entity="number.ev_power")
+    assert io.read_charger_active() is True
+
+    hass.states.get.return_value = _state("number.ev_power", "0.0")
+    assert io.read_charger_active() is False
+
+    hass.states.get.return_value = _state("number.ev_power", "not-a-number")
+    assert io.read_charger_active() is None
+
+
+def test_read_charger_active_unsupported_domain(hass):
+    hass.states.get.return_value = _state("light.charger", "on")
+    io = EntityIO(hass, charger_entity="light.charger")
+    assert io.read_charger_active() is None
+
+
+@pytest.mark.asyncio
+async def test_apply_charging_power_survives_service_failure(hass):
+    """A failing service call is logged, never raised into the update loop."""
+    hass.services.async_call = AsyncMock(side_effect=RuntimeError("service down"))
+    io = EntityIO(hass, charger_entity="switch.ev_charger")
+    await io.apply_charging_power(7.4)  # must not raise
+    hass.services.async_call.assert_awaited_once()
+
+
+def test_read_current_price_attribute_fallback(hass):
+    """A non-numeric entity state falls back to the current_price attribute."""
+    hass.states.get.return_value = _state("sensor.price", "unknown-format", current_price="0.25")
+    io = EntityIO(hass, price_entity="sensor.price", price_net_tariff=0.05)
+    assert io.read_current_price(price_forecast=[], current_price=None) == pytest.approx(0.30)
+
+
+def test_read_current_price_returns_last_known_when_unparseable(hass):
+    hass.states.get.return_value = _state("sensor.price", "text", current_price="also-text")
+    io = EntityIO(hass, price_entity="sensor.price")
+    assert io.read_current_price(price_forecast=[], current_price=0.42) == pytest.approx(0.42)
+
+
+def test_get_currency_auto_detects_from_price_entity(hass):
+    hass.states.get.return_value = _state("sensor.price", "0.10", unit_of_measurement="DKK/kWh")
+    io = EntityIO(hass, price_entity="sensor.price")
+    assert io.get_currency() == "kr"
+
+
+def test_get_currency_defaults_to_euro_without_sources(hass):
+    io = EntityIO(hass)
+    assert io.get_currency() == "€"
+
+
+def test_update_config_link_sensor_precedence(hass):
+    """telemetry_link > link_source > online_sensor when rebinding the link."""
+    io = EntityIO(hass)
+
+    io.update_config(car_online_sensor="binary_sensor.online")
+    assert io.car_telemetry_link_sensor == "binary_sensor.online"
+
+    io.update_config(
+        car_link_source="binary_sensor.link_source",
+        car_online_sensor="binary_sensor.online",
+    )
+    assert io.car_telemetry_link_sensor == "binary_sensor.link_source"
+
+    io.update_config(
+        car_telemetry_link_sensor="binary_sensor.telemetry",
+        car_link_source="binary_sensor.link_source",
+        car_online_sensor="binary_sensor.online",
+    )
+    assert io.car_telemetry_link_sensor == "binary_sensor.telemetry"
+
+    # None leaves the binding untouched.
+    io.update_config(price_entity="sensor.price")
+    assert io.car_telemetry_link_sensor == "binary_sensor.telemetry"

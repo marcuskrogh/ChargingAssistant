@@ -10,15 +10,15 @@ Charging Assistant is a **single Home Assistant custom integration** (`custom_co
 
 ### Python environment
 - Dependencies are installed into a virtualenv at `/workspace/.venv` (gitignored). The startup update script (re)creates it and installs deps. Activate with `source /workspace/.venv/bin/activate` or call binaries directly via `/workspace/.venv/bin/python`.
-- `requirements.txt` (numpy, scipy, highspy, `mbc` from a GitHub archive) covers runtime deps. `mbc` install needs network access. Test/runtime extras (`pytest`, `pytest-asyncio`, `homeassistant`) are NOT in `requirements.txt` and are added by the update script.
+- `requirements.txt` (numpy, scipy, highspy) covers runtime deps. Test/runtime extras (`pytest`, `pytest-asyncio`, `homeassistant`) are NOT in `requirements.txt` and are added by the update script.
 - `homeassistant` is required even just to run the tests: `custom_components/charging_assistant/__init__.py` imports `homeassistant.*`, so `test_battery_model.py` / `test_controller.py` fail to import without it (the other tests mock HA, but importing the package still triggers it).
 
 ### Tests / lint / build
 - Tests: `pytest` (run from `/workspace`; config in `pytest.ini`, `asyncio_mode=auto`). CI excludes `@system` smoke tests (`-m 'not system'`).
 - Local/CI install: `pip install -r requirements.txt -r requirements_test.txt` (or `bash scripts/run-tests.sh`).
-- Suite layers: unit tests (MPC, schedule engine, statistics), `@integration` tests (coordinator cycle, all 21 WebSocket commands, config flow, HA entity platforms, panel registration), and Node harness tests for the shadow-DOM panel.
-- CI enforces **≥85% line coverage** on `custom_components/charging_assistant`.
-- Some Python tests shell out to `node` to run `tests/*.harness.mjs` (plain Node, no npm deps). Node must be on PATH (v22 present).
+- Suite layers (see `Docs/TESTING.md`): `@unit` tests (MPC, schedule engine, statistics), `@integration` tests (coordinator cycle, all 23 WebSocket commands, config flow, HA entity platforms, panel registration), and `@harness` Node tests for the shadow-DOM panel. Markers are strict (`--strict-markers`) and every module carries one.
+- CI enforces **≥90% line coverage** on `custom_components/charging_assistant`.
+- The `@harness` wrapper tests shell out to `node` for `tests/*.harness.mjs` (plain Node, no npm deps; v22 present). `tests/support/harness.py` batch-runs all harness files concurrently on first use and caches results, so the layer costs about one slowest-harness wall time.
 - GitHub Actions (`.github/workflows/ci.yml`): **hassfest** manifest validation + **pytest** with coverage on PR to `main`.
 - No lint step and no build step are defined (README: "no external formatters are mandated"; JS/CSS served as static assets).
 

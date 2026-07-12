@@ -1,6 +1,5 @@
 # Runtime dependencies for the ChargingAssistant custom component.
-# The mbc (model-based control) package provides MPC algorithms.
+# The MPC controller builds and solves its LP directly via highspy.
 numpy
 scipy
 highspy
-mbc@https://github.com/marcuskrogh/mbc/archive/5b0a7098d403d35eac0d97092ef21437573ab94f.zip

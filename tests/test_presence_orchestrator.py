@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 from custom_components.charging_assistant.const import LEARNING_MIN_COVERAGE, LEARNING_MIN_DAYS
 from custom_components.charging_assistant.presence_orchestrator import PresenceOrchestrator
 from tests.support.bootstrap import NOW, make_hass

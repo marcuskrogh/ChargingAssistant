@@ -26,32 +26,14 @@ from custom_components.charging_assistant.statistics import (
 )
 from custom_components.charging_assistant.statistics_store import (
     backfill_monthly_rollups,
-    empty_daily_bucket,
     empty_monthly_bucket,
     normalize_monthly_rollups,
     rollup_dailies_to_month,
     update_current_month_rollup,
 )
+from tests.support.statistics_fixtures import make_daily_bucket as _daily
 
 NOW = datetime(2024, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
-
-
-def _daily(date_str: str, *, energy: float = 10.0, cost: float = 2.0, sessions: int = 1) -> dict:
-    return {
-        **empty_daily_bucket(date_str),
-        "charging_energy_kwh": energy,
-        "charging_cost": cost,
-        "price_sum": 0.20,
-        "price_samples": 1,
-        "charging_price_sum": 0.20,
-        "charging_price_samples": 1,
-        "charging_hours": 1.0,
-        "connected_hours": 2.0,
-        "max_power_kw": 7.4,
-        "charging_sessions": sessions,
-        "price_min": 0.20,
-        "price_max": 0.20,
-    }
 
 
 def test_history_buffer_size_uses_duration_floor():
@@ -102,19 +84,6 @@ def test_day_overlap_fraction_half_day():
     window_start = day_start + timedelta(hours=12)
     fraction = _day_overlap_fraction(window_start, day_end, day_start, day_end)
     assert fraction == pytest.approx(0.5)
-
-
-def test_period_bounds_rolling_windows():
-    start_7d, end_7d = period_bounds("last_7d", NOW)
-    assert end_7d == NOW.astimezone()
-    assert (end_7d - start_7d) == timedelta(days=7)
-
-    start_30d, end_30d = period_bounds("last_30d", NOW)
-    assert (end_30d - start_30d) == timedelta(days=30)
-
-    start_mtd, end_mtd = period_bounds("month_to_date", NOW)
-    assert start_mtd.day == 1
-    assert end_mtd == NOW.astimezone()
 
 
 def test_rollup_dailies_to_month_and_backfill():

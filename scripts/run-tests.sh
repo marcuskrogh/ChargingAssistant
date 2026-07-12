@@ -33,6 +33,6 @@ pytest tests/ \
   --asyncio-mode=auto \
   --cov=custom_components/charging_assistant \
   --cov-report=term-missing:skip-covered \
-  --cov-fail-under=85 \
+  --cov-fail-under=90 \
   --tb=short \
   "$@"

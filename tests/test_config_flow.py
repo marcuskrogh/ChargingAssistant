@@ -5,6 +5,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+pytestmark = pytest.mark.integration
 import voluptuous as vol
 
 from custom_components.charging_assistant.config_flow import (
@@ -169,4 +171,40 @@ async def test_async_step_reconfigure_shows_form_with_existing_values(flow, entr
 
     flow.async_show_form.assert_called_once()
     assert flow.async_show_form.call_args.kwargs["step_id"] == "reconfigure"
+    assert result["type"] == "form"
+
+
+def test_get_reconfigure_entry_prefers_ha_native_getter(flow, entry):
+    """Modern HA exposes _get_entry; the helper must use it first."""
+    flow._get_entry = MagicMock(return_value=entry)
+    assert flow._get_reconfigure_entry() is entry
+
+
+def test_get_reconfigure_entry_falls_back_to_context_lookup(flow, entry):
+    """A raising _get_entry falls through to the context entry_id lookup."""
+    flow._get_entry = MagicMock(side_effect=ValueError("too old"))
+    flow.context = {"entry_id": "abc123"}
+    flow.hass.config_entries.async_get_entry = MagicMock(return_value=entry)
+
+    assert flow._get_reconfigure_entry() is entry
+    flow.hass.config_entries.async_get_entry.assert_called_once_with("abc123")
+
+
+def test_get_reconfigure_entry_returns_none_without_context(flow):
+    flow.context = {}
+    assert flow._get_reconfigure_entry() is None
+
+
+@pytest.mark.asyncio
+async def test_async_step_reconfigure_without_entry_starts_empty(flow):
+    """A missing entry yields an empty form rather than a crash."""
+    flow._get_reconfigure_entry = MagicMock(return_value=None)
+
+    with patch(
+        "custom_components.charging_assistant.config_flow._ev_schema",
+        return_value=vol.Schema({}),
+    ) as schema_mock:
+        result = await flow.async_step_reconfigure()
+
+    schema_mock.assert_called_once_with({})
     assert result["type"] == "form"

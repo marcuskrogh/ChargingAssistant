@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from custom_components.charging_assistant import schedule_engine
 from tests.support.coordinator_fixtures import (
     HORIZON,
     MOCK_POWER,
@@ -438,6 +439,9 @@ async def test_car_connected_listener_stops_charger_on_unplug(
 
     new_state = SimpleNamespace(state="off", attributes={})
     event = SimpleNamespace(data={"new_state": new_state})
+    # Capture the scheduled coroutine instead of closing it (make_hass default)
+    # so the unplug handler can be driven to completion.
+    hass.async_create_task = MagicMock()
     callback_holder["fn"](event)
     hass.async_create_task.assert_called_once()
     await hass.async_create_task.call_args[0][0]
@@ -535,35 +539,6 @@ async def test_price_retry_refreshes_when_entity_available(
 
 
 @pytest.mark.asyncio
-async def test_availability_blocks_away_window(
-    mock_build_price_forecast,
-    mock_controller_solve,
-):
-    """MPC availability must be False during configured away windows."""
-    hass = _make_hass(car_connected=True)
-    entry = _make_entry()
-    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
-    coordinator._schedules = [{
-        CONF_SCHEDULE_ID: "away-1",
-        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
-        CONF_SCHEDULE_ENABLED: True,
-        CONF_SCHEDULE_DAYS: list(range(7)),
-        CONF_SCHEDULE_AWAY_START: "08:00",
-        CONF_SCHEDULE_AWAY_END: "16:00",
-    }]
-    coordinator._update_interval_s = 3600
-    coordinator._horizon = 24
-
-    now = datetime(2026, 6, 29, 6, 0, 0)  # Monday 06:00
-    avail = coordinator._compute_availability(now)
-
-    assert avail[1] is True    # 07:00 still before away window
-    assert avail[2] is False   # 08:00 blocked
-    assert avail[9] is False   # 15:00 blocked
-    assert avail[10] is True   # 16:00 allowed again
-
-
-@pytest.mark.asyncio
 async def test_skip_date_disables_away_window(
     mock_build_price_forecast,
     mock_controller_solve,
@@ -612,8 +587,12 @@ def test_resolve_next_departure_skips_disabled_date():
     assert dep.day == 30
 
 
-def test_resolve_departures_in_horizon_multi():
-    """Multiple departure schedules within horizon are all resolved."""
+def test_departure_wrappers_delegate_to_schedule_engine():
+    """Wrappers forward engine results built from live coordinator state.
+
+    The behavioural semantics (multi-schedule resolution, constraint mapping)
+    are covered in test_schedule_engine.py; this only pins the delegation.
+    """
     hass = MagicMock()
     entry = MagicMock()
     entry.data = {CONF_HORIZON: 48, CONF_UPDATE_INTERVAL: 3600}
@@ -631,70 +610,54 @@ def test_resolve_departures_in_horizon_multi():
             CONF_SCHEDULE_TIME: "07:00",
             CONF_SCHEDULE_TARGET_SOC: 80,
         },
-        {
-            CONF_SCHEDULE_ID: "dep-b",
-            CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_DEPARTURE,
-            CONF_SCHEDULE_RECURRING: True,
-            CONF_SCHEDULE_ENABLED: True,
-            CONF_SCHEDULE_DAYS: list(range(7)),
-            CONF_SCHEDULE_TIME: "18:00",
-            CONF_SCHEDULE_TARGET_SOC: 90,
-        },
     ]
     now = datetime(2026, 6, 29, 6, 0, 0)
-    departures = coordinator._resolve_departures_in_horizon(now)
-    assert len(departures) >= 2
-    assert departures[0][0].hour == 7
-    assert departures[0][1] == pytest.approx(0.80)
-    assert departures[1][0].hour == 18
-    assert departures[1][1] == pytest.approx(0.80)
 
-    constraints = coordinator._compute_departure_constraints(now)
-    assert len(constraints) >= 2
-    assert constraints[0] == (1, pytest.approx(0.80))
-    assert constraints[1] == (12, pytest.approx(0.80))
-    assert (48, pytest.approx(0.80)) in constraints
+    config = coordinator._schedule_engine_config()
+    assert coordinator._resolve_departures_in_horizon(now) == (
+        schedule_engine.resolve_departures_in_horizon(config, now, None, None)[0]
+    )
+    assert coordinator._compute_departure_constraints(now) == (
+        schedule_engine.compute_departure_constraints(config, now, None, None)[0]
+    )
 
 
-def test_early_return_allows_charging_during_away_when_connected():
-    """Connected car during away window may charge until the window ends."""
+def test_stale_manual_departure_cleared_via_wrapper():
+    """A manual departure already in the past is cleared and persisted."""
     hass = MagicMock()
     entry = MagicMock()
     entry.data = {}
     entry.options = {}
     coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._departure_time = datetime(2026, 6, 28, 7, 0, 0)
+
+    now = datetime(2026, 6, 29, 6, 0, 0)
+    assert coordinator._resolve_next_departure(now) is None
+    assert coordinator._departure_time is None
+
+
+def test_car_connected_state_flows_into_away_availability():
+    """Live car-connected state reaches the engine: a connected car may finish
+    charging during an away window, an unplugged one stays blocked."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {}
+    entry.options = {}
+    coordinator = ChargingAssistantCoordinator(hass, entry)
+    coordinator._schedules = [{
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: list(range(7)),
+        CONF_SCHEDULE_AWAY_START: "08:00",
+        CONF_SCHEDULE_AWAY_END: "16:00",
+    }]
+    now = datetime(2026, 6, 29, 10, 0, 0)
+    dt_later = datetime(2026, 6, 29, 12, 0, 0)
+
     coordinator._car_connected = True
-    coordinator._schedules = [{
-        CONF_SCHEDULE_ID: "away-1",
-        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
-        CONF_SCHEDULE_ENABLED: True,
-        CONF_SCHEDULE_DAYS: list(range(7)),
-        CONF_SCHEDULE_AWAY_START: "08:00",
-        CONF_SCHEDULE_AWAY_END: "16:00",
-    }]
-    now = datetime(2026, 6, 29, 10, 0, 0)
-    dt_later = datetime(2026, 6, 29, 12, 0, 0)
     assert coordinator._is_charging_allowed_at(dt_later, now) is True
-
-
-def test_away_blocks_when_not_connected_during_window():
-    """Unplugged car during away window keeps all steps blocked."""
-    hass = MagicMock()
-    entry = MagicMock()
-    entry.data = {}
-    entry.options = {}
-    coordinator = ChargingAssistantCoordinator(hass, entry)
     coordinator._car_connected = False
-    coordinator._schedules = [{
-        CONF_SCHEDULE_ID: "away-1",
-        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
-        CONF_SCHEDULE_ENABLED: True,
-        CONF_SCHEDULE_DAYS: list(range(7)),
-        CONF_SCHEDULE_AWAY_START: "08:00",
-        CONF_SCHEDULE_AWAY_END: "16:00",
-    }]
-    now = datetime(2026, 6, 29, 10, 0, 0)
-    dt_later = datetime(2026, 6, 29, 12, 0, 0)
     assert coordinator._is_charging_allowed_at(dt_later, now) is False
 
 
@@ -946,3 +909,102 @@ async def test_update_config_clears_entities_with_empty_string(
     state = coordinator.get_panel_state()
     assert state["has_charger_entity"] is False
     assert state["has_price_entity"] is False
+
+
+@pytest.mark.asyncio
+async def test_mpc_solve_exception_zeroes_applied_power(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """A solver crash must degrade to zero power, not break the refresh."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    mock_controller_solve.solve.side_effect = RuntimeError("solver exploded")
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == 0.0
+    assert data[ATTR_CAR_CONNECTED] is True
+
+
+@pytest.mark.asyncio
+async def test_force_charge_window_applies_max_power(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """An active force-charge window bypasses the MPC and applies max power."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._force_charge_until = NOW + timedelta(hours=1)
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == coordinator._max_charge_power
+    mock_controller_solve.solve.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_expired_force_charge_window_falls_back_to_mpc(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """A force-charge window in the past has no effect on planning."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._force_charge_until = NOW - timedelta(minutes=1)
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == MOCK_POWER[0]
+    mock_controller_solve.solve.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_dumb_mode_charges_at_max_below_target(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Smart charging off + connected + SoC below target => max power."""
+    hass = _make_hass(car_connected=True, soc="55")
+    entry = _make_entry(smart_charging=False)
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == coordinator._max_charge_power
+    mock_controller_solve.solve.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_dumb_mode_stops_at_target(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Smart charging off + connected + SoC at target => no charging."""
+    hass = _make_hass(car_connected=True, soc="80")
+    entry = _make_entry(smart_charging=False)
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._target_soc_pct = 80.0
+
+    data = await coordinator._async_update_data()
+
+    assert data[ATTR_OPTIMAL_POWER] == 0.0
+    mock_controller_solve.solve.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_no_price_entity_surfaces_no_price_data_status(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Smart charging without a price source must surface no_price_data."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry(price_entity="")
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    data = await coordinator._async_update_data()
+
+    assert data[const.ATTR_OCP_STATUS] == "no_price_data"

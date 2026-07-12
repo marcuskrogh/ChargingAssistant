@@ -15,6 +15,14 @@ import {
 } from './harness/panel-dom.mjs';
 
 installPanelGlobals({ panelVersion: '16' });
+
+// Accelerate long timers (the panel's 500ms state retry and this file's own
+// waits): equal clamped delays keep their creation order, so the retry still
+// fires before the awaited checkpoint below, just without the real wait.
+const realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...args) =>
+  realSetTimeout(fn, ms >= 100 ? 1 : ms, ...args);
+
 const PanelClass = loadPanelClass();
 
 async function testStateUpdateRerendersCurrentPage() {
