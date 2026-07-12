@@ -3,14 +3,22 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
+
+# Supersede in-flight runs when a PR is pushed to again.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   hassfest:
     name: Hassfest
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -64,7 +72,7 @@ jobs:
             --cov=custom_components/charging_assistant \
             --cov-report=xml:coverage.xml \
             --cov-report=term-missing:skip-covered \
-            --cov-fail-under=85 \
+            --cov-fail-under=90 \
             --tb=short 2>&1 | tee pytest-output.log
 
       - name: Publish test summary
@@ -97,7 +105,7 @@ jobs:
 
           root = ET.parse("coverage.xml").getroot()
           line_rate = float(root.attrib.get("line-rate", 0.0)) * 100.0
-          print(f"- **Line coverage:** {line_rate:.1f}% (minimum 85%)")
+          print(f"- **Line coverage:** {line_rate:.1f}% (minimum 90%)")
           PY
             fi
           } >> "$GITHUB_STEP_SUMMARY"
