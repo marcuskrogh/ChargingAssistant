@@ -301,12 +301,12 @@ def make_hass(*, car_connected: bool = False, soc: str = "55") -> MagicMock:
     return hass
 
 
-def make_solution():
+def make_solution(*, power=None, soc=None):
     from custom_components.charging_assistant.controller import MPCSolution
 
     return MPCSolution(
-        optimal_power_kw=list(MOCK_POWER),
-        soc_trajectory=list(MOCK_SOC),
+        optimal_power_kw=list(power if power is not None else MOCK_POWER),
+        soc_trajectory=list(soc if soc is not None else MOCK_SOC),
         total_cost=1.23,
         departure_slack=0.0,
         status="optimal",

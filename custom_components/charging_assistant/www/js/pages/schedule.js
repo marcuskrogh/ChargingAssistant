@@ -3,7 +3,7 @@
  * Schedules page: 7-day timeline, typed departure/away lists, and config card.
  */
 
-import { scheduleDayIndex, combineDateAndTime } from '../chart-helpers.js';
+import { scheduleDayIndex, DAY_NAMES } from '../timeline-constraints.js';
 import { dateStrFromDate, showToast } from '../utils.js';
 import { withPreservedScroll } from '../scroll-preserve.js';
 import {
@@ -17,8 +17,6 @@ import {
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const DAY_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const TIMELINE_DAYS = 7;
 const DAY_MS = 86400000;
 

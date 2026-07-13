@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { assert } from './harness/assert.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PANEL_PATH = join(
   ROOT,
@@ -71,12 +73,6 @@ function execScript(source) {
     globalThis.document,
     globalThis.window,
   );
-}
-
-function assert(condition, message) {
-  if (!condition) {
-    throw new Error(message);
-  }
 }
 
 function testPanelLoadsTwice() {

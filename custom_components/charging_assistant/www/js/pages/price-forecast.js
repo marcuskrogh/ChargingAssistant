@@ -4,13 +4,9 @@
  */
 
 import { formatPrice, formatTime, currencySymbol, priceCurrencyLabel, forecastAnchorMs } from '../utils.js';
-import {
-  buildPriceBarChart,
-  buildPriceBarChartLegend,
-  cheapestWindowStartMs,
-  createResponsiveTimeline,
-  PRICE_BAR_CHART_RESERVED_HEIGHT_PX,
-} from '../chart-helpers.js';
+import { cheapestWindowStartMs } from '../plan-kpis.js';
+import { buildPriceBarChart, PRICE_BAR_CHART_RESERVED_HEIGHT_PX } from '../price-bar-chart.js';
+import { buildPriceBarChartLegend, wireResponsiveChart } from '../chart-primitives.js';
 import { buildPriceKpiCard } from '../ui-kpi.js';
 import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
 import { createFullRenderPage } from '../page-base.js';
@@ -54,25 +50,12 @@ let priceForecastChartCtrl = null;
 
 function wirePriceForecastChart(container, state, cheapestStartMs) {
   const host = container.querySelector('.pf-chart-host');
-  if (!host) {
-    priceForecastChartCtrl?.disconnect();
-    priceForecastChartCtrl = null;
-    return;
-  }
-
-  const builder = (chartW) => buildPriceChartHtml(state, chartW, cheapestStartMs);
-
-  if (priceForecastChartCtrl && priceForecastChartCtrl._host === host) {
-    priceForecastChartCtrl.setBuilder(builder);
-    priceForecastChartCtrl.repaint();
-    return;
-  }
-
-  priceForecastChartCtrl?.disconnect();
-  priceForecastChartCtrl = createResponsiveTimeline(host, builder, {
-    reserveHeight: PRICE_BAR_CHART_RESERVED_HEIGHT_PX,
-  });
-  priceForecastChartCtrl._host = host;
+  priceForecastChartCtrl = wireResponsiveChart(
+    host,
+    (chartW) => buildPriceChartHtml(state, chartW, cheapestStartMs),
+    priceForecastChartCtrl,
+    { reserveHeight: PRICE_BAR_CHART_RESERVED_HEIGHT_PX },
+  );
 }
 
 export function renderPriceForecast(container, state, conn) {

@@ -72,19 +72,6 @@ def test_read_soc_telemetry_freshness(hass):
     assert result[2] is True
 
 
-def test_is_car_reachable_false_when_soc_stale(hass):
-    now = NOW
-    hass.states.get.return_value = MagicMock(
-        entity_id="sensor.ev_soc",
-        state="72",
-        attributes={},
-        last_updated=now - timedelta(hours=3),
-        last_changed=now - timedelta(hours=3),
-    )
-    io = EntityIO(hass, soc_sensor="sensor.ev_soc")
-    assert io.is_car_reachable(manual_soc_pct=None, stale_seconds=1800) is False
-
-
 def test_read_charger_active_switch(hass):
     hass.states.get.return_value = _state("switch.ev_charger", "on")
     io = EntityIO(hass, charger_entity="switch.ev_charger")

@@ -1,8 +1,10 @@
-"""End-to-end system health tests for Charging Assistant.
+"""Integration smoke tests for Charging Assistant.
 
-These integration tests exercise the main runtime pipeline — coordinator
-update cycle, MPC planning, panel/config/statistics surfaces, and panel
-registration — to give CI a representative signal that the system works.
+These tests exercise the main runtime pipeline — coordinator update cycle, MPC
+planning, panel/config/statistics surfaces, and panel registration — using the
+hand-rolled HA stubs in ``tests.support.bootstrap``. They are not live
+Home Assistant system tests (see ``test_system_smoke.py`` for that optional
+layer).
 """
 
 from __future__ import annotations

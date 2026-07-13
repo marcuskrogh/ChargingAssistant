@@ -10,7 +10,7 @@ import numpy as np
 
 from homeassistant.core import HomeAssistant
 
-from .const import CHARGER_SWITCH_ON_THRESHOLD_KW, DEFAULT_CAR_TELEMETRY_STALE_SECONDS
+from .const import CHARGER_SWITCH_ON_THRESHOLD_KW
 
 from .electricity_price import extract_currency
 
@@ -73,39 +73,6 @@ class EntityIO:
         if manual_soc_pct is not None:
             return manual_soc_pct
         return current_soc_pct
-
-    def is_car_reachable(
-        self,
-        *,
-        manual_soc_pct: Optional[float],
-        stale_seconds: Optional[float] = None,
-    ) -> bool:
-        """True when live car telemetry is available."""
-        if manual_soc_pct is not None:
-            return True
-        threshold = (
-            float(stale_seconds)
-            if stale_seconds is not None
-            else float(DEFAULT_CAR_TELEMETRY_STALE_SECONDS)
-        )
-        link = self.read_car_link(
-            stale_seconds=threshold,
-            now=datetime.now(timezone.utc),
-        )
-        if link is not None:
-            return link.online
-        soc = self.read_soc_telemetry(stale_seconds=threshold, now=datetime.now(timezone.utc))
-        return soc is not None and soc[2]
-
-    def read_car_online(self) -> Optional[bool]:
-        """Return link state when configured, else None. Prefer read_car_link()."""
-        link = self.read_car_link(
-            stale_seconds=float(DEFAULT_CAR_TELEMETRY_STALE_SECONDS),
-            now=datetime.now(timezone.utc),
-        )
-        if link is None:
-            return None
-        return link.online
 
     def read_car_link(
         self,

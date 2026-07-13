@@ -115,8 +115,6 @@ DEFAULT_PLOT_FORECAST_HOURS = 24.0
 # ---------------------------------------------------------------------------
 # Coordinator/controller timing
 # ---------------------------------------------------------------------------
-UPDATE_INTERVAL = DEFAULT_UPDATE_INTERVAL
-UI_REFRESH_INTERVAL = 60             # seconds between fast UI refreshes (no MPC solve)
 HISTORY_BUFFER_SIZE = 336            # 7 days x 48 steps/day at 30-min steps (minimum floor)
 STATISTICS_RETENTION_DAYS = 400      # daily rollup retention (~13 months)
 
@@ -179,16 +177,11 @@ PANEL_VERSION = "35"   # bump on every frontend change
 # Sensor attribute / state keys
 # ---------------------------------------------------------------------------
 ATTR_SOC = "soc"
-ATTR_CHARGING_POWER = "charging_power"
 ATTR_OPTIMAL_POWER = "optimal_power"
 ATTR_SESSION_ENERGY = "session_energy"
 ATTR_SESSION_COST = "session_cost"
-ATTR_SAVINGS = "estimated_savings"
-ATTR_NEXT_DEPARTURE = "next_departure"
-ATTR_FORECAST = "forecast"
 ATTR_SYSTEM_ENABLED = "system_enabled"
 ATTR_CAR_CONNECTED = "car_connected"
-ATTR_CAR_TELEMETRY_LINK = "car_telemetry_link"
 ATTR_SOLVE_TIME_MS = "solve_time_ms"
 ATTR_OCP_STATUS = "ocp_status"
 

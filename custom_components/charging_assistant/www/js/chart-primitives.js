@@ -2,6 +2,8 @@
  * chart-primitives.js — SVG chart building blocks and forecast helpers.
  */
 
+export { escapeAttr as escAttr } from './utils.js';
+
 /** Default unified-timeline width (viewBox units) when no container is measured. */
 export const CHART_BASE_W = 620;
 
@@ -96,17 +98,29 @@ export function createResponsiveTimeline(hostEl, buildHtml, {
 }
 
 /**
- * Paint a timeline (or other chart block) at the container's pixel width while
- * keeping the viewBox height fixed so axis text does not scale with width.
+ * Attach or refresh a responsive chart/timeline on `host`, reusing `ctrlRef`
+ * when the host element is unchanged.
  *
- * @param {Element|null|undefined} hostEl - element whose innerHTML is replaced
- * @param {(chartW: number) => string} buildHtml
+ * @param {Element|null|undefined} host
+ * @param {(chartW: number) => string} builder
+ * @param {object|null} ctrlRef - existing controller from a prior call
  * @param {{ minW?: number, reserveHeight?: number }} [opts]
- * @returns {() => void} disconnect (ResizeObserver / resize listener)
+ * @returns {object|null} controller (store for the next call)
  */
-export function paintResponsiveTimeline(hostEl, buildHtml, opts = {}) {
-  const ctrl = createResponsiveTimeline(hostEl, buildHtml, opts);
-  return () => ctrl.disconnect();
+export function wireResponsiveChart(host, builder, ctrlRef, opts = {}) {
+  if (!host) {
+    ctrlRef?.disconnect();
+    return null;
+  }
+  if (ctrlRef && ctrlRef._host === host) {
+    ctrlRef.setBuilder(builder);
+    ctrlRef.repaint();
+    return ctrlRef;
+  }
+  ctrlRef?.disconnect();
+  const ctrl = createResponsiveTimeline(host, builder, opts);
+  ctrl._host = host;
+  return ctrl;
 }
 
 /**
@@ -246,25 +260,6 @@ export function buildNowMarker({ nowX, yTop, yBottom, xMin = -Infinity, xMax = I
 }
 
 /**
- * Compute the x-pixel for the current time on an index→pixel axis.
- *
- * The forecast arrays begin at `startMs` (the fixed grid boundary reported
- * by the backend as `state.plan_start`, see forecastAnchorMs()) and advance
- * `stepSeconds` per index. So the fractional index for "now" is
- * (Date.now() - startMs) / stepMs, which we map through the page's own
- * xLeft/xRight pixel mapping (index 0's left edge → index n's right edge).
- * Returns null when now is outside [0, n].
- */
-export function computeNowX({ startMs, stepSeconds, n, xLeft, xRight }) {
-  if (!stepSeconds || !n) return null;
-  const frac = (Date.now() - startMs) / (stepSeconds * 1000);
-  if (frac < 0 || frac > n) return null;
-  const x0 = xLeft(0);
-  const xN = xRight(n - 1);
-  return x0 + (frac / n) * (xN - x0);
-}
-
-/**
  * Compute cheap / normal / expensive price thresholds from a price series.
  * Uses min–max percentile bands (bottom third = cheap, middle = normal, top = expensive).
  */
@@ -364,22 +359,6 @@ export function buildHistoryPriceStepLine(hist, endMs, xOf, yAt, strokeWidth = 2
 }
 
 /**
- * Shade charging intervals with a subtle teal band behind the price line.
- */
-export function buildChargingBands(indices, xLeft, xRight, yTop, yBottom) {
-  if (!indices.length) return '';
-  const h = yBottom - yTop;
-  let svg = '';
-  for (const i of indices) {
-    const xl = xLeft(i);
-    const w = xRight(i) - xl;
-    svg += `<rect x="${xl.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"
-              fill="var(--chart-charging-highlight)"/>`;
-  }
-  return svg;
-}
-
-/**
  * HTML legend row for the Price Forecast bar chart (price bars, charging
  * windows). No zone-tint entries — the bar chart doesn't paint cheap/normal/
  * expensive background bands, unlike the step-line plot it replaced.
@@ -412,7 +391,3 @@ export function chartTimeLabel(ms) {
   return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-/** Escape a string for use inside an HTML attribute (aria-label). */
-export function escAttr(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}

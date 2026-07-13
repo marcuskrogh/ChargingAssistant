@@ -4,12 +4,12 @@
  */
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { assert } from './harness/assert.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const WWW = join(ROOT, 'custom_components/charging_assistant/www');
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
-}
 const sampleStats = {
   default_period: 'last_7d',
   generated_at: '2026-07-06T10:00:00+00:00',

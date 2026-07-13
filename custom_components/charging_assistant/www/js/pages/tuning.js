@@ -13,7 +13,9 @@
  */
 
 import { formatPrice, formatEnergy, currencySymbol, showToast } from '../utils.js';
-import { buildUnifiedTimeline, computePlanKpis, createResponsiveTimeline } from '../chart-helpers.js';
+import { computePlanKpis } from '../plan-kpis.js';
+import { buildUnifiedTimeline } from '../unified-timeline.js';
+import { wireResponsiveChart } from '../chart-primitives.js';
 import { setPanelHash } from '../panel-hash.js';
 import { withPreservedScroll } from '../scroll-preserve.js';
 
@@ -332,27 +334,15 @@ export async function renderTuning(container, state, conn) {
 
   function wireEffectCharts(currentState) {
     const host = container.querySelector('#tuning-effect-charts');
-    if (!host) {
-      effectChartCtrl?.disconnect();
-      effectChartCtrl = null;
-      return;
-    }
-
-    const builder = (chartW) => buildUnifiedTimeline(currentState, null, null, {
-      idPrefix: 'tn',
-      chartW,
-      emptyMessage: TUNING_TIMELINE_EMPTY,
-    });
-
-    if (effectChartCtrl && effectChartCtrl._host === host) {
-      effectChartCtrl.setBuilder(builder);
-      effectChartCtrl.repaint();
-      return;
-    }
-
-    effectChartCtrl?.disconnect();
-    effectChartCtrl = createResponsiveTimeline(host, builder);
-    effectChartCtrl._host = host;
+    effectChartCtrl = wireResponsiveChart(
+      host,
+      (chartW) => buildUnifiedTimeline(currentState, null, null, {
+        idPrefix: 'tn',
+        chartW,
+        emptyMessage: TUNING_TIMELINE_EMPTY,
+      }),
+      effectChartCtrl,
+    );
   }
 
   // ── Re-render effect view from a fresh state (after recalculate) ──────────

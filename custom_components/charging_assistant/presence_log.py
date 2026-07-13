@@ -42,11 +42,6 @@ def model_storage_key(entry_id: str) -> str:
     return f"{DOMAIN}.presence_model.{entry_id}"
 
 
-def parse_event_ts(value: Any) -> Optional[datetime]:
-    """Parse an event timestamp, coercing naive values to UTC."""
-    return parse_iso_timestamp(value)
-
-
 def normalize_events(
     raw: List[Dict[str, Any]],
     now: Optional[datetime] = None,
@@ -56,7 +51,7 @@ def normalize_events(
     for event in raw or []:
         if not isinstance(event, dict):
             continue
-        ts = parse_event_ts(event.get("t"))
+        ts = parse_iso_timestamp(event.get("t"))
         if ts is None:
             continue
         parsed.append((ts, bool(event.get("connected", False))))
@@ -89,7 +84,7 @@ class PresenceLog:
         raw = data.get("events", []) if isinstance(data, dict) else []
         self._events = normalize_events(raw if isinstance(raw, list) else [])
         if self._events:
-            self._last_dt = parse_event_ts(self._events[-1]["t"])
+            self._last_dt = parse_iso_timestamp(self._events[-1]["t"])
             self._last_state = bool(self._events[-1]["connected"])
         return list(self._events)
 
@@ -139,7 +134,7 @@ class PresenceLog:
             now = now.replace(tzinfo=timezone.utc)
         span_days = 0.0
         if self._events:
-            first = parse_event_ts(self._events[0]["t"])
+            first = parse_iso_timestamp(self._events[0]["t"])
             if first is not None:
                 span_days = max(0.0, (now - first).total_seconds() / 86400.0)
         return {

@@ -17,10 +17,9 @@ def storage_key(entry_id: str) -> str:
     return f"{DOMAIN}.statistics.{entry_id}"
 
 
-def empty_daily_bucket(date_str: str) -> Dict[str, Any]:
-    """Return a zeroed daily rollup bucket."""
+def _rollup_metric_defaults() -> Dict[str, Any]:
+    """Shared zeroed metric fields for daily and monthly rollup buckets."""
     return {
-        "date": date_str,
         "charging_energy_kwh": 0.0,
         "charging_cost": 0.0,
         "price_sum": 0.0,
@@ -34,25 +33,25 @@ def empty_daily_bucket(date_str: str) -> Dict[str, Any]:
         "price_min": None,
         "price_max": None,
     }
+
+
+def empty_daily_bucket(date_str: str) -> Dict[str, Any]:
+    """Return a zeroed daily rollup bucket."""
+    return {"date": date_str, **_rollup_metric_defaults()}
 
 
 def empty_monthly_bucket(month_str: str) -> Dict[str, Any]:
     """Return a zeroed monthly rollup bucket (internal storage shape)."""
-    return {
-        "month": month_str,
-        "charging_energy_kwh": 0.0,
-        "charging_cost": 0.0,
-        "price_sum": 0.0,
-        "price_samples": 0,
-        "charging_price_sum": 0.0,
-        "charging_price_samples": 0,
-        "charging_hours": 0.0,
-        "connected_hours": 0.0,
-        "max_power_kw": 0.0,
-        "charging_sessions": 0,
-        "price_min": None,
-        "price_max": None,
-    }
+    return {"month": month_str, **_rollup_metric_defaults()}
+
+
+def rollup_bucket_has_activity(bucket: Dict[str, Any]) -> bool:
+    """True when a rollup bucket has persisted charging or connection activity."""
+    return (
+        float(bucket.get("charging_energy_kwh", 0.0)) > 0.0001
+        or float(bucket.get("connected_hours", 0.0)) > 0.0001
+        or int(bucket.get("charging_sessions", 0)) > 0
+    )
 
 
 def _normalize_rollup_bucket(
@@ -133,22 +132,9 @@ def normalize_monthly_rollups(
     return result
 
 
-def _combine_rollup_buckets(buckets: List[Dict[str, Any]]) -> Dict[str, Any]:
+def combine_rollup_buckets(buckets: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Sum rollup buckets (daily or monthly internal shape)."""
-    totals = {
-        "charging_energy_kwh": 0.0,
-        "charging_cost": 0.0,
-        "price_sum": 0.0,
-        "price_samples": 0,
-        "charging_price_sum": 0.0,
-        "charging_price_samples": 0,
-        "charging_hours": 0.0,
-        "connected_hours": 0.0,
-        "max_power_kw": 0.0,
-        "charging_sessions": 0,
-        "price_min": None,
-        "price_max": None,
-    }
+    totals = _rollup_metric_defaults()
     for bucket in buckets:
         totals["charging_energy_kwh"] += float(bucket.get("charging_energy_kwh", 0.0))
         totals["charging_cost"] += float(bucket.get("charging_cost", 0.0))
@@ -183,7 +169,7 @@ def rollup_dailies_to_month(
         for date_str, bucket in daily_rollups.items()
         if date_str.startswith(f"{month_key}-")
     ]
-    totals = _combine_rollup_buckets(buckets)
+    totals = combine_rollup_buckets(buckets)
     month_bucket = empty_monthly_bucket(month_key)
     month_bucket.update(totals)
     return month_bucket
@@ -199,10 +185,7 @@ def _months_with_daily_activity(
 ) -> List[str]:
     months: set[str] = set()
     for date_str, bucket in daily_rollups.items():
-        energy = float(bucket.get("charging_energy_kwh", 0.0))
-        connected = float(bucket.get("connected_hours", 0.0))
-        sessions = int(bucket.get("charging_sessions", 0))
-        if energy > 0.0001 or connected > 0.0001 or sessions > 0:
+        if rollup_bucket_has_activity(bucket):
             months.add(date_str[:7])
     return sorted(months)
 

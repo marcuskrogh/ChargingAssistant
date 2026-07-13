@@ -12,8 +12,9 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as ha_dt
 
 from .const import LEARNING_MIN_COVERAGE, LEARNING_MIN_DAYS, LEARNING_TRAIN_HOUR, LEARNING_TRAIN_MINUTE
-from .presence_log import PresenceLog, PresenceModelStore, parse_event_ts
+from .presence_log import PresenceLog, PresenceModelStore
 from .schedule_learner import MODEL_VERSION, suggest_schedules, train_model
+from .time_utils import parse_iso_timestamp
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -156,7 +157,7 @@ class PresenceOrchestrator:
         """Train at startup when the persisted model is missing or outdated."""
         model = self._presence_model
         if model and model.get("version") == MODEL_VERSION:
-            trained_at = parse_event_ts(model.get("trained_at"))
+            trained_at = parse_iso_timestamp(model.get("trained_at"))
             if trained_at is not None:
                 age_h = (ha_dt.now() - trained_at).total_seconds() / 3600.0
                 if age_h < max_age_hours:

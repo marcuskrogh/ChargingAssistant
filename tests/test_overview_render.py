@@ -11,21 +11,12 @@ from tests.support.harness import run_harness
 pytestmark = pytest.mark.harness
 
 ROOT = Path(__file__).resolve().parent.parent
-OVERVIEW_JS = ROOT / "custom_components" / "charging_assistant" / "www" / "js" / "pages" / "overview.js"
 HARNESS = ROOT / "tests" / "overview_render.harness.mjs"
 STATES_HARNESS = ROOT / "tests" / "overview_states.harness.mjs"
 SCHEDULE_HARNESS = ROOT / "tests" / "overview_schedule.harness.mjs"
 DAILY_SAVINGS_HARNESS = ROOT / "tests" / "daily_savings.harness.mjs"
 SCROLL_PRESERVE_HARNESS = ROOT / "tests" / "scroll_preserve.harness.mjs"
-
-
-def test_overview_plan_summary_defines_currency() -> None:
-    """Plan summary must resolve currency before formatting prices."""
-    source = OVERVIEW_JS.read_text(encoding="utf-8")
-    start = source.index("function buildPlanSummary")
-    end = source.index("function buildDepartureInline", start)
-    block = source[start:end]
-    assert "const currency = currencySymbol(state)" in block
+FORECAST_GRID_ANCHOR_HARNESS = ROOT / "tests" / "forecast_grid_anchor.harness.mjs"
 
 
 def test_overview_render_harness_passes() -> None:
@@ -51,3 +42,8 @@ def test_daily_savings_harness_passes() -> None:
 def test_scroll_preserve_harness_passes() -> None:
     """Scroll preservation and slot-based overview updates must not regress."""
     run_harness(SCROLL_PRESERVE_HARNESS)
+
+
+def test_forecast_grid_anchor_harness_passes() -> None:
+    """Forecast index -> timestamp conversions must anchor at state.plan_start."""
+    run_harness(FORECAST_GRID_ANCHOR_HARNESS)

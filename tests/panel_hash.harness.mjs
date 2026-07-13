@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { assert } from './harness/assert.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const hashModule = await import(
   pathToFileURL(join(ROOT, 'custom_components/charging_assistant/www/js/panel-hash.js')).href
@@ -49,10 +51,6 @@ globalThis.window = {
   },
   removeEventListener() {},
 };
-
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
-}
 
 function resetLocation(pathname, hash = '') {
   globalThis.window.location.pathname = pathname;

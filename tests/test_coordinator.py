@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.charging_assistant import schedule_engine
+from custom_components.charging_assistant.time_utils import floor_to_grid
 from tests.support.coordinator_fixtures import (
     HORIZON,
     MOCK_POWER,
@@ -559,7 +560,8 @@ async def test_skip_date_disables_away_window(
     coordinator._update_interval_s = 3600
 
     now = datetime(2026, 6, 29, 10, 0, 0)  # Monday, skipped
-    assert coordinator._is_charging_allowed_at(now, now) is True
+    config = coordinator._schedule_engine_config()
+    assert schedule_engine.is_charging_allowed_at(config, now, now) is True
 
 
 def test_resolve_next_departure_skips_disabled_date():
@@ -581,14 +583,15 @@ def test_resolve_next_departure_skips_disabled_date():
     coordinator._schedule_skip_dates = ["2026-06-29"]
 
     now = datetime(2026, 6, 29, 6, 0, 0)  # Monday skipped → next Tue
-    dep = coordinator._resolve_next_departure(now)
+    config = coordinator._schedule_engine_config()
+    dep, _ = schedule_engine.resolve_next_departure(config, now, coordinator._departure_time)
     assert dep is not None
     assert dep.weekday() == 1
     assert dep.day == 30
 
 
-def test_departure_wrappers_delegate_to_schedule_engine():
-    """Wrappers forward engine results built from live coordinator state.
+def test_departure_constraint_wrapper_delegates_to_schedule_engine():
+    """_compute_departure_constraints forwards engine results from live coordinator state.
 
     The behavioural semantics (multi-schedule resolution, constraint mapping)
     are covered in test_schedule_engine.py; this only pins the delegation.
@@ -614,15 +617,12 @@ def test_departure_wrappers_delegate_to_schedule_engine():
     now = datetime(2026, 6, 29, 6, 0, 0)
 
     config = coordinator._schedule_engine_config()
-    assert coordinator._resolve_departures_in_horizon(now) == (
-        schedule_engine.resolve_departures_in_horizon(config, now, None, None)[0]
-    )
     assert coordinator._compute_departure_constraints(now) == (
         schedule_engine.compute_departure_constraints(config, now, None, None)[0]
     )
 
 
-def test_stale_manual_departure_cleared_via_wrapper():
+def test_stale_manual_departure_cleared_via_constraint_resolution():
     """A manual departure already in the past is cleared and persisted."""
     hass = MagicMock()
     entry = MagicMock()
@@ -632,7 +632,7 @@ def test_stale_manual_departure_cleared_via_wrapper():
     coordinator._departure_time = datetime(2026, 6, 28, 7, 0, 0)
 
     now = datetime(2026, 6, 29, 6, 0, 0)
-    assert coordinator._resolve_next_departure(now) is None
+    coordinator._compute_departure_constraints(now)
     assert coordinator._departure_time is None
 
 
@@ -656,9 +656,11 @@ def test_car_connected_state_flows_into_away_availability():
     dt_later = datetime(2026, 6, 29, 12, 0, 0)
 
     coordinator._car_connected = True
-    assert coordinator._is_charging_allowed_at(dt_later, now) is True
+    config = coordinator._schedule_engine_config()
+    assert schedule_engine.is_charging_allowed_at(config, dt_later, now) is True
     coordinator._car_connected = False
-    assert coordinator._is_charging_allowed_at(dt_later, now) is False
+    config = coordinator._schedule_engine_config()
+    assert schedule_engine.is_charging_allowed_at(config, dt_later, now) is False
 
 
 def test_per_schedule_skip_on_away():
@@ -678,7 +680,8 @@ def test_per_schedule_skip_on_away():
     }]
     coordinator._schedule_skips = [{"schedule_id": "away-1", "date": "2026-06-29"}]
     now = datetime(2026, 6, 29, 10, 0, 0)
-    assert coordinator._is_charging_allowed_at(now, now) is True
+    config = coordinator._schedule_engine_config()
+    assert schedule_engine.is_charging_allowed_at(config, now, now) is True
 
 
 def test_save_typed_schedules_round_trip_through_validate():
@@ -724,17 +727,17 @@ def test_save_typed_schedules_round_trip_through_validate():
 
 def test_floor_to_grid_snaps_down_to_interval_boundary():
     off_grid = datetime(2024, 6, 15, 8, 7, 0, tzinfo=timezone.utc)
-    assert coordinator_mod._floor_to_grid(off_grid, 1800) == datetime(
+    assert floor_to_grid(off_grid, 1800) == datetime(
         2024, 6, 15, 8, 0, 0, tzinfo=timezone.utc
     )
 
     quarter_hour = datetime(2024, 6, 15, 8, 22, 0, tzinfo=timezone.utc)
-    assert coordinator_mod._floor_to_grid(quarter_hour, 900) == datetime(
+    assert floor_to_grid(quarter_hour, 900) == datetime(
         2024, 6, 15, 8, 15, 0, tzinfo=timezone.utc
     )
 
     # Already on-grid timestamps are returned unchanged.
-    assert coordinator_mod._floor_to_grid(NOW, 1800) == NOW
+    assert floor_to_grid(NOW, 1800) == NOW
 
 
 def test_compute_departure_constraints_uses_grid_start_not_raw_now():

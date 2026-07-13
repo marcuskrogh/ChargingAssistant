@@ -38,7 +38,7 @@ from .const import (
     SCHEDULE_TYPE_AWAY,
     SCHEDULE_TYPE_DEPARTURE,
 )
-from .presence_log import parse_event_ts
+from .time_utils import parse_iso_timestamp
 
 # Bump when the model layout changes (v2: grid locked to 15-min slots);
 # persisted models with another version are retrained at startup.
@@ -87,7 +87,7 @@ def build_weekly_dataset(
 
     parsed: List[Tuple[float, bool]] = []
     for event in events or []:
-        ts = parse_event_ts(event.get("t") if isinstance(event, dict) else None)
+        ts = parse_iso_timestamp(event.get("t") if isinstance(event, dict) else None)
         if ts is None:
             continue
         parsed.append((ts.timestamp(), bool(event.get("connected", False))))

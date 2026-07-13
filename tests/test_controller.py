@@ -88,7 +88,7 @@ class TestOutputStructure:
         sol = ctrl.solve(
             soc_current=0.3, battery_model=bat,
             prices=uniform_prices(N), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert len(sol.optimal_power_kw) == N
 
@@ -100,7 +100,7 @@ class TestOutputStructure:
         sol = ctrl.solve(
             soc_current=0.3, battery_model=bat,
             prices=uniform_prices(N), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert len(sol.soc_trajectory) == N
 
@@ -112,7 +112,7 @@ class TestOutputStructure:
         sol = ctrl.solve(
             soc_current=0.3, battery_model=bat,
             prices=uniform_prices(N), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         # The first trajectory entry is SoC after applying power[0] to soc=0.3
         B = bat.input_gain
@@ -127,7 +127,7 @@ class TestOutputStructure:
         sol = ctrl.solve(
             soc_current=0.3, battery_model=bat,
             prices=uniform_prices(N, 0.20), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert sol.total_cost >= 0.0
 
@@ -137,7 +137,7 @@ class TestOutputStructure:
         sol = ctrl.solve(
             soc_current=0.5, battery_model=bat,
             prices=uniform_prices(12), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert isinstance(sol, MPCSolution)
 
@@ -158,7 +158,7 @@ class TestPowerBounds:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=uniform_prices(N), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         for p in sol.optimal_power_kw:
             assert -1e-6 <= p <= bat.max_charge_power_kw + 1e-6
@@ -172,7 +172,7 @@ class TestPowerBounds:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=uniform_prices(N), availability=availability,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         for p in sol.optimal_power_kw:
             assert p < 1e-6
@@ -196,7 +196,7 @@ class TestOptimisationBehaviour:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         # Total energy delivered must be positive (battery needs charging)
         total_power = sum(sol.optimal_power_kw)
@@ -210,7 +210,7 @@ class TestOptimisationBehaviour:
         sol = ctrl.solve(
             soc_current=0.9, battery_model=bat,
             prices=uniform_prices(N, 0.20), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         # No charging needed; total power should be very small
         total_power = sum(sol.optimal_power_kw)
@@ -226,7 +226,7 @@ class TestOptimisationBehaviour:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         power_expensive = sum(sol.optimal_power_kw[:4])
         power_cheap = sum(sol.optimal_power_kw[4:])
@@ -242,7 +242,8 @@ class TestOptimisationBehaviour:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=uniform_prices(N, 0.10), availability=None,
-            departure_step=3, target_soc=0.8,
+            target_soc=0.8,
+            departure_constraints=[(3, 0.8)],
         )
         # The first 3 steps must contain some charging
         power_before_departure = sum(sol.optimal_power_kw[:3])
@@ -258,7 +259,7 @@ class TestOptimisationBehaviour:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
             departure_constraints=constraints,
         )
         B = bat.input_gain
@@ -281,7 +282,7 @@ class TestOptimisationBehaviour:
         sol = ctrl.solve(
             soc_current=0.5, battery_model=bat,
             prices=uniform_prices(12), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert isinstance(sol.status, str)
         assert len(sol.status) > 0
@@ -340,7 +341,7 @@ class TestHighsCompatibility:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert sol.status != "fallback_greedy"
 
@@ -361,7 +362,7 @@ class TestPriceHandling:
         sol = ctrl.solve(
             soc_current=0.3, battery_model=bat,
             prices=None, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert len(sol.optimal_power_kw) == N
 
@@ -374,7 +375,7 @@ class TestPriceHandling:
             soc_current=0.3, battery_model=bat,
             prices=[0.15, 0.10],  # only 2 prices for 8-step horizon
             availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert len(sol.optimal_power_kw) == N
 
@@ -404,7 +405,7 @@ class TestTimePenalty:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=[0.0] * N, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert sol.optimal_power_kw[0] > 1e-3
         assert contiguous_from_start(sol.optimal_power_kw, tol=1e-3)
@@ -417,7 +418,7 @@ class TestTimePenalty:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=uniform_prices(N, 0.10), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert sol.optimal_power_kw[0] > 1e-3
         assert contiguous_from_start(sol.optimal_power_kw, tol=1e-3)
@@ -434,7 +435,7 @@ class TestTimePenalty:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.6,
+target_soc=0.6,
         )
         assert sum(sol.optimal_power_kw[:6]) < 1e-3
         assert sum(sol.optimal_power_kw[6:]) > 0.0
@@ -448,7 +449,7 @@ class TestTimePenalty:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=uniform_prices(N, price), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         expected = price * sum(sol.optimal_power_kw)
         assert math.isclose(sol.total_cost, expected, rel_tol=1e-9)
@@ -461,7 +462,7 @@ class TestTimePenalty:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=uniform_prices(N, 0.10), availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         assert sol.status != "fallback_greedy"
         assert sum(sol.optimal_power_kw) > 0.0
@@ -496,7 +497,7 @@ class TestTimePenalty:
         sol_gap = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices_with_gap, availability=None,
-            departure_step=None, target_soc=0.21,
+target_soc=0.21,
         )
         assert sum(sol_gap.optimal_power_kw[:250]) < 1e-3
         assert sum(sol_gap.optimal_power_kw[250:]) > 0.0
@@ -511,7 +512,7 @@ class TestTimePenalty:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.21,
+target_soc=0.21,
         )
         assert sum(sol.optimal_power_kw[:24]) < 1e-3
         assert sum(sol.optimal_power_kw[24:]) > 0.0
@@ -538,13 +539,13 @@ class TestFirstStepSeconds:
         sol_full = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
             first_step_seconds=dt_full,
         )
         sol_partial = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
             first_step_seconds=dt_full / 3.0,
         )
 
@@ -569,7 +570,7 @@ class TestFirstStepSeconds:
         sol = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
             first_step_seconds=dt_full / 3.0,
         )
         B_full = bat.input_gain
@@ -589,12 +590,12 @@ class TestFirstStepSeconds:
         sol_default = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
         sol_explicit = ctrl.solve(
             soc_current=0.2, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
             first_step_seconds=dt_full,
         )
         assert sol_default.soc_trajectory == sol_explicit.soc_trajectory
@@ -619,7 +620,7 @@ class TestFirstStepSeconds:
             sol = ctrl.solve(
                 soc_current=0.3, battery_model=bat,
                 prices=prices, availability=None,
-                departure_step=None, target_soc=0.8,
+target_soc=0.8,
                 first_step_seconds=first_step,
             )
             assert sol.optimal_power_kw[0] > 0.0, (
@@ -639,7 +640,7 @@ class TestFirstStepSeconds:
         sol = ctrl.solve(
             soc_current=0.3, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.35,
+target_soc=0.35,
             first_step_seconds=dt_full / 2.0,
         )
         assert sol.optimal_power_kw[0] < 1e-3
@@ -659,7 +660,7 @@ class TestFirstStepSeconds:
             sol = ctrl.solve(
                 soc_current=soc, battery_model=bat,
                 prices=prices, availability=None,
-                departure_step=None, target_soc=0.8,
+target_soc=0.8,
                 first_step_seconds=dt_full - 1.0,  # normal scheduling latency
             )
             p0 = sol.optimal_power_kw[0]
@@ -678,7 +679,7 @@ class TestFirstStepSeconds:
         sol = ctrl.solve(
             soc_current=0.3, battery_model=bat,
             prices=uniform_prices(N, price), availability=None,
-            departure_step=None, target_soc=0.6,
+target_soc=0.6,
             first_step_seconds=dt_full / 2.0,
         )
         expected = price * (
@@ -733,7 +734,7 @@ class TestSolverFailureFallback:
         sol = ctrl.solve(
             soc_current=0.3, battery_model=bat,
             prices=prices, availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
 
         assert sol.status == "fallback_greedy"
@@ -758,7 +759,7 @@ class TestSolverFailureFallback:
         sol = ctrl.solve(
             soc_current=0.5, battery_model=bat,
             prices=[0.10, 0.20], availability=None,
-            departure_step=None, target_soc=0.8,
+target_soc=0.8,
         )
 
         assert len(sol.prices) == N

@@ -31,7 +31,7 @@ const FOUR_HOURS_MS = 4 * 3600 * 1000;
  *
  * @param {object} state
  * @param {object} [opts]
- * @param {number} [opts.chartW] - measured pixel width (paintResponsiveTimeline).
+ * @param {number} [opts.chartW] - measured pixel width (responsive chart host).
  * @param {number|null} [opts.cheapestStartMs] - ms of the cheapest-window
  *   start, as already computed by the page (keeps the "Cheapest Window" KPI
  *   card and this chart's underline in agreement). When omitted, the window

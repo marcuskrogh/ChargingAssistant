@@ -81,8 +81,8 @@ cold-starts. Guidelines:
 - Prefer the shared scaffolding in `tests/harness/panel-dom.mjs`,
   `page-container.mjs`, and `assert.mjs` over inline copies. (Known debt:
   `panel_hash`, `panel_watchdog`, `panel_global_scope`, and `content_links`
-  still hand-roll DOM globals, and most page harnesses inline their own
-  `assert` — consolidate opportunistically when touching those files.)
+  still hand-roll DOM globals; `schedule_page` and `learned_schedule` keep
+  bespoke `createContainer` stubs for querySelector behaviour.)
 
 ## CI (`.github/workflows/ci.yml`)
 
@@ -108,10 +108,9 @@ grows past ~30 seconds.
    bootstrap conftest). Wire it as a parallel CI job (or nightly schedule) so
    PR wall time is unaffected. This is where an HA-upgrade breakage would
    actually be caught.
-2. **Panel source-substring assertions.** `test_panel_lifecycle.py` and
-   `test_overview_render.py` still grep the panel JS for code fragments in a
-   few places where a harness already proves the behaviour; replace them with
-   behavioural assertions when touched.
+2. **Panel source-substring assertions.** `test_panel_lifecycle.py` still greps
+   the panel entry script for boot/watchdog lifecycle symbols that have no
+   dedicated harness yet; replace with behavioural assertions when touched.
 3. **Harness scaffolding dedup** (see above).
 4. **No lint/type-check job.** The repo mandates no formatter, but a fast
    `ruff check` + `node --check` job would run in parallel with pytest at

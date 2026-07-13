@@ -18,7 +18,7 @@
 // Controller/MPC parameters (horizon, update interval, departure penalty,
 // grid limit) stay on the Tuning page — same split as Heating Assistant.
 
-import { showToast } from '../utils.js';
+import { showToast, escapeAttr, escapeHtml } from '../utils.js';
 import { setPanelHash } from '../panel-hash.js';
 import { buildSmartChargingControl, wireSmartChargingControl } from '../ui-smart-charging.js';
 
@@ -101,16 +101,6 @@ function el(tag, className, html) {
   if (className) node.className = className;
   if (html != null) node.innerHTML = html;
   return node;
-}
-
-function escapeAttr(v) {
-  return v != null ? String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;') : '';
-}
-
-function escapeHtml(v) {
-  return v != null
-    ? String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    : '';
 }
 
 function backNav(label, hash) {
@@ -916,24 +906,8 @@ function renderSystem(container, state, conn) {
         Advisory mode &mdash; schedule only, no charger control
       </p>` : ''}
     `;
-    const powerBtn = smartBody.querySelector('#smart-charging-power-btn');
-    powerBtn?.addEventListener('click', async () => {
-      const next = !state.system_enabled;
-      if (next && !state.has_price_entity) {
-        showToast('Configure an electricity price entity first to enable smart charging.', 'error');
-        return;
-      }
-      powerBtn.disabled = true;
-      try {
-        const result = await conn.setSmartCharging(next);
-        if (result == null) throw new Error('setSmartCharging failed');
-        showToast(`Smart charging ${next ? 'enabled' : 'disabled'}.`);
-        const newState = await conn.getState();
-        if (newState) { state = newState; drawSmartCharging(); }
-      } catch (err) {
-        showToast('Failed to update smart charging.', 'error');
-        powerBtn.disabled = false;
-      }
+    wireSmartChargingControl(smartBody, state, conn, (newState) => {
+      if (newState) { state = newState; drawSmartCharging(); }
     });
   }
   drawSmartCharging();

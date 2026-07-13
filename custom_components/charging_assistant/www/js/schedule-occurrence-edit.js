@@ -2,19 +2,12 @@
  * schedule-occurrence-edit.js — shared today-scoped schedule occurrence editor.
  */
 
-import { scheduleDayIndex } from './timeline-constraints.js';
+import { scheduleDayIndex, DAY_FULL, getScheduleOverride } from './timeline-constraints.js';
 import { showToast } from './utils.js';
-
-const DAY_FULL = [
-  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
-];
 
 const OVERLAY_SLOT_ID = 'occurrence-edit-overlay-slot';
 
-export function getScheduleOverride(scheduleId, dateStr, overrides) {
-  if (!scheduleId || !Array.isArray(overrides)) return null;
-  return overrides.find((o) => o.schedule_id === scheduleId && o.date === dateStr) || null;
-}
+export { getScheduleOverride };
 
 function formatOccurrenceDateLabel(dateStr) {
   const d = new Date(`${dateStr}T12:00:00`);
