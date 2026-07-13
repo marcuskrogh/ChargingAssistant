@@ -1,0 +1,578 @@
+<!--
+  FIZZ — Charging Assistant overview, design exploration III
+  ============================================================
+  Third rethink: warmer golds, bubbly geometry, crisp bounded surfaces.
+
+  Concept
+    Everything is a bubble. The battery is a glass sphere slowly filling with
+    golden liquid; the night is a strand of hour-bubbles sized by price, with
+    the cheap charging hours glowing gold; stats live in pill bubbles; every
+    section sits in its own clearly bounded rounded surface on a flat gray
+    ground. Playful shapes, calm feel.
+
+  Rules this exploration obeys
+    - flat neutral dark-gray ground; hue lives only in the elements
+    - one warmer gold family (marigold, not butter)
+    - minimal text: micro-labels and numerals only
+    - clean separations: every element in its own bounded rounded surface
+
+  Tokens
+    ground #1b1b1d · surface #242428 · ring rgba(255,255,255,0.05)
+    ink #efedea / #98959c / #7a777f
+    gold pastel #f8d488 (12.1:1) · gold mark #f0b95a (9.7:1) · deep #cf9435 (6.5:1)
+    dark-on-gold numeral 9.7:1
+
+  Sample scenario (derived numbers computed from the price series in the script)
+    Sunday 23:12 · Model 3 · plugged in · 55% -> 80%
+    charging 03:00-05:30 at 3.6 kW = 9.0 kWh · leave 07:30
+-->
+<title>Fizz — Charging Assistant overview exploration III</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: dark;
+
+    --ground:  #1b1b1d;
+    --surface: #242428;
+    --ring:    rgba(255, 255, 255, 0.05);
+
+    --ink:   #efedea;
+    --ink-2: #98959c;
+    --ink-3: #7a777f;
+
+    --gold-hi: #f8d488;   /* pastel — text accent, glow */
+    --gold:    #f0b95a;   /* mark — liquid, bubbles, knobs */
+    --gold-lo: #cf9435;   /* deep — gradients only */
+
+    --bubble:  #2f2e34;   /* neutral hour-bubbles */
+
+    --r-card: 28px;
+
+    --sans: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { background: var(--ground); }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  .page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px 20px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  a { color: var(--gold-hi); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 999px; }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  .micro {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: var(--r-card);
+    padding: 24px 26px;
+  }
+
+  /* ── header ──────────────────────────────────────────────── */
+
+  .top { display: flex; align-items: center; padding: 2px 6px; }
+
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .drop {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 12px 2px rgba(240, 185, 90, 0.35);
+  }
+  .brand .micro { color: var(--ink-2); }
+
+  .switch-row { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .switch {
+    width: 42px; height: 24px;
+    border-radius: 999px;
+    background: var(--bubble);
+    position: relative;
+    transition: background 200ms ease;
+  }
+  .switch .knob {
+    position: absolute; top: 3px; left: 3px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: var(--ink-3);
+    transition: transform 200ms ease, background 200ms ease, box-shadow 200ms ease;
+  }
+  .switch[aria-checked="true"] .knob {
+    transform: translateX(18px);
+    background: var(--gold);
+    box-shadow: 0 0 10px rgba(240, 185, 90, 0.55);
+  }
+
+  .context { text-align: center; padding: 2px 0 6px; }
+  .context b { color: var(--ink-2); font-weight: 600; }
+
+  /* ── hero: sphere + ready ────────────────────────────────── */
+
+  .hero {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 44px;
+    padding: 30px 26px;
+  }
+  .sphere { width: 200px; flex: none; filter: drop-shadow(0 10px 34px rgba(240, 185, 90, 0.13)); }
+  .sphere svg { display: block; width: 100%; height: auto; }
+
+  .ready { display: flex; flex-direction: column; gap: 6px; }
+  .ready .when {
+    font-size: 62px;
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--gold-hi);
+    font-variant-numeric: tabular-nums;
+  }
+  .ready .to { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+  .wave-g { animation: slosh 9s linear infinite; }
+  @keyframes slosh { to { transform: translateX(-84px); } }
+
+  /* ── tonight: bubble strand ──────────────────────────────── */
+
+  .strand-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; }
+  .strand-head .span { margin-left: auto; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+  .strand-wrap { position: relative; }
+  .strand-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--bubble);
+    border: 1px solid var(--ring);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: var(--ink-2);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    transition: opacity 120ms ease;
+    white-space: nowrap;
+    z-index: 3;
+    font-variant-numeric: tabular-nums;
+  }
+  .tooltip b { color: var(--ink); font-weight: 600; }
+  .tooltip .t-charge { color: var(--gold-hi); }
+
+  .strand-data { margin-top: 8px; font-size: 11px; color: var(--ink-3); }
+  .strand-data summary { cursor: pointer; width: max-content; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 600; }
+  .strand-data summary:hover { color: var(--ink-2); }
+  .strand-data table { margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .strand-data th, .strand-data td {
+    text-align: left; padding: 3px 16px 3px 0;
+    font-weight: 400; color: var(--ink-2);
+    border-bottom: 1px solid var(--ring);
+  }
+  .strand-data th { color: var(--ink-3); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; }
+
+  /* ── stat pills ──────────────────────────────────────────── */
+
+  .pills { display: flex; gap: 14px; flex-wrap: wrap; }
+  .pill {
+    flex: 1 1 150px;
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 999px;
+    padding: 18px 24px 16px;
+    display: flex; flex-direction: column; gap: 5px;
+    align-items: center; text-align: center;
+  }
+  .pill dd {
+    font-size: 27px;
+    font-weight: 250;
+    line-height: 1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill dd small { font-size: 12px; font-weight: 400; color: var(--ink-3); margin-left: 3px; }
+  .pill.saved { background: rgba(240, 185, 90, 0.10); border-color: rgba(240, 185, 90, 0.18); }
+  .pill.saved dd { color: var(--gold-hi); }
+
+  /* ── leave / session cards ───────────────────────────────── */
+
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  .duo .card { display: flex; flex-direction: column; gap: 12px; }
+  .duo .val { font-size: 24px; font-weight: 300; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .duo .val small { font-size: 13px; color: var(--ink-3); font-weight: 400; }
+  .duo .foot-row { display: flex; align-items: center; margin-top: 2px; }
+
+  .bubble-btn {
+    background: rgba(240, 185, 90, 0.13);
+    color: var(--gold-hi);
+    border-radius: 999px;
+    padding: 9px 20px;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 180ms ease;
+  }
+  .bubble-btn:hover { background: rgba(240, 185, 90, 0.22); }
+
+  /* ── footer ──────────────────────────────────────────────── */
+
+  .foot { display: flex; align-items: baseline; gap: 20px; padding: 4px 8px; font-size: 11px; color: var(--ink-3); }
+  .foot a { margin-left: auto; font-size: 12px; }
+
+  @media (max-width: 620px) {
+    .page { padding: 16px 12px 36px; gap: 12px; }
+    .hero { flex-direction: column; gap: 22px; text-align: center; }
+    .ready { align-items: center; }
+    .pill { flex-basis: 42%; padding: 15px 12px 13px; }
+    .pill dd { font-size: 23px; }
+    .duo { grid-template-columns: 1fr; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+
+<div class="page">
+
+  <header class="top">
+    <div class="brand"><span class="drop" aria-hidden="true"></span><span class="micro">charging</span></div>
+    <div class="switch-row">
+      <span class="micro" id="smart-label">smart</span>
+      <button class="switch" id="smart-switch" role="switch" aria-checked="true" aria-labelledby="smart-label">
+        <span class="knob" aria-hidden="true"></span>
+      </button>
+    </div>
+  </header>
+
+  <p class="context micro">sun 23:12 &nbsp;·&nbsp; <b>model 3</b> &nbsp;·&nbsp; plugged in</p>
+
+  <section class="card hero" aria-label="Battery and ready time">
+    <div class="sphere" role="img"
+         aria-label="Battery sphere at 55 percent, filling to the 80 percent target.">
+      <svg id="sphere" viewBox="0 0 210 210"></svg>
+    </div>
+    <div class="ready">
+      <span class="micro">ready by</span>
+      <span class="when">05:30</span>
+      <span class="to">&rarr; 80% &nbsp;·&nbsp; leave 07:30</span>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Tonight's prices and plan">
+    <div class="strand-head">
+      <span class="micro">tonight</span>
+      <span class="span">21:00 &ndash; 09:00</span>
+    </div>
+    <div class="strand-wrap" id="strand-wrap">
+      <svg id="strand" role="img"
+           aria-label="Twelve hour bubbles from 21:00 to 08:00, sized by electricity price. Price sinks to 0.07 kroner per kilowatt hour around 04:00 and peaks at 0.54 near 08:00. The gold bubbles from 03:00 to 05:30 are the charging window, 9 kilowatt hours. Now is 23:12; departure 07:30."></svg>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+    <p class="sr-only" id="strand-summary"></p>
+    <details class="strand-data">
+      <summary>data</summary>
+      <table id="price-table">
+        <thead><tr><th scope="col">time</th><th scope="col">kr/kWh</th><th scope="col">plan</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </details>
+  </section>
+
+  <dl class="pills" aria-label="Tonight in numbers">
+    <div class="pill"><dd id="n-energy">9.0<small>kWh</small></dd><dt class="micro">to add</dt></div>
+    <div class="pill"><dd id="n-cost">0.67<small>kr</small></dd><dt class="micro">cost</dt></div>
+    <div class="pill saved"><dd id="n-saved">2.39<small>kr</small></dd><dt class="micro">saved</dt></div>
+    <div class="pill"><dd id="n-price">0.34<small>kr/kWh</small></dd><dt class="micro">price now</dt></div>
+  </dl>
+
+  <div class="duo">
+    <section class="card" aria-label="Departure">
+      <span class="micro">leave</span>
+      <span class="val">07:30 mon <small>· in 8 h 18 m</small></span>
+      <div class="foot-row"><button class="bubble-btn" type="button">change</button></div>
+    </section>
+    <section class="card" aria-label="This session">
+      <span class="micro">session</span>
+      <span class="val">0.0 kWh <small>· since 22:40</small></span>
+      <div class="foot-row"><button class="bubble-btn" type="button">charge now</button></div>
+    </section>
+  </div>
+
+  <footer class="foot">
+    <span>nord pool dk2 · 23:00</span>
+    <a href="#">full forecast &rarr;</a>
+  </footer>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ── sample data: half-hour prices (kr/kWh), 21:00 → 09:00 ── */
+  const START_H = 21;
+  const prices = [
+    0.46, 0.44, 0.41, 0.37, 0.34, 0.31,
+    0.26, 0.22, 0.18, 0.14, 0.11, 0.09,
+    0.08, 0.07, 0.06, 0.07, 0.09, 0.12,
+    0.18, 0.27, 0.38, 0.48, 0.55, 0.52,
+    0.47
+  ];
+  const NOW_T = 23 + 12 / 60;
+  const CHARGE_A = 27, CHARGE_B = 29.5;   // 03:00 → 05:30
+  const POWER_KW = 3.6;
+  const SOC = 55, TARGET = 80;
+
+  const hourOf = i => START_H + i / 2;
+  const fmtT = t => {
+    const h = Math.floor(t) % 24, m = Math.round((t - Math.floor(t)) * 60);
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  };
+
+  /* derived figures — computed, not typed in */
+  let energy = 0, cost = 0;
+  prices.forEach((p, i) => {
+    const t = hourOf(i);
+    if (t >= CHARGE_A && t < CHARGE_B) { energy += POWER_KW * 0.5; cost += POWER_KW * 0.5 * p; }
+  });
+  const priceNow = prices[Math.round((NOW_T - START_H) * 2)];
+  const saved = energy * priceNow - cost;
+  document.getElementById('n-energy').innerHTML = energy.toFixed(1) + '<small>kWh</small>';
+  document.getElementById('n-cost').innerHTML = cost.toFixed(2) + '<small>kr</small>';
+  document.getElementById('n-saved').innerHTML = saved.toFixed(2) + '<small>kr</small>';
+  document.getElementById('n-price').innerHTML = priceNow.toFixed(2) + '<small>kr/kWh</small>';
+
+  /* hourly bubbles: mean of the two half-hour slots */
+  const hours = [];
+  for (let h = 0; h < 12; h++) {
+    const a = prices[h * 2], b = prices[h * 2 + 1] ?? prices[h * 2];
+    hours.push({ t: START_H + h, p: (a + b) / 2 });
+  }
+  const pMax = Math.max(...hours.map(h => h.p));
+  const iMinH = hours.reduce((m, h, i) => h.p < hours[m].p ? i : m, 0);
+  const iMaxH = hours.reduce((m, h, i) => h.p > hours[m].p ? i : m, 0);
+
+  document.getElementById('strand-summary').textContent =
+    `Hourly price sinks from ${hours[0].p.toFixed(2)} at 21:00 to ${hours[iMinH].p.toFixed(2)} kr/kWh at ` +
+    `${fmtT(hours[iMinH].t)}, then rises to ${hours[iMaxH].p.toFixed(2)} by ${fmtT(hours[iMaxH].t)}. ` +
+    `Charging ${energy.toFixed(1)} kWh from ${fmtT(CHARGE_A)} to ${fmtT(CHARGE_B)} costs about ` +
+    `${cost.toFixed(2)} kr, saving ${saved.toFixed(2)} kr versus charging now.`;
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const make = (parent, tag, attrs, text) => {
+    const n = document.createElementNS(ns, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    parent.appendChild(n);
+    return n;
+  };
+
+  /* ── the battery sphere ─────────────────────────────────── */
+  (() => {
+    const svg = document.getElementById('sphere');
+    const C = 105, R = 88, D = 2 * R;
+    const topY = C - R, botY = C + R;
+    const fillY = botY - (SOC / 100) * D;
+    const tgtY = botY - (TARGET / 100) * D;
+
+    make(svg, 'defs', {}).innerHTML =
+      `<clipPath id="glass"><circle cx="${C}" cy="${C}" r="${R - 3}"/></clipPath>
+       <linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
+         <stop offset="0" stop-color="#f0b95a"/>
+         <stop offset="1" stop-color="#cf9435"/>
+       </linearGradient>`;
+
+    /* glass */
+    make(svg, 'circle', { cx: C, cy: C, r: R, fill: 'none', stroke: '#2f2e34', 'stroke-width': 2.5 });
+
+    /* liquid (clipped, gently sloshing) */
+    const g = make(svg, 'g', { 'clip-path': 'url(#glass)' });
+    const wave = make(g, 'g', { class: 'wave-g' });
+    let d = `M -90 ${fillY}`;
+    for (let x = -90; x < 320; x += 84) d += ` q 21 -8 42 0 t 42 0`;
+    d += ` L 320 ${botY + 4} L -90 ${botY + 4} Z`;
+    make(wave, 'path', { d, fill: 'url(#liquid)' });
+
+    /* tiny rising bubbles in the liquid */
+    make(g, 'circle', { cx: 78, cy: fillY + 42, r: 4, fill: '#f8d488', opacity: 0.5 });
+    make(g, 'circle', { cx: 124, cy: fillY + 64, r: 2.6, fill: '#f8d488', opacity: 0.4 });
+    make(g, 'circle', { cx: 100, cy: fillY + 22, r: 2.2, fill: '#f8d488', opacity: 0.55 });
+
+    /* numeral stamped in the liquid */
+    make(g, 'text', {
+      x: C, y: fillY + 62, 'text-anchor': 'middle',
+      fill: '#1b1b1d', 'font-size': 42, 'font-weight': 600, 'letter-spacing': '-0.02em'
+    }, SOC + '%');
+
+    /* target: dashed chord at 80 % */
+    const half = Math.sqrt(R * R - (tgtY - C) * (tgtY - C)) - 8;
+    make(svg, 'line', {
+      x1: C - half, y1: tgtY, x2: C + half, y2: tgtY,
+      stroke: '#98959c', 'stroke-width': 2, 'stroke-dasharray': '5 7', 'stroke-linecap': 'round'
+    });
+
+    /* glass highlight */
+    make(svg, 'ellipse', {
+      cx: 72, cy: 48, rx: 24, ry: 12, fill: '#ffffff', opacity: 0.06,
+      transform: 'rotate(-28 72 48)'
+    });
+  })();
+
+  /* ── the bubble strand (responsive, redrawn on resize) ───── */
+  const svg = document.getElementById('strand');
+  const wrap = document.getElementById('strand-wrap');
+  const tip = document.getElementById('tooltip');
+  const geo = {};
+
+  function draw() {
+    const cw = wrap.clientWidth || 660;
+    const W = Math.max(300, Math.min(680, cw));
+    const H = 128;
+    const pad = 26, CY = 66;
+    const step = (W - 2 * pad) / (hours.length - 1);
+    /* area-true: bubble area ∝ price (floor only for visibility/hit) */
+    const rMax = Math.min(20, step * 0.46);
+    const rOf = p => Math.max(5, rMax * Math.sqrt(p / pMax));
+    const xOf = i => pad + i * step;
+
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    make(svg, 'defs', {}).innerHTML =
+      `<filter id="bglow" x="-120%" y="-120%" width="340%" height="340%">
+         <feGaussianBlur stdDeviation="7"/>
+       </filter>`;
+
+    hours.forEach((h, i) => {
+      const x = xOf(i), r = rOf(h.p);
+      const hh = h.t % 24;
+      const chargeFull = hh === 3 || hh === 4;   // 03, 04
+      const chargePart = hh === 5;               // 05 (half window)
+      if (chargeFull || chargePart) {
+        make(svg, 'circle', { cx: x, cy: CY, r: r * 2.1, fill: '#f0b95a', opacity: 0.17, filter: 'url(#bglow)' });
+      }
+      if (chargeFull) {
+        make(svg, 'circle', { cx: x, cy: CY, r, fill: '#f0b95a' });
+      } else if (chargePart) {
+        make(svg, 'circle', { cx: x, cy: CY, r, fill: 'rgba(240,185,90,0.45)', stroke: '#f0b95a', 'stroke-width': 2 });
+      } else {
+        make(svg, 'circle', { cx: x, cy: CY, r, fill: '#2f2e34', stroke: 'rgba(255,255,255,0.07)', 'stroke-width': 1 });
+      }
+    });
+
+    /* now: ivory ring on the 23:00 bubble */
+    const iNow = Math.floor(NOW_T) - START_H;
+    make(svg, 'circle', {
+      cx: xOf(iNow), cy: CY, r: rOf(hours[iNow].p) + 5.5,
+      fill: 'none', stroke: '#efedea', 'stroke-width': 1.6
+    });
+    make(svg, 'text', {
+      x: xOf(iNow), y: 18, 'text-anchor': 'middle',
+      fill: '#98959c', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.14em'
+    }, 'NOW');
+
+    /* charging label over the gold cluster (03–05 → indices 6..8) */
+    make(svg, 'text', {
+      x: (xOf(6) + xOf(8)) / 2, y: 18, 'text-anchor': 'middle',
+      fill: '#f0b95a', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.14em'
+    }, 'CHARGING');
+
+    /* leave: dashed gold ring on the 07:00 bubble */
+    const compact = W < 420;
+    const iLv = 10;
+    make(svg, 'circle', {
+      cx: xOf(iLv), cy: CY, r: rOf(hours[iLv].p) + 5.5,
+      fill: 'none', stroke: '#f0b95a', 'stroke-width': 1.6, 'stroke-dasharray': '3 5', 'stroke-linecap': 'round'
+    });
+    if (!compact) make(svg, 'text', {
+      x: xOf(iLv), y: 18, 'text-anchor': 'middle',
+      fill: '#f8d488', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
+    }, 'LEAVE');
+
+    /* hour labels + min/max direct price labels */
+    for (const i of (compact ? [0, 3, 9] : [0, 3, 6, 9, 11])) {
+      make(svg, 'text', {
+        x: xOf(i), y: H - 8, 'text-anchor': 'middle', fill: '#7a777f', 'font-size': 12
+      }, String(hours[i].t % 24).padStart(2, '0'));
+    }
+    make(svg, 'text', {
+      x: xOf(iMinH), y: H - 8, 'text-anchor': 'middle', fill: '#98959c', 'font-size': 12
+    }, hours[iMinH].p.toFixed(2));
+    make(svg, 'text', {
+      x: xOf(iMaxH), y: H - 30, 'text-anchor': 'middle', fill: '#98959c', 'font-size': 12
+    }, hours[iMaxH].p.toFixed(2));
+
+    /* hover hit targets (bigger than the marks) */
+    hours.forEach((h, i) => {
+      const hit = make(svg, 'circle', {
+        cx: xOf(i), cy: CY, r: Math.max(16, step / 2), fill: 'transparent', 'pointer-events': 'all'
+      });
+      hit.addEventListener('pointerenter', () => showTip(i));
+      hit.addEventListener('pointerdown', () => showTip(i));
+    });
+    svg.addEventListener('pointerleave', hideTip);
+
+    Object.assign(geo, { W, H, CY, xOf, rOf });
+  }
+
+  const showTip = (i) => {
+    const h = hours[i];
+    const r = wrap.getBoundingClientRect();
+    const isCh = h.t >= CHARGE_A && h.t < CHARGE_B;
+    tip.innerHTML = `<b>${fmtT(h.t)}</b> · ${h.p.toFixed(2)} kr/kWh` +
+      (isCh ? ` <span class="t-charge">· charging</span>` : '');
+    tip.style.opacity = 1;
+    const lx = geo.xOf(i) / geo.W * r.width;
+    tip.style.left = Math.min(r.width - tip.offsetWidth - 2, Math.max(2, lx - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = (geo.CY / geo.H * r.height - geo.rOf(h.p) - tip.offsetHeight - 10) + 'px';
+  };
+  const hideTip = () => { tip.style.opacity = 0; };
+
+  draw();
+  let rt;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(draw, 120); });
+
+  /* ── numbers table (half-hourly, honest) ── */
+  const tbody = document.querySelector('#price-table tbody');
+  prices.forEach((p, i) => {
+    const t = hourOf(i);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${fmtT(t)}</td><td>${p.toFixed(2)}</td><td>${t >= CHARGE_A && t < CHARGE_B ? 'charging' : ''}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  /* ── smart switch (visual demo) ── */
+  const sw = document.getElementById('smart-switch');
+  sw.addEventListener('click', () => {
+    sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'));
+  });
+})();
+</script>
