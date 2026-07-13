@@ -1,0 +1,546 @@
+<!--
+  LANTERN — Charging Assistant overview, design exploration II
+  =============================================================
+  Second, more aggressive rethink. The page is an instrument, not a document.
+
+  Concept
+    One 12-hour night dial. 21:00 tonight to 09:00 tomorrow is exactly one
+    revolution of a real clock face (midnight at 12), so the whole night wraps
+    the dial once. Electricity price is a quiet radial texture around the rim;
+    the charging window glows on the ring like a lantern; the inner ring is the
+    battery. Almost no words — numbers and light carry the page.
+
+  Rules this exploration obeys
+    - background: flat neutral dark gray, zero hue in the ground
+    - one color family only: warm butter/honey pastels
+    - no sentences; micro-labels of one or two words, tiny and quiet
+
+  Tokens
+    ground #1a1a1c · ring grays #2e2d32/#4e4d54 · ink #edece7/#8f8d96/#75737c
+    butter pastel #f2dfa7 (13.0:1) · butter mark #e0bd72 (9.6:1) ·
+    honey deep #c9973f (6.5:1) — single-hue accent, no other color anywhere
+
+  Sample scenario (derived numbers computed from the price series in the script)
+    Sunday 23:12 · Model 3 · plugged in · 55% -> 80%
+    charging 03:00-05:30 at 3.6 kW = 9.0 kWh · leave 07:30
+-->
+<title>Lantern — Charging Assistant overview exploration II</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: dark;
+
+    --ground:   #1a1a1c;
+    --hairline: rgba(240, 238, 230, 0.08);
+
+    --ink:      #edece7;
+    --ink-2:    #8f8d96;
+    --ink-3:    #75737c;
+
+    --butter:   #f2dfa7;   /* pastel — glow + text accent */
+    --honey:    #e0bd72;   /* mark — arcs, knobs */
+    --amber:    #c9973f;   /* deep — rare emphasis */
+
+    --tick:     #4e4d54;   /* price texture */
+    --ring:     #2e2d32;   /* dial tracks */
+
+    --sans: system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { background: var(--ground); }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  .page {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 26px 24px 56px;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+
+  a { color: var(--butter); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+
+  :focus-visible { outline: 2px solid var(--honey); outline-offset: 3px; border-radius: 4px; }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  .micro {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  /* ── header: wordmark + switch, nothing else ─────────────── */
+
+  .top { display: flex; align-items: center; }
+
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .flame {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--butter);
+    box-shadow: 0 0 10px 2px rgba(242, 223, 167, 0.35);
+  }
+  .brand .micro { color: var(--ink-2); }
+
+  .switch-row { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
+  .switch {
+    width: 38px; height: 22px;
+    border-radius: 999px;
+    background: var(--ring);
+    position: relative;
+    transition: background 200ms ease;
+  }
+  .switch .knob {
+    position: absolute; top: 3px; left: 3px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--ink-3);
+    transition: transform 200ms ease, background 200ms ease, box-shadow 200ms ease;
+  }
+  .switch[aria-checked="true"] .knob {
+    transform: translateX(16px);
+    background: var(--honey);
+    box-shadow: 0 0 10px rgba(224, 189, 114, 0.5);
+  }
+
+  /* ── the dial ────────────────────────────────────────────── */
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 26px;
+  }
+
+  .context { color: var(--ink-3); }
+  .context b { color: var(--ink-2); font-weight: 600; }
+
+  .dial-wrap { position: relative; width: min(88vw, 480px); }
+  .dial-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+  .center {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 2px;
+    pointer-events: none;
+    text-align: center;
+  }
+  .center .soc {
+    font-size: clamp(64px, 17vw, 96px);
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .center .soc small { font-size: 0.38em; font-weight: 300; color: var(--ink-2); margin-left: 2px; }
+  .center .ready {
+    font-size: 14px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .center .ready b { color: var(--butter); font-weight: 600; }
+
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: #232227;
+    border: 1px solid var(--hairline);
+    border-radius: 9px;
+    padding: 7px 11px;
+    font-size: 12px;
+    color: var(--ink-2);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    transition: opacity 120ms ease;
+    white-space: nowrap;
+    z-index: 3;
+    font-variant-numeric: tabular-nums;
+  }
+  .tooltip b { color: var(--ink); font-weight: 600; }
+  .tooltip .t-charge { color: var(--butter); }
+
+  .glow { animation: breathe 5s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: 0.4; } }
+
+  .dial-data { align-self: flex-start; font-size: 11px; color: var(--ink-3); }
+  .dial-data summary { cursor: pointer; width: max-content; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 600; }
+  .dial-data summary:hover { color: var(--ink-2); }
+  .dial-data table { margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .dial-data th, .dial-data td {
+    text-align: left; padding: 3px 16px 3px 0;
+    font-weight: 400; color: var(--ink-2);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .dial-data th { color: var(--ink-3); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; }
+
+  /* ── numerals row ────────────────────────────────────────── */
+
+  .numerals {
+    display: flex;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--hairline);
+  }
+  .numerals > div {
+    flex: 1 1 130px;
+    padding: 22px 8px 0;
+    display: flex; flex-direction: column; gap: 8px;
+    align-items: center;
+    text-align: center;
+  }
+  .numerals dd {
+    font-size: 34px;
+    font-weight: 200;
+    line-height: 1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .numerals dd small { font-size: 13px; font-weight: 400; color: var(--ink-3); margin-left: 3px; letter-spacing: 0; }
+  .numerals .saved dd { color: var(--butter); }
+
+  /* ── quiet rows ──────────────────────────────────────────── */
+
+  .rows { display: flex; flex-direction: column; }
+  .row {
+    display: flex;
+    align-items: baseline;
+    gap: 18px;
+    padding: 16px 2px;
+    border-top: 1px solid var(--hairline);
+    font-variant-numeric: tabular-nums;
+  }
+  .row:last-child { border-bottom: 1px solid var(--hairline); }
+  .row .micro { flex: 0 0 88px; }
+  .row .val { font-size: 16px; font-weight: 300; color: var(--ink); }
+  .row .val small { color: var(--ink-3); font-size: 13px; font-weight: 400; }
+  .row .act {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--butter);
+    padding: 3px 6px;
+  }
+  .row .act:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .row .act.ghost {
+    border: 1px solid rgba(242, 223, 167, 0.3);
+    border-radius: 999px;
+    padding: 5px 14px;
+  }
+  .row .act.ghost:hover { text-decoration: none; background: rgba(242, 223, 167, 0.07); }
+
+  .foot {
+    display: flex; flex-wrap: wrap; gap: 8px 24px;
+    font-size: 11px; color: var(--ink-3);
+  }
+  .foot a { color: var(--ink-2); margin-left: auto; }
+
+  @media (max-width: 560px) {
+    .page { padding: 20px 16px 44px; gap: 32px; }
+    .numerals > div { flex: 1 1 45%; padding-top: 18px; }
+    .row .micro { flex-basis: 64px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+
+<div class="page">
+
+  <header class="top">
+    <div class="brand"><span class="flame" aria-hidden="true"></span><span class="micro">charging</span></div>
+    <div class="switch-row">
+      <span class="micro" id="smart-label">smart</span>
+      <button class="switch" id="smart-switch" role="switch" aria-checked="true" aria-labelledby="smart-label">
+        <span class="knob" aria-hidden="true"></span>
+      </button>
+    </div>
+  </header>
+
+  <section class="stage" aria-label="Tonight">
+    <p class="context micro">sun 23:12 &nbsp;·&nbsp; <b>model 3</b> &nbsp;·&nbsp; plugged in</p>
+
+    <div class="dial-wrap" id="dial-wrap">
+      <svg id="dial" viewBox="0 0 520 520" role="img"
+           aria-label="Night dial from 21:00 to 09:00. Electricity price, shown as tick marks around the rim, falls to 0.06 kroner per kilowatt hour near 04:00 and peaks at 0.55 near 08:00. The charging window glows from 03:00 to 05:30. Battery is at 55 percent, planned to reach the 80 percent target by 05:30. Departure 07:30."></svg>
+      <div class="center" aria-hidden="true">
+        <div class="soc">55<small>%</small></div>
+        <div class="ready">&rarr; 80 &nbsp;by&nbsp; <b>05:30</b></div>
+      </div>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+    <p class="sr-only" id="dial-summary"></p>
+
+    <details class="dial-data">
+      <summary>data</summary>
+      <table id="price-table">
+        <thead><tr><th scope="col">time</th><th scope="col">kr/kWh</th><th scope="col">plan</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </details>
+  </section>
+
+  <dl class="numerals" aria-label="Tonight in numbers">
+    <div><dd id="n-energy">9.0<small>kWh</small></dd><dt class="micro">to add</dt></div>
+    <div><dd id="n-cost">0.67<small>kr</small></dd><dt class="micro">cost</dt></div>
+    <div class="saved"><dd id="n-saved">2.39<small>kr</small></dd><dt class="micro">saved</dt></div>
+    <div><dd id="n-price">0.34<small>kr/kWh</small></dd><dt class="micro">price now</dt></div>
+  </dl>
+
+  <div class="rows">
+    <div class="row">
+      <span class="micro">leave</span>
+      <span class="val">07:30 mon <small>· in 8 h 18 m</small></span>
+      <button class="act" type="button">change</button>
+    </div>
+    <div class="row">
+      <span class="micro">session</span>
+      <span class="val">0.0 kWh <small>· since 22:40</small></span>
+      <button class="act ghost" type="button">charge now</button>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <span>nord pool dk2 · 23:00</span>
+    <a href="#">full forecast &rarr;</a>
+  </footer>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ── sample data: half-hour prices (kr/kWh), 21:00 → 09:00 ── */
+  const START_H = 21;
+  const prices = [
+    0.46, 0.44, 0.41, 0.37, 0.34, 0.31,
+    0.26, 0.22, 0.18, 0.14, 0.11, 0.09,
+    0.08, 0.07, 0.06, 0.07, 0.09, 0.12,
+    0.18, 0.27, 0.38, 0.48, 0.55, 0.52,
+    0.47
+  ];
+  const NOW_T = 23 + 12 / 60;
+  const CHARGE_A = 27, CHARGE_B = 29.5;   // 03:00 → 05:30
+  const DEPART_T = 31.5;                  // 07:30
+  const POWER_KW = 3.6;
+  const SOC = 55, TARGET = 80;
+
+  const hourOf = i => START_H + i / 2;
+  const fmtT = t => {
+    const h = Math.floor(t) % 24, m = Math.round((t - Math.floor(t)) * 60);
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  };
+
+  /* derived figures — computed, not typed in */
+  let energy = 0, cost = 0;
+  prices.forEach((p, i) => {
+    const t = hourOf(i);
+    if (t >= CHARGE_A && t < CHARGE_B) { energy += POWER_KW * 0.5; cost += POWER_KW * 0.5 * p; }
+  });
+  const priceNow = prices[Math.round((NOW_T - START_H) * 2)];
+  const saved = energy * priceNow - cost;
+  document.getElementById('n-energy').innerHTML = energy.toFixed(1) + '<small>kWh</small>';
+  document.getElementById('n-cost').innerHTML = cost.toFixed(2) + '<small>kr</small>';
+  document.getElementById('n-saved').innerHTML = saved.toFixed(2) + '<small>kr</small>';
+  document.getElementById('n-price').innerHTML = priceNow.toFixed(2) + '<small>kr/kWh</small>';
+  document.getElementById('dial-summary').textContent =
+    `Price falls from ${prices[0].toFixed(2)} at 21:00 to ${Math.min(...prices).toFixed(2)} kr/kWh near 04:00, ` +
+    `then rises to ${Math.max(...prices).toFixed(2)} by 08:00. Charging ${energy.toFixed(1)} kWh from ` +
+    `${fmtT(CHARGE_A)} to ${fmtT(CHARGE_B)} costs about ${cost.toFixed(2)} kr, saving ${saved.toFixed(2)} kr ` +
+    `versus charging now.`;
+
+  /* ── dial geometry: real clock face, hour hand — one revolution = 12 h ── */
+  const S = 520, C = S / 2;
+  const R_RING = 196;          // time ring
+  const R_TICK = R_RING + 12;  // price ticks start
+  const R_SOC = 116;           // battery ring (hugs the numeral, clearly apart from time)
+  const PMAX = 0.62;
+
+  const ang = t => ((t % 12) / 12) * 2 * Math.PI;            // 0 = top (midnight)
+  const px = (r, a) => C + r * Math.sin(a);
+  const py = (r, a) => C - r * Math.cos(a);
+
+  const svg = document.getElementById('dial');
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, text) => {
+    const n = document.createElementNS(ns, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    svg.appendChild(n);
+    return n;
+  };
+  const arcPath = (r, a0, a1) => {
+    const large = (a1 - a0) > Math.PI ? 1 : 0;
+    return `M ${px(r, a0)},${py(r, a0)} A ${r},${r} 0 ${large} 1 ${px(r, a1)},${py(r, a1)}`;
+  };
+
+  el('defs', {}).innerHTML =
+    `<filter id="soften" x="-60%" y="-60%" width="220%" height="220%">
+       <feGaussianBlur stdDeviation="7"/>
+     </filter>`;
+
+  /* time ring */
+  el('circle', { cx: C, cy: C, r: R_RING, fill: 'none', stroke: '#2e2d32', 'stroke-width': 2 });
+
+  /* price texture: one radial tick per half hour (24 ticks, no 21/09 overlap) */
+  for (let i = 0; i < 24; i++) {
+    const a = ang(hourOf(i));
+    const len = 6 + (prices[i] / PMAX) * 34;
+    const inWin = hourOf(i) >= CHARGE_A && hourOf(i) < CHARGE_B;
+    el('line', {
+      x1: px(R_TICK, a), y1: py(R_TICK, a),
+      x2: px(R_TICK + len, a), y2: py(R_TICK + len, a),
+      stroke: inWin ? '#8a7546' : '#4e4d54', 'stroke-width': 3, 'stroke-linecap': 'round'
+    });
+  }
+
+  /* min / max direct price labels */
+  const iMin = prices.indexOf(Math.min(...prices));
+  const iMax = prices.indexOf(Math.max(...prices));
+  for (const [i, v] of [[iMin, prices[iMin]], [iMax, prices[iMax]]]) {
+    const a = ang(hourOf(i));
+    const len = 6 + (v / PMAX) * 34;
+    el('text', {
+      x: px(R_TICK + len + 15, a), y: py(R_TICK + len + 15, a) + 4,
+      'text-anchor': 'middle', fill: '#75737c', 'font-size': 13
+    }, v.toFixed(2));
+  }
+
+  /* hour labels inside the ring */
+  for (let t = 22; t <= 32; t += 2) {
+    const a = ang(t);
+    el('text', {
+      x: px(R_RING - 22, a), y: py(R_RING - 22, a) + 4,
+      'text-anchor': 'middle', fill: '#5b5962', 'font-size': 13
+    }, String(Math.floor(t) % 24).padStart(2, '0'));
+  }
+
+  /* charging window: the lantern */
+  const a0 = ang(CHARGE_A), a1 = ang(CHARGE_B);
+  el('path', {
+    d: arcPath(R_RING, a0, a1), fill: 'none',
+    stroke: '#f2dfa7', 'stroke-width': 22, 'stroke-linecap': 'round',
+    opacity: 0.8, filter: 'url(#soften)', class: 'glow'
+  });
+  el('path', {
+    d: arcPath(R_RING, a0, a1), fill: 'none',
+    stroke: '#e0bd72', 'stroke-width': 9, 'stroke-linecap': 'round'
+  });
+  const aMid = (a0 + a1) / 2;
+  el('text', {
+    x: px(R_TICK + 62, aMid), y: py(R_TICK + 62, aMid) + 4,
+    'text-anchor': 'middle', fill: '#e0bd72', 'font-size': 13.5, 'font-weight': 600,
+    'letter-spacing': '0.06em'
+  }, 'charging');
+
+  /* now: warm ivory dot on the ring */
+  const aN = ang(NOW_T);
+  el('circle', { cx: px(R_RING, aN), cy: py(R_RING, aN), r: 5.5, fill: '#edece7' });
+  el('text', {
+    x: px(R_TICK + 42, aN), y: py(R_TICK + 42, aN) + 4,
+    'text-anchor': 'middle', fill: '#8f8d96', 'font-size': 12, 'font-weight': 600,
+    'letter-spacing': '0.14em'
+  }, 'NOW');
+
+  /* leave: butter notch */
+  const aD = ang(DEPART_T);
+  el('line', {
+    x1: px(R_RING - 9, aD), y1: py(R_RING - 9, aD),
+    x2: px(R_RING + 9, aD), y2: py(R_RING + 9, aD),
+    stroke: '#e0bd72', 'stroke-width': 3, 'stroke-linecap': 'round'
+  });
+  el('text', {
+    x: px(R_TICK + 48, aD), y: py(R_TICK + 48, aD) + 4,
+    'text-anchor': 'middle', fill: '#e0bd72', 'font-size': 12, 'font-weight': 600,
+    'letter-spacing': '0.1em'
+  }, 'LEAVE 07:30');
+
+  /* battery ring: fill to now, dashes to target */
+  el('circle', { cx: C, cy: C, r: R_SOC, fill: 'none', stroke: '#2e2d32', 'stroke-width': 7 });
+  const aSoc = (SOC / 100) * 2 * Math.PI, aTgt = (TARGET / 100) * 2 * Math.PI;
+  el('path', {
+    d: arcPath(R_SOC, 0, aSoc), fill: 'none',
+    stroke: '#e0bd72', 'stroke-width': 7, 'stroke-linecap': 'round'
+  });
+  el('path', {
+    d: arcPath(R_SOC, aSoc + 0.04, aTgt), fill: 'none',
+    stroke: '#e0bd72', 'stroke-width': 7, 'stroke-linecap': 'round',
+    'stroke-dasharray': '0.1 14', opacity: 0.55
+  });
+  el('line', {
+    x1: px(R_SOC - 8, aTgt), y1: py(R_SOC - 8, aTgt),
+    x2: px(R_SOC + 8, aTgt), y2: py(R_SOC + 8, aTgt),
+    stroke: '#f2dfa7', 'stroke-width': 2.5, 'stroke-linecap': 'round'
+  });
+
+  /* ── hover: angular hit test → time/price tooltip ── */
+  const wrap = document.getElementById('dial-wrap');
+  const tip = document.getElementById('tooltip');
+  const hoverDot = el('circle', { r: 5, fill: '#75737c', opacity: 0 });
+
+  const onMove = (clientX, clientY) => {
+    const r = wrap.getBoundingClientRect();
+    const scale = S / r.width;
+    const mx = (clientX - r.left) * scale - C;
+    const my = (clientY - r.top) * scale - C;
+    const dist = Math.hypot(mx, my);
+    if (dist < R_SOC + 20 || dist > R_TICK + 60) { onLeave(); return; }
+    let a = Math.atan2(mx, -my);                 // 0 at top, clockwise
+    if (a < 0) a += 2 * Math.PI;
+    const t = START_H + (a / (2 * Math.PI)) * 12;
+    const i = Math.min(prices.length - 1, Math.max(0, Math.round((t - START_H) * 2)));
+    const tt = hourOf(i), aa = ang(tt);
+    hoverDot.setAttribute('cx', px(R_RING, aa));
+    hoverDot.setAttribute('cy', py(R_RING, aa));
+    hoverDot.setAttribute('opacity', 1);
+    const charging = tt >= CHARGE_A && tt < CHARGE_B;
+    tip.innerHTML = `<b>${fmtT(tt)}</b> · ${prices[i].toFixed(2)} kr/kWh` +
+      (charging ? ` <span class="t-charge">· charging</span>` : '');
+    tip.style.opacity = 1;
+    const lx = px(R_RING, aa) / S * r.width, ly = py(R_RING, aa) / S * r.height;
+    tip.style.left = Math.min(r.width - tip.offsetWidth - 2, Math.max(2, lx - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = Math.max(2, ly - tip.offsetHeight - 14) + 'px';
+  };
+  const onLeave = () => { hoverDot.setAttribute('opacity', 0); tip.style.opacity = 0; };
+  wrap.addEventListener('pointermove', e => onMove(e.clientX, e.clientY));
+  wrap.addEventListener('pointerdown', e => onMove(e.clientX, e.clientY));
+  wrap.addEventListener('pointerleave', onLeave);
+
+  /* ── numbers table ── */
+  const tbody = document.querySelector('#price-table tbody');
+  prices.forEach((p, i) => {
+    const t = hourOf(i);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${fmtT(t)}</td><td>${p.toFixed(2)}</td><td>${t >= CHARGE_A && t < CHARGE_B ? 'charging' : ''}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  /* ── smart switch (visual demo) ── */
+  const sw = document.getElementById('smart-switch');
+  sw.addEventListener('click', () => {
+    sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'));
+  });
+})();
+</script>
