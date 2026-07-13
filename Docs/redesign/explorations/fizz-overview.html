@@ -19,7 +19,7 @@
   Tokens
     ground #1b1b1d · surface #242428 · ring rgba(255,255,255,0.05)
     ink #efedea / #98959c / #7a777f
-    gold pastel #f8d488 (12.1:1) · gold mark #f0b95a (9.7:1) · deep #cf9435 (6.5:1)
+    gold pastel #f7c877 (12.1:1) · gold mark #edaa4b (9.7:1) · deep #c98a2c (6.5:1)
     dark-on-gold numeral 9.7:1
 
   Sample scenario (derived numbers computed from the price series in the script)
@@ -40,9 +40,9 @@
     --ink-2: #98959c;
     --ink-3: #7a777f;
 
-    --gold-hi: #f8d488;   /* pastel — text accent, glow */
-    --gold:    #f0b95a;   /* mark — liquid, bubbles, knobs */
-    --gold-lo: #cf9435;   /* deep — gradients only */
+    --gold-hi: #f7c877;   /* pastel — text accent, glow */
+    --gold:    #edaa4b;   /* mark — liquid, bubbles, knobs */
+    --gold-lo: #c98a2c;   /* deep — gradients only */
 
     --bubble:  #2f2e34;   /* neutral hour-bubbles */
 
@@ -108,7 +108,7 @@
   .brand .drop {
     width: 10px; height: 10px; border-radius: 50%;
     background: var(--gold);
-    box-shadow: 0 0 12px 2px rgba(240, 185, 90, 0.35);
+    box-shadow: 0 0 12px 2px rgba(237, 170, 75, 0.35);
   }
   .brand .micro { color: var(--ink-2); }
 
@@ -129,23 +129,24 @@
   .switch[aria-checked="true"] .knob {
     transform: translateX(18px);
     background: var(--gold);
-    box-shadow: 0 0 10px rgba(240, 185, 90, 0.55);
+    box-shadow: 0 0 10px rgba(237, 170, 75, 0.55);
   }
 
   .context { text-align: center; padding: 2px 0 6px; }
   .context b { color: var(--ink-2); font-weight: 600; }
 
-  /* ── hero: sphere + ready ────────────────────────────────── */
+  /* ── hero: battery vessel + ready ────────────────────────── */
 
   .hero {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 44px;
-    padding: 30px 26px;
+    flex-wrap: wrap;
+    gap: 26px 48px;
+    padding: 30px 28px;
   }
-  .sphere { width: 200px; flex: none; filter: drop-shadow(0 10px 34px rgba(240, 185, 90, 0.13)); }
-  .sphere svg { display: block; width: 100%; height: auto; }
+  .vessel { flex: 1 1 320px; max-width: 470px; filter: drop-shadow(0 10px 34px rgba(237, 170, 75, 0.12)); }
+  .vessel svg { display: block; width: 100%; height: auto; overflow: visible; }
 
   .ready { display: flex; flex-direction: column; gap: 6px; }
   .ready .when {
@@ -158,8 +159,8 @@
   }
   .ready .to { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
-  .wave-g { animation: slosh 9s linear infinite; }
-  @keyframes slosh { to { transform: translateX(-84px); } }
+  .wave-y { animation: slosh 7s linear infinite; }
+  @keyframes slosh { to { transform: translateY(-92px); } }
 
   /* ── tonight: bubble strand ──────────────────────────────── */
 
@@ -219,7 +220,7 @@
     font-variant-numeric: tabular-nums;
   }
   .pill dd small { font-size: 12px; font-weight: 400; color: var(--ink-3); margin-left: 3px; }
-  .pill.saved { background: rgba(240, 185, 90, 0.10); border-color: rgba(240, 185, 90, 0.18); }
+  .pill.saved { background: rgba(237, 170, 75, 0.10); border-color: rgba(237, 170, 75, 0.18); }
   .pill.saved dd { color: var(--gold-hi); }
 
   /* ── leave / session cards ───────────────────────────────── */
@@ -232,7 +233,7 @@
   .duo .foot-row { display: flex; align-items: center; margin-top: 2px; }
 
   .bubble-btn {
-    background: rgba(240, 185, 90, 0.13);
+    background: rgba(237, 170, 75, 0.13);
     color: var(--gold-hi);
     border-radius: 999px;
     padding: 9px 20px;
@@ -240,7 +241,7 @@
     font-weight: 500;
     transition: background 180ms ease;
   }
-  .bubble-btn:hover { background: rgba(240, 185, 90, 0.22); }
+  .bubble-btn:hover { background: rgba(237, 170, 75, 0.22); }
 
   /* ── footer ──────────────────────────────────────────────── */
 
@@ -250,6 +251,7 @@
   @media (max-width: 620px) {
     .page { padding: 16px 12px 36px; gap: 12px; }
     .hero { flex-direction: column; gap: 22px; text-align: center; }
+    .vessel { flex: 0 0 auto; width: 100%; }
     .ready { align-items: center; }
     .pill { flex-basis: 42%; padding: 15px 12px 13px; }
     .pill dd { font-size: 23px; }
@@ -276,9 +278,9 @@
   <p class="context micro">sun 23:12 &nbsp;·&nbsp; <b>model 3</b> &nbsp;·&nbsp; plugged in</p>
 
   <section class="card hero" aria-label="Battery and ready time">
-    <div class="sphere" role="img"
-         aria-label="Battery sphere at 55 percent, filling to the 80 percent target.">
-      <svg id="sphere" viewBox="0 0 210 210"></svg>
+    <div class="vessel" role="img"
+         aria-label="Battery at 55 percent. Charging planned up to the 80 percent target; minimum reserve 20 percent; car charge limit 90 percent.">
+      <svg id="vessel" viewBox="0 0 470 138"></svg>
     </div>
     <div class="ready">
       <span class="micro">ready by</span>
@@ -396,55 +398,96 @@
     return n;
   };
 
-  /* ── the battery sphere ─────────────────────────────────── */
+  /* ── the battery vessel (application-true SoC) ──────────── */
   (() => {
-    const svg = document.getElementById('sphere');
-    const C = 105, R = 88, D = 2 * R;
-    const topY = C - R, botY = C + R;
-    const fillY = botY - (SOC / 100) * D;
-    const tgtY = botY - (TARGET / 100) * D;
+    const svg = document.getElementById('vessel');
+    const MIN = 20, MAX = 90;                    // min reserve · car charge limit
+    const bx = 8, by = 30, bw = 424, bh = 78;    // vessel body
+    const ix0 = bx + 6, ix1 = bx + bw - 6;       // linear 0–100 scale
+    const xPct = p => ix0 + (p / 100) * (ix1 - ix0);
+    const midY = by + bh / 2;
+    const edge = xPct(SOC);
 
     make(svg, 'defs', {}).innerHTML =
-      `<clipPath id="glass"><circle cx="${C}" cy="${C}" r="${R - 3}"/></clipPath>
+      `<clipPath id="glass"><rect x="${bx + 3}" y="${by + 3}" width="${bw - 6}" height="${bh - 6}" rx="${(bh - 6) / 2}"/></clipPath>
        <linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
-         <stop offset="0" stop-color="#f0b95a"/>
-         <stop offset="1" stop-color="#cf9435"/>
+         <stop offset="0" stop-color="#edaa4b"/>
+         <stop offset="1" stop-color="#c98a2c"/>
        </linearGradient>`;
 
-    /* glass */
-    make(svg, 'circle', { cx: C, cy: C, r: R, fill: 'none', stroke: '#2f2e34', 'stroke-width': 2.5 });
+    /* battery terminal nub */
+    make(svg, 'rect', { x: bx + bw + 3, y: midY - 16, width: 13, height: 32, rx: 6.5, fill: '#2f2e34' });
 
-    /* liquid (clipped, gently sloshing) */
     const g = make(svg, 'g', { 'clip-path': 'url(#glass)' });
-    const wave = make(g, 'g', { class: 'wave-g' });
-    let d = `M -90 ${fillY}`;
-    for (let x = -90; x < 320; x += 84) d += ` q 21 -8 42 0 t 42 0`;
-    d += ` L 320 ${botY + 4} L -90 ${botY + 4} Z`;
+
+    /* vessel interior */
+    make(g, 'rect', { x: bx, y: by, width: bw, height: bh, fill: '#202023' });
+
+    /* sealed zone beyond the car's charge limit */
+    make(g, 'rect', { x: xPct(MAX), y: by, width: ix1 - xPct(MAX) + 20, height: bh, fill: 'rgba(0,0,0,0.22)' });
+    make(g, 'line', {
+      x1: xPct(MAX), y1: by + 4, x2: xPct(MAX), y2: by + bh - 4,
+      stroke: '#4a4950', 'stroke-width': 2, 'stroke-dasharray': '3 6', 'stroke-linecap': 'round'
+    });
+
+    /* planned zone: now → target, tinted with flow chevrons */
+    make(g, 'rect', { x: edge, y: by, width: xPct(TARGET) - edge, height: bh, fill: 'rgba(237, 170, 75, 0.13)' });
+    const chevX = (edge + xPct(TARGET)) / 2;
+    for (const dx of [-8, 6]) {
+      make(g, 'path', {
+        d: `M ${chevX + dx - 4} ${midY - 9} l 9 9 l -9 9`,
+        fill: 'none', stroke: '#edaa4b', 'stroke-width': 2.5,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.6
+      });
+    }
+
+    /* liquid with a gently sloshing right edge */
+    const wave = make(g, 'g', { class: 'wave-y' });
+    const wTop = by - 150;
+    const segs = Math.ceil((bh + 300) / 46);
+    let d = `M ${bx - 8} ${wTop} L ${edge} ${wTop} q 9 23 0 46`;
+    for (let i = 1; i < segs; i++) d += ` t 0 46`;
+    d += ` L ${bx - 8} ${wTop + segs * 46} Z`;
     make(wave, 'path', { d, fill: 'url(#liquid)' });
 
     /* tiny rising bubbles in the liquid */
-    make(g, 'circle', { cx: 78, cy: fillY + 42, r: 4, fill: '#f8d488', opacity: 0.5 });
-    make(g, 'circle', { cx: 124, cy: fillY + 64, r: 2.6, fill: '#f8d488', opacity: 0.4 });
-    make(g, 'circle', { cx: 100, cy: fillY + 22, r: 2.2, fill: '#f8d488', opacity: 0.55 });
+    make(g, 'circle', { cx: edge - 28, cy: midY + 14, r: 4, fill: '#f7c877', opacity: 0.5 });
+    make(g, 'circle', { cx: edge - 52, cy: midY - 12, r: 2.6, fill: '#f7c877', opacity: 0.4 });
+    make(g, 'circle', { cx: edge - 13, cy: midY - 2, r: 2.2, fill: '#f7c877', opacity: 0.55 });
 
     /* numeral stamped in the liquid */
     make(g, 'text', {
-      x: C, y: fillY + 62, 'text-anchor': 'middle',
-      fill: '#1b1b1d', 'font-size': 42, 'font-weight': 600, 'letter-spacing': '-0.02em'
+      x: (ix0 + edge) / 2 - 4, y: midY + 12, 'text-anchor': 'middle',
+      fill: '#1b1b1d', 'font-size': 34, 'font-weight': 600, 'letter-spacing': '-0.02em'
     }, SOC + '%');
 
-    /* target: dashed chord at 80 % */
-    const half = Math.sqrt(R * R - (tgtY - C) * (tgtY - C)) - 8;
-    make(svg, 'line', {
-      x1: C - half, y1: tgtY, x2: C + half, y2: tgtY,
-      stroke: '#98959c', 'stroke-width': 2, 'stroke-dasharray': '5 7', 'stroke-linecap': 'round'
+    /* min-reserve tick (inside the liquid, so dark) */
+    make(g, 'line', {
+      x1: xPct(MIN), y1: by + bh - 16, x2: xPct(MIN), y2: by + bh - 4,
+      stroke: 'rgba(27,27,29,0.5)', 'stroke-width': 2.5, 'stroke-linecap': 'round'
     });
 
-    /* glass highlight */
-    make(svg, 'ellipse', {
-      cx: 72, cy: 48, rx: 24, ry: 12, fill: '#ffffff', opacity: 0.06,
-      transform: 'rotate(-28 72 48)'
+    /* glass body + highlight */
+    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: bh / 2, fill: 'none', stroke: '#35343b', 'stroke-width': 2.5 });
+    make(svg, 'ellipse', { cx: bx + 62, cy: by + 13, rx: 34, ry: 6, fill: '#ffffff', opacity: 0.05 });
+
+    /* target line + labels */
+    make(svg, 'line', {
+      x1: xPct(TARGET), y1: by - 8, x2: xPct(TARGET), y2: by + bh + 8,
+      stroke: '#f7c877', 'stroke-width': 2, 'stroke-dasharray': '4 6', 'stroke-linecap': 'round'
     });
+    make(svg, 'text', {
+      x: xPct(TARGET), y: by - 15, 'text-anchor': 'middle',
+      fill: '#f7c877', 'font-size': 12, 'font-weight': 600, 'letter-spacing': '0.1em'
+    }, '80');
+    make(svg, 'text', {
+      x: xPct(MIN), y: by + bh + 24, 'text-anchor': 'middle',
+      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.12em'
+    }, 'MIN 20');
+    make(svg, 'text', {
+      x: xPct(MAX), y: by + bh + 24, 'text-anchor': 'middle',
+      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.12em'
+    }, 'MAX 90');
   })();
 
   /* ── the bubble strand (responsive, redrawn on resize) ───── */
@@ -477,12 +520,12 @@
       const chargeFull = hh === 3 || hh === 4;   // 03, 04
       const chargePart = hh === 5;               // 05 (half window)
       if (chargeFull || chargePart) {
-        make(svg, 'circle', { cx: x, cy: CY, r: r * 2.1, fill: '#f0b95a', opacity: 0.17, filter: 'url(#bglow)' });
+        make(svg, 'circle', { cx: x, cy: CY, r: r * 2.1, fill: '#edaa4b', opacity: 0.17, filter: 'url(#bglow)' });
       }
       if (chargeFull) {
-        make(svg, 'circle', { cx: x, cy: CY, r, fill: '#f0b95a' });
+        make(svg, 'circle', { cx: x, cy: CY, r, fill: '#edaa4b' });
       } else if (chargePart) {
-        make(svg, 'circle', { cx: x, cy: CY, r, fill: 'rgba(240,185,90,0.45)', stroke: '#f0b95a', 'stroke-width': 2 });
+        make(svg, 'circle', { cx: x, cy: CY, r, fill: 'rgba(237,170,75,0.45)', stroke: '#edaa4b', 'stroke-width': 2 });
       } else {
         make(svg, 'circle', { cx: x, cy: CY, r, fill: '#2f2e34', stroke: 'rgba(255,255,255,0.07)', 'stroke-width': 1 });
       }
@@ -502,7 +545,7 @@
     /* charging label over the gold cluster (03–05 → indices 6..8) */
     make(svg, 'text', {
       x: (xOf(6) + xOf(8)) / 2, y: 18, 'text-anchor': 'middle',
-      fill: '#f0b95a', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.14em'
+      fill: '#edaa4b', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.14em'
     }, 'CHARGING');
 
     /* leave: dashed gold ring on the 07:00 bubble */
@@ -510,11 +553,11 @@
     const iLv = 10;
     make(svg, 'circle', {
       cx: xOf(iLv), cy: CY, r: rOf(hours[iLv].p) + 5.5,
-      fill: 'none', stroke: '#f0b95a', 'stroke-width': 1.6, 'stroke-dasharray': '3 5', 'stroke-linecap': 'round'
+      fill: 'none', stroke: '#edaa4b', 'stroke-width': 1.6, 'stroke-dasharray': '3 5', 'stroke-linecap': 'round'
     });
     if (!compact) make(svg, 'text', {
       x: xOf(iLv), y: 18, 'text-anchor': 'middle',
-      fill: '#f8d488', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
+      fill: '#f7c877', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
     }, 'LEAVE');
 
     /* hour labels + min/max direct price labels */
