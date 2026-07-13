@@ -86,8 +86,8 @@ cold-starts. Guidelines:
 
 ## CI (`.github/workflows/ci.yml`)
 
-Two parallel jobs on PRs to `main` *and* pushes to `main` (post-merge
-breakage is visible), with in-progress PR runs cancelled on new pushes:
+Two parallel jobs on PRs to `main`, with in-progress runs cancelled when
+new commits are pushed to the same PR:
 
 1. **hassfest** — manifest validation.
 2. **pytest** — full suite minus `@system`, coverage gate **90%**.
