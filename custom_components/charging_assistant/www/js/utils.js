@@ -151,6 +151,27 @@ export function forecastAnchorMs(state) {
   return Date.now();
 }
 
+// ── HTML escaping ──────────────────────────────────────────────────────────
+
+/** Escape a string for use inside an HTML attribute (& " < >). */
+export function escapeAttr(v) {
+  if (v == null) return '';
+  return String(v)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/** Escape a string for use as HTML text content (& < >). */
+export function escapeHtml(v) {
+  if (v == null) return '';
+  return String(v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 // ── Math ───────────────────────────────────────────────────────────────────
 
 /**

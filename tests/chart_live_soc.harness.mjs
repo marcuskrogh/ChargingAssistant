@@ -6,13 +6,11 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { assert } from './harness/assert.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const WWW = join(ROOT, 'custom_components/charging_assistant/www');
-
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
-}
 
 async function main() {
   const {

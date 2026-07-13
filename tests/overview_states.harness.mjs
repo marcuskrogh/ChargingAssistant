@@ -14,18 +14,11 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { assert, createContainer } from './harness/page-container.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const WWW = join(ROOT, 'custom_components/charging_assistant/www');
-
-function createContainer() {
-  return {
-    innerHTML: '',
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-    addEventListener() {},
-  };
-}
 
 const conn = {
   async getState() { return {}; },
@@ -33,10 +26,6 @@ const conn = {
   async sendCommand() { return {}; },
   async setDeparture() { return {}; },
 };
-
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
-}
 
 const DT = 1800;
 const HOUR = 3600 * 1000;

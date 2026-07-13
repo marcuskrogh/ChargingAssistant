@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.charging_assistant import schedule_engine
+from custom_components.charging_assistant.time_utils import floor_to_grid
 from tests.support.coordinator_fixtures import (
     HORIZON,
     MOCK_POWER,
@@ -726,17 +727,17 @@ def test_save_typed_schedules_round_trip_through_validate():
 
 def test_floor_to_grid_snaps_down_to_interval_boundary():
     off_grid = datetime(2024, 6, 15, 8, 7, 0, tzinfo=timezone.utc)
-    assert coordinator_mod._floor_to_grid(off_grid, 1800) == datetime(
+    assert floor_to_grid(off_grid, 1800) == datetime(
         2024, 6, 15, 8, 0, 0, tzinfo=timezone.utc
     )
 
     quarter_hour = datetime(2024, 6, 15, 8, 22, 0, tzinfo=timezone.utc)
-    assert coordinator_mod._floor_to_grid(quarter_hour, 900) == datetime(
+    assert floor_to_grid(quarter_hour, 900) == datetime(
         2024, 6, 15, 8, 15, 0, tzinfo=timezone.utc
     )
 
     # Already on-grid timestamps are returned unchanged.
-    assert coordinator_mod._floor_to_grid(NOW, 1800) == NOW
+    assert floor_to_grid(NOW, 1800) == NOW
 
 
 def test_compute_departure_constraints_uses_grid_start_not_raw_now():

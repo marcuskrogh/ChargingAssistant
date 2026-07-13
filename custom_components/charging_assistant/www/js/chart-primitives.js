@@ -2,6 +2,8 @@
  * chart-primitives.js — SVG chart building blocks and forecast helpers.
  */
 
+export { escapeAttr as escAttr } from './utils.js';
+
 /** Default unified-timeline width (viewBox units) when no container is measured. */
 export const CHART_BASE_W = 620;
 
@@ -96,17 +98,29 @@ export function createResponsiveTimeline(hostEl, buildHtml, {
 }
 
 /**
- * Paint a timeline (or other chart block) at the container's pixel width while
- * keeping the viewBox height fixed so axis text does not scale with width.
+ * Attach or refresh a responsive chart/timeline on `host`, reusing `ctrlRef`
+ * when the host element is unchanged.
  *
- * @param {Element|null|undefined} hostEl - element whose innerHTML is replaced
- * @param {(chartW: number) => string} buildHtml
+ * @param {Element|null|undefined} host
+ * @param {(chartW: number) => string} builder
+ * @param {object|null} ctrlRef - existing controller from a prior call
  * @param {{ minW?: number, reserveHeight?: number }} [opts]
- * @returns {() => void} disconnect (ResizeObserver / resize listener)
+ * @returns {object|null} controller (store for the next call)
  */
-export function paintResponsiveTimeline(hostEl, buildHtml, opts = {}) {
-  const ctrl = createResponsiveTimeline(hostEl, buildHtml, opts);
-  return () => ctrl.disconnect();
+export function wireResponsiveChart(host, builder, ctrlRef, opts = {}) {
+  if (!host) {
+    ctrlRef?.disconnect();
+    return null;
+  }
+  if (ctrlRef && ctrlRef._host === host) {
+    ctrlRef.setBuilder(builder);
+    ctrlRef.repaint();
+    return ctrlRef;
+  }
+  ctrlRef?.disconnect();
+  const ctrl = createResponsiveTimeline(host, builder, opts);
+  ctrl._host = host;
+  return ctrl;
 }
 
 /**
@@ -377,7 +391,3 @@ export function chartTimeLabel(ms) {
   return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-/** Escape a string for use inside an HTML attribute (aria-label). */
-export function escAttr(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}

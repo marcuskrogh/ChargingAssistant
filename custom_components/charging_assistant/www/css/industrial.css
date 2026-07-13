@@ -835,7 +835,6 @@
 .text-amber  { color: var(--status-amber); }
 .text-red    { color: var(--status-red); }
 .text-dim    { color: var(--text-dim); }
-.text-mono   { font-family: var(--font-mono); }
 
 .mono-value {
   font-family: var(--font-mono);
@@ -929,21 +928,6 @@
   letter-spacing: 0.06em;
   font-weight: 600;
 }
-
-.mt-0  { margin-top: 0; }
-.mt-8  { margin-top: 8px; }
-.mt-16 { margin-top: 16px; }
-.mt-24 { margin-top: 24px; }
-.mb-0  { margin-bottom: 0; }
-.mb-8  { margin-bottom: 8px; }
-.mb-16 { margin-bottom: 16px; }
-.mb-24 { margin-bottom: 24px; }
-
-.flex        { display: flex; }
-.flex-center { display: flex; align-items: center; justify-content: center; }
-.gap-8       { gap: 8px; }
-.gap-12      { gap: 12px; }
-.gap-16      { gap: 16px; }
 
 /* ── Reusable card name header ──────────────────────────────────────────── */
 
@@ -1713,11 +1697,6 @@
 
 /* ── Overview redesign (Tier 1–4) ───────────────────────────────────────── */
 
-/* Hero SoC value dim/stale + annotation */
-.ov-soc--stale {
-  color: var(--text-dim);
-}
-
 .ov-soc-note {
   font-size: 10px;
   font-weight: 600;
@@ -1793,15 +1772,6 @@
   width: 100%;
   display: block;
   overflow: visible;
-}
-
-/* Legacy single-SVG timeline (retained for QA previews) */
-.ov-timeline-svg {
-  width: 100%;
-  height: auto;
-  min-height: 200px;
-  display: block;
-  overflow: hidden;
 }
 
 .ov-sr-summary {
@@ -2216,31 +2186,12 @@
   align-items: center;
 }
 
-/* Optional hero+timeline desktop grid */
-.ov-top-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 16px;
-}
-
-@media (min-width: 1080px) {
-  .ov-top-grid {
-    grid-template-columns: minmax(320px, 420px) 1fr;
-  }
-}
-
 /* Reusable hints */
 .form-hint {
   font-size: 11px;
   color: var(--text-secondary);
   margin-top: 4px;
   line-height: 1.45;
-}
-
-.form-hint--field {
-  display: block;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .departure-inline__empty {
@@ -3012,11 +2963,6 @@
   margin-bottom: 24px;
 }
 
-.tuning-actions--footer {
-  margin-top: 20px;
-  margin-bottom: 0;
-}
-
 .tuning-actions__btn {
   min-width: 150px;
 }
@@ -3417,10 +3363,6 @@
   color: var(--accent);
   border-color: var(--accent);
   background: rgba(0, 212, 170, 0.08);
-}
-
-.stats-month-empty {
-  margin: 0;
 }
 
 .stats-section-label {

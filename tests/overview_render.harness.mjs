@@ -6,33 +6,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { assert, createContainer } from './harness/page-container.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const WWW = join(ROOT, 'custom_components/charging_assistant/www');
-
-function createContainer() {
-  const listeners = new Map();
-  return {
-    innerHTML: '',
-    querySelector() {
-      return null;
-    },
-    querySelectorAll() {
-      return [];
-    },
-    addEventListener(type, fn) {
-      const list = listeners.get(type) ?? [];
-      list.push(fn);
-      listeners.set(type, list);
-    },
-  };
-}
-
-function assert(condition, message) {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
 
 async function testOverviewRendersChargeWindowsWithCurrency() {
   const { renderOverview } = await import(

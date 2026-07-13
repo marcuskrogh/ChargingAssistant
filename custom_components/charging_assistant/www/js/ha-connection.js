@@ -207,4 +207,16 @@ export class HAConnection {
       return null;
     }
   }
+
+  async setSoc(socPct) {
+    return this.sendCommand('charging_assistant/set_soc', { soc_pct: socPct });
+  }
+
+  async forceCharge(durationMinutes = 60) {
+    return this.sendCommand('charging_assistant/force_charge', { duration_minutes: durationMinutes });
+  }
+
+  async cancelForceCharge() {
+    return this.sendCommand('charging_assistant/cancel_force_charge', {});
+  }
 }

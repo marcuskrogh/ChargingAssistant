@@ -9,6 +9,7 @@
 
 import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, forecastAnchorMs, showToast } from '../utils.js';
 import { buildSmartChargingControl, wireSmartChargingControl } from '../ui-smart-charging.js';
+import { buildCardNameHtml } from '../ui-card.js';
 import { buildTodayScheduleCard, wireTodayScheduleButtons } from '../overview-schedule-today.js';
 import {
   isOccurrenceEditOpen,
@@ -16,13 +17,9 @@ import {
 } from '../schedule-occurrence-edit.js';
 import { computeKpis } from '../kpi-engine.js';
 import { detectChargingBlocks, formatDayLabel } from '../charging-windows.js';
-import {
-  computePlanKpis,
-  computeDailySavings,
-  buildUnifiedTimeline,
-  cheapestWindowStartMs,
-  createResponsiveTimeline,
-} from '../chart-helpers.js';
+import { computePlanKpis, computeDailySavings, cheapestWindowStartMs } from '../plan-kpis.js';
+import { buildUnifiedTimeline } from '../unified-timeline.js';
+import { wireResponsiveChart } from '../chart-primitives.js';
 import { withPreservedScroll } from '../scroll-preserve.js';
 
 // ── Banners (Tier 0 — one strip only) ──────────────────────────────────────
@@ -571,17 +568,6 @@ function buildAnswerRow(state, kpis, plan) {
 
 // ── Hero answer block (Tier 1) ─────────────────────────────────────────────
 
-function buildCardNameHtml(title, action = '') {
-  return `
-    <div class="card-name">
-      <div class="card-name__row">
-        <span class="card-name__text">${title}</span>
-        ${action}
-      </div>
-      <div class="card-name__rule" aria-hidden="true"></div>
-    </div>`;
-}
-
 function buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) {
   const socPct    = Math.max(0, Math.min(100, soc));
   const minPct    = Math.min(100, Math.max(0, minSoc));
@@ -743,19 +729,11 @@ function buildOverviewSecondaryHtml(state, kpis, plan) {
 
 function wireOverviewTimeline(mainSlot, state, kpis, plan) {
   const host = mainSlot?.querySelector('.ov-timeline-host');
-  if (!host) return;
-
-  const builder = (chartW) => buildUnifiedTimeline(state, kpis, plan, { chartW });
-
-  if (overviewTimelineCtrl && overviewTimelineCtrl._host === host) {
-    overviewTimelineCtrl.setBuilder(builder);
-    overviewTimelineCtrl.repaint();
-    return;
-  }
-
-  overviewTimelineCtrl?.disconnect();
-  overviewTimelineCtrl = createResponsiveTimeline(host, builder);
-  overviewTimelineCtrl._host = host;
+  overviewTimelineCtrl = wireResponsiveChart(
+    host,
+    (chartW) => buildUnifiedTimeline(state, kpis, plan, { chartW }),
+    overviewTimelineCtrl,
+  );
 }
 
 function buildOverviewMainHtml(state, kpis, conn, plan) {
@@ -819,7 +797,7 @@ function wireOverviewInteractions(container, state, conn, refresh) {
       if (isNaN(soc) || soc < 0 || soc > 100) { showToast('Invalid SoC (0–100%)', 'error'); return; }
       setSocBtn.disabled = true; setSocBtn.textContent = 'Updating...';
       try {
-        await conn.sendCommand('charging_assistant/set_soc', { soc_pct: soc });
+        await conn.setSoc(soc);
         showToast(`SoC set to ${Math.round(soc)}%. Schedule updated.`);
         await refresh();
       } catch (e) {
@@ -837,10 +815,10 @@ function wireOverviewInteractions(container, state, conn, refresh) {
       forceChargeBtn.disabled = true; forceChargeBtn.textContent = '...';
       try {
         if (isActive) {
-          await conn.sendCommand('charging_assistant/cancel_force_charge', {});
+          await conn.cancelForceCharge();
           showToast(state.advisory_mode ? 'Advisory override cancelled.' : 'Force charge cancelled.');
         } else {
-          await conn.sendCommand('charging_assistant/force_charge', { duration_minutes: 60 });
+          await conn.forceCharge(60);
           showToast(state.advisory_mode ? 'Advisory schedule set to max power for 1h.' : 'Force charge activated for 1h.');
         }
         const sessionPanelOpen = sessionPanel?.style.display !== 'none';

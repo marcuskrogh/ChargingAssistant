@@ -59,6 +59,8 @@ function _ensureImportMap(version) {
         '../plan-kpis.js': tag('/js/plan-kpis.js'),
         '../timeline-constraints.js': tag('/js/timeline-constraints.js'),
         '../unified-timeline.js': tag('/js/unified-timeline.js'),
+        '../price-bar-chart.js': tag('/js/price-bar-chart.js'),
+        '../ui-card.js': tag('/js/ui-card.js'),
         '../utils.js': tag('/js/utils.js'),
         '../kpi-engine.js': tag('/js/kpi-engine.js'),
         '../panel-hash.js': tag('/js/panel-hash.js'),

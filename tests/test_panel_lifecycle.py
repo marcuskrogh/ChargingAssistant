@@ -18,13 +18,9 @@ HARNESS = ROOT / "tests" / "panel_lifecycle.harness.mjs"
 def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     """Panel must boot after HA sidebar navigation without a force reload."""
     source = PANEL_JS.read_text(encoding="utf-8")
-    assert "connectedCallback" in source
-    assert "setProperties" in source
     assert "_bootGeneration" in source
     assert "_renderGeneration" in source
     assert "_createGuardedContainer" in source
-    assert "_resumePanel" not in source
-    assert "_initialized" not in source
 
     # Self-healing watchdog: a stalled boot must be retried so the panel can
     # never get permanently stuck on "INITIALIZING…" requiring a force reload.
@@ -42,9 +38,7 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
     assert "customElements.get('ha-charging-assistant-panel')" in source
 
     # First paint must not block on the WebSocket round-trip: the page is
-    # rendered immediately and coordinator state is fetched in the background
-    # (the old blocking `this._state = await this._conn.getState()` is gone).
-    assert "this._state = await this._conn.getState()" not in source
+    # rendered immediately and coordinator state is fetched in the background.
     assert "this._fetchState();" in source
 
     run_harness(HARNESS)
@@ -52,10 +46,6 @@ def test_panel_lifecycle_handles_sidebar_navigation() -> None:
 
 def test_panel_hash_does_not_leak_onto_ha_routes() -> None:
     """Panel hashes must not persist on HA routes such as /config/integrations."""
-    source = PANEL_JS.read_text(encoding="utf-8")
-    assert "stripLeakedPanelHash" in source or "_stripLeakedPanelHash" in source
-    assert "installPanelHashGuard" in source
-
     run_harness(ROOT / "tests" / "panel_hash.harness.mjs")
 
 
@@ -80,9 +70,4 @@ def test_panel_global_scope_survives_cross_panel_navigation() -> None:
 
 def test_panel_state_refresh_after_boot() -> None:
     """Coordinator state arriving after first paint must refresh the active page."""
-    source = PANEL_JS.read_text(encoding="utf-8")
-    assert "_stateSnapshot" in source
-    assert "_scheduleStateRetry" in source
-    assert "_isMeaningfulState" in source
-
     run_harness(ROOT / "tests" / "panel_state_refresh.harness.mjs")

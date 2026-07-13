@@ -17,6 +17,7 @@ import {
   currencySymbol,
 } from '../utils.js';
 import { buildKpiCard } from '../ui-kpi.js';
+import { buildCardNameHtml } from '../ui-card.js';
 import { CHART_FONT, CHART_GRID_COLOR, CHART_TICK_COLOR } from '../chart-primitives.js';
 export const ROLLING_PERIOD_ORDER = [
   'last_24h',
@@ -48,19 +49,6 @@ const MONTH_SHORT_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
-function buildCardNameHtml(title, meta = '') {
-  const metaHtml = meta
-    ? `<span class="card-name__meta">${meta}</span>`
-    : '';
-  return `
-    <div class="card-name">
-      <div class="card-name__row">
-        <span class="card-name__text">${title}</span>
-        ${metaHtml}
-      </div>
-      <div class="card-name__rule" aria-hidden="true"></div>
-    </div>`;
-}
 function hoursToDuration(hours) {
   return formatDuration(Math.round((hours || 0) * 3600));
 }
@@ -221,7 +209,6 @@ export function buildMonthGridHtml({
           hasData ? 'stats-month-cell--has-data' : 'stats-month-cell--empty',
           isCurrent ? 'stats-month-cell--current' : '',
           isSelected ? 'stats-month-cell--selected' : '',
-          compareMode && hasData ? 'stats-month-cell--compareable' : '',
           isCompared ? 'stats-month-cell--compared' : '',
         ].filter(Boolean).join(' ');
         const checkmark = compareMode && hasData
@@ -918,9 +905,13 @@ export function renderStatistics(container, state, conn) {
     slot.innerHTML = buildCompareBarHtml(selection.compareMonths, selection.compareMode);
   }
   function buildUpdatedMeta() {
-    if (!statsData?.generated_at) return stale ? 'Data may be outdated' : '';
-    const base = `Updated ${formatTime(statsData.generated_at)}`;
-    return stale ? `${base} · refresh pending` : base;
+    let text = '';
+    if (!statsData?.generated_at) text = stale ? 'Data may be outdated' : '';
+    else {
+      const base = `Updated ${formatTime(statsData.generated_at)}`;
+      text = stale ? `${base} · refresh pending` : base;
+    }
+    return text ? `<span class="card-name__meta">${text}</span>` : '';
   }
   function updateRollingDetailCard() {
     const headerSlot = container.querySelector('[data-stats-rolling-detail-header]');
@@ -986,7 +977,7 @@ export function renderStatistics(container, state, conn) {
     }
     slot.innerHTML = `
       <div class="card card--named stats-comparison-card">
-        ${buildCardNameHtml('Period comparison', 'Rolling windows only')}
+        ${buildCardNameHtml('Period comparison', '<span class="card-name__meta">Rolling windows only</span>')}
         <div class="card-body stats-comparison-wrap" data-stats-comparison-wrap>
           <table class="schedule-table stats-comparison-table">
             <thead>

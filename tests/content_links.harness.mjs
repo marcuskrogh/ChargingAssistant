@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { assert } from './harness/assert.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PANEL_PATH = join(
   ROOT,
@@ -140,10 +142,6 @@ runPanelSource(globalThis.customElements, globalThis.HTMLElement, globalThis.doc
 const PanelClass = globalThis.customElements.get('ha-charging-assistant-panel');
 if (!PanelClass) {
   throw new Error('panel script must register ha-charging-assistant-panel');
-}
-
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
 }
 
 /** Build a fake click event on an anchor with the given href. */

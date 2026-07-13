@@ -5,6 +5,8 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { assert } from './harness/assert.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // showToast schedules a real 3s dismiss timer; capture it instead of letting
@@ -18,10 +20,6 @@ globalThis.setTimeout = (fn, ms) => {
 const { initToast, showToast } = await import(
   pathToFileURL(join(ROOT, 'custom_components/charging_assistant/www/js/utils.js')).href
 );
-
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
-}
 
 const shadowChildren = [];
 const shadowRoot = {

@@ -148,7 +148,6 @@ class EVChargingController:
             battery_model=model,
             prices=price_forecast,
             availability=avail_mask,
-            departure_step=30,
             target_soc=0.80,
         )
     """
@@ -172,7 +171,6 @@ class EVChargingController:
         battery_model,
         prices: Optional[List[float]],
         availability: Optional[List[bool]],
-        departure_step: Optional[int],
         target_soc: float,
         soc_min: Optional[float] = None,
         soc_max: Optional[float] = None,
@@ -194,16 +192,12 @@ class EVChargingController:
             Per-step charger availability mask (True = car connected + charging
             allowed).  If None, assumed always available.  Shorter lists are
             padded with the last value.
-        departure_step : int or None
-            Horizon step index at which departure occurs.  At this step the
-            SoC soft constraint activates.  None = no departure constraint.
-            Ignored when ``departure_constraints`` is provided.
         target_soc : float
-            Required SoC at departure [fraction, 0–1].  Used for legacy
-            single-constraint mode when ``departure_constraints`` is None.
+            Required SoC at departure [fraction, 0–1].  Used when
+            ``departure_constraints`` is None (default constraint at horizon end).
         departure_constraints : list of (int, float) or None
             Multiple soft SoC targets: ``(step_index, target_soc_fraction)``
-            pairs.  When set, replaces ``departure_step`` + ``target_soc``.
+            pairs.  When set, replaces the default end-of-horizon ``target_soc``.
         soc_min : float, optional
             Minimum allowed SoC throughout the horizon [fraction].
             Defaults to ``battery_model.soc_min``.
@@ -262,8 +256,6 @@ class EVChargingController:
 
         if departure_constraints is not None:
             effective_constraints = list(departure_constraints)
-        elif departure_step is not None:
-            effective_constraints = [(departure_step, float(target_soc))]
         else:
             effective_constraints = [(N, float(target_soc))]
 

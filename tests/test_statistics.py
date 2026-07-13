@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from custom_components.charging_assistant import statistics
+from custom_components.charging_assistant.statistics_store import empty_daily_bucket
 from tests.support.statistics_fixtures import make_daily_bucket
 
 accumulate_interval = statistics.accumulate_interval
@@ -17,7 +18,6 @@ local_date_str = statistics.local_date_str
 period_bounds = statistics.period_bounds
 rollup_history_for_period = statistics.rollup_history_for_period
 compute_period_stats = statistics.compute_period_stats
-empty_daily_bucket = statistics.empty_daily_bucket
 merge_daily_rollups = statistics.merge_daily_rollups
 rollup_history_to_daily = statistics.rollup_history_to_daily
 NOW = datetime(2024, 6, 15, 12, 0, 0, tzinfo=timezone.utc)

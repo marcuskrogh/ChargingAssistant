@@ -9,7 +9,8 @@ from homeassistant.components import websocket_api
 from homeassistant.util import dt as ha_dt
 import voluptuous as vol
 
-from .config_persistence import CONFIG_UPDATE_KEYS, persist_config_updates
+from .config_runtime import CONFIG_UPDATE_KEYS
+from .config_persistence import persist_config_updates
 from .const import CHARGER_TYPES, DEFAULT_TARGET_SOC, DOMAIN
 
 CoordinatorHandler = Callable[..., Union[Any, Awaitable[Any]]]

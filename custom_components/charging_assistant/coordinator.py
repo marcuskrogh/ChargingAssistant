@@ -19,7 +19,6 @@ from .config_persistence import persist_entry_fields
 from .config_runtime import apply_config_updates, build_config_snapshot, build_entity_io_kwargs
 from .const import (
     ATTR_CAR_CONNECTED,
-    ATTR_CHARGING_POWER,
     ATTR_OCP_STATUS,
     ATTR_OPTIMAL_POWER,
     ATTR_SESSION_COST,
@@ -110,28 +109,9 @@ from .schedule_engine import (
 )
 from .schedule_model import schedule_occurrences
 from .panel_state import build_panel_state
-from .time_utils import parse_iso_timestamp
+from .time_utils import floor_to_grid, parse_iso_timestamp
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _floor_to_grid(now: datetime, dt_s: float) -> datetime:
-    """Snap ``now`` down to the most recent fixed wall-clock grid boundary.
-
-    Anchored to local midnight so MPC horizon steps always land on 00:00,
-    00:15, 00:30, ... (or whole hours, depending on ``dt_s``) regardless of
-    when the update actually runs — e.g. right after a Home Assistant
-    restart that lands mid-interval. Electricity prices, departure windows
-    and availability windows all live on this same fixed grid.
-    """
-    if dt_s <= 0:
-        return now
-    local = now.astimezone()
-    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    elapsed = (local - midnight).total_seconds()
-    floored = elapsed - (elapsed % dt_s)
-    grid_local = midnight + timedelta(seconds=floored)
-    return grid_local.astimezone(now.tzinfo) if now.tzinfo else grid_local
 
 
 class ChargingAssistantCoordinator(DataUpdateCoordinator):
@@ -568,7 +548,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         # 00:30, ...) instead of "now", so prices, departures and the
         # published schedule always line up with real grid boundaries even
         # when this update fires off-grid (e.g. right after a restart).
-        grid_start = _floor_to_grid(now, dt_s)
+        grid_start = floor_to_grid(now, dt_s)
         elapsed_in_slot = max(0.0, (now - grid_start).total_seconds())
         first_step_seconds = dt_s - elapsed_in_slot
         if first_step_seconds <= 0.0 or first_step_seconds > dt_s:
@@ -624,7 +604,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     battery_model=self._battery,
                     prices=self._price_forecast,
                     availability=avail,
-                    departure_step=None,
                     target_soc=self._target_soc_pct / 100.0,
                     soc_min=self._min_soc_pct / 100.0,
                     soc_max=self._car_max_soc_pct / 100.0,
@@ -690,7 +669,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             ATTR_SOC: self._current_soc_pct,
             ATTR_CAR_CONNECTED: self._car_connected,
             ATTR_OPTIMAL_POWER: round(optimal_power_kw, 3),
-            ATTR_CHARGING_POWER: round(optimal_power_kw, 3),
             ATTR_SYSTEM_ENABLED: self._smart_charging_enabled,
             ATTR_SESSION_ENERGY: round(self._session_energy_kwh, 3),
             ATTR_SESSION_COST: round(self._session_cost, 4),
@@ -720,16 +698,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             current_soc_pct=self._current_soc_pct,
             manual_soc_pct=self._manual_soc_pct,
         )
-
-    def _is_car_reachable(self) -> bool:
-        return self._entities.is_car_reachable(
-            manual_soc_pct=self._manual_soc_pct,
-            stale_seconds=float(self._car_telemetry_stale_seconds),
-        )
-
-    @property
-    def car_telemetry_link_sensor(self) -> str:
-        return self._car_telemetry_link_sensor
 
     def _read_car_connected(self) -> bool:
         return self._entities.read_car_connected(last_known=self._car_connected)

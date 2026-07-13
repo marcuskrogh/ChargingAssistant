@@ -177,7 +177,6 @@ PANEL_VERSION = "35"   # bump on every frontend change
 # Sensor attribute / state keys
 # ---------------------------------------------------------------------------
 ATTR_SOC = "soc"
-ATTR_CHARGING_POWER = "charging_power"
 ATTR_OPTIMAL_POWER = "optimal_power"
 ATTR_SESSION_ENERGY = "session_energy"
 ATTR_SESSION_COST = "session_cost"

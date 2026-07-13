@@ -6,10 +6,9 @@ from typing import Any, Dict
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .config_runtime import CONFIG_UPDATE_KEYS, UPDATE_CONFIG_CONF_MAP
+from .config_runtime import UPDATE_CONFIG_CONF_MAP
 
 __all__ = (
-    "CONFIG_UPDATE_KEYS",
     "UPDATE_CONFIG_CONF_MAP",
     "persist_config_updates",
     "persist_entry_fields",

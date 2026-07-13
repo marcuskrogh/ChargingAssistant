@@ -3,6 +3,12 @@
  */
 
 import { chartTimeLabel } from './chart-primitives.js';
+import { dateStrFromDate } from './utils.js';
+
+export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const DAY_FULL = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+];
 
 /**
  * Map JS Date weekday (Sun=0) to schedule day index (Mon=0 … Sun=6).
@@ -26,12 +32,9 @@ export function combineDateAndTime(date, hhmm) {
   return d.getTime();
 }
 
-function _dateStrFromDay(day) {
-  return [
-    day.getFullYear(),
-    String(day.getMonth() + 1).padStart(2, '0'),
-    String(day.getDate()).padStart(2, '0'),
-  ].join('-');
+export function getScheduleOverride(scheduleId, dateStr, overrides) {
+  if (!scheduleId || !Array.isArray(overrides)) return null;
+  return overrides.find((o) => o.schedule_id === scheduleId && o.date === dateStr) || null;
 }
 
 function _scheduleId(sch) {
@@ -46,11 +49,6 @@ function _isOccurrenceSkipped(scheduleId, dateStr, globalSkipDates, scheduleSkip
     return true;
   }
   return false;
-}
-
-function _getScheduleOverride(scheduleId, dateStr, overrides) {
-  if (!scheduleId || !Array.isArray(overrides)) return null;
-  return overrides.find((o) => o.schedule_id === scheduleId && o.date === dateStr) || null;
 }
 
 function _overrideField(override, key, fallback) {
@@ -109,7 +107,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
 
   for (let dayMs = dayStart.getTime(); dayMs <= domainEndMs; dayMs += DAY_MS) {
     const day = new Date(dayMs);
-    const dateStr = _dateStrFromDay(day);
+    const dateStr = dateStrFromDate(day);
     const weekday = scheduleDayIndex(day);
 
     for (const sch of schedules) {
@@ -117,7 +115,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
       const scheduleId = _scheduleId(sch);
       if (_isOccurrenceSkipped(scheduleId, dateStr, globalSkipDates, scheduleSkips)) continue;
 
-      const override = _getScheduleOverride(scheduleId, dateStr, scheduleOverrides);
+      const override = getScheduleOverride(scheduleId, dateStr, scheduleOverrides);
       const schedType = sch.type;
       const isLegacy = !schedType;
 
@@ -187,7 +185,7 @@ export function computeTimelineConstraints(state, domainStartMs, domainEndMs) {
           let depMs = sch.datetime ? Date.parse(sch.datetime) : NaN;
           if (!isNaN(depMs)) {
             const depDay = new Date(depMs);
-            if (_dateStrFromDay(depDay) !== dateStr) continue;
+            if (dateStrFromDate(depDay) !== dateStr) continue;
             if (override?.time) {
               depMs = combineDateAndTime(day, override.time);
             }

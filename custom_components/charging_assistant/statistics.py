@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from .statistics_store import empty_daily_bucket
+from .statistics_store import combine_rollup_buckets, empty_daily_bucket, rollup_bucket_has_activity
 from .time_utils import parse_iso_timestamp
 
 ROLLING_PERIOD_KEYS = (
@@ -62,11 +62,11 @@ def _prorate_daily_bucket(bucket: Dict[str, Any], fraction: float) -> Dict[str, 
     are not inflated to a full count for tiny overlaps.
     """
     if fraction <= 0:
-        return _combine_buckets([])
+        return combine_rollup_buckets([])
     if fraction >= 1.0:
-        return _combine_buckets([bucket])
+        return combine_rollup_buckets([bucket])
 
-    prorated = _combine_buckets([])
+    prorated = combine_rollup_buckets([])
     prorated["charging_energy_kwh"] = float(bucket.get("charging_energy_kwh", 0.0)) * fraction
     prorated["charging_cost"] = float(bucket.get("charging_cost", 0.0)) * fraction
     prorated["price_sum"] = float(bucket.get("price_sum", 0.0)) * fraction
@@ -82,11 +82,6 @@ def _prorate_daily_bucket(bucket: Dict[str, Any], fraction: float) -> Dict[str, 
     prorated["price_min"] = bucket.get("price_min")
     prorated["price_max"] = bucket.get("price_max")
     return prorated
-
-
-def parse_ts(value: Any) -> Optional[datetime]:
-    """Parse an ISO timestamp, coercing naive values to UTC."""
-    return parse_iso_timestamp(value)
 
 
 def local_date_str(dt: datetime) -> str:
@@ -164,7 +159,7 @@ def rollup_history_to_daily(
     for point in history:
         if not isinstance(point, dict):
             continue
-        ts = parse_ts(point.get("t"))
+        ts = parse_iso_timestamp(point.get("t"))
         if ts is None:
             continue
         date_str = local_date_str(ts)
@@ -173,7 +168,7 @@ def rollup_history_to_daily(
             continue
 
         dt_h = interval_hours(
-            parse_ts(prev.get("t")) if prev else None,
+            parse_iso_timestamp(prev.get("t")) if prev else None,
             ts,
             default_dt_s,
         )
@@ -239,42 +234,6 @@ def _empty_period_stats(
     }
 
 
-def _combine_buckets(buckets: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Sum multiple daily buckets into one aggregate."""
-    totals = {
-        "charging_energy_kwh": 0.0,
-        "charging_cost": 0.0,
-        "price_sum": 0.0,
-        "price_samples": 0,
-        "charging_price_sum": 0.0,
-        "charging_price_samples": 0,
-        "charging_hours": 0.0,
-        "connected_hours": 0.0,
-        "max_power_kw": 0.0,
-        "charging_sessions": 0,
-        "price_min": None,
-        "price_max": None,
-    }
-    for bucket in buckets:
-        totals["charging_energy_kwh"] += float(bucket.get("charging_energy_kwh", 0.0))
-        totals["charging_cost"] += float(bucket.get("charging_cost", 0.0))
-        totals["price_sum"] += float(bucket.get("price_sum", 0.0))
-        totals["price_samples"] += int(bucket.get("price_samples", 0))
-        totals["charging_price_sum"] += float(bucket.get("charging_price_sum", 0.0))
-        totals["charging_price_samples"] += int(bucket.get("charging_price_samples", 0))
-        totals["charging_hours"] += float(bucket.get("charging_hours", 0.0))
-        totals["connected_hours"] += float(bucket.get("connected_hours", 0.0))
-        totals["max_power_kw"] = max(totals["max_power_kw"], float(bucket.get("max_power_kw", 0.0)))
-        totals["charging_sessions"] += int(bucket.get("charging_sessions", 0))
-        bmin = bucket.get("price_min")
-        bmax = bucket.get("price_max")
-        if bmin is not None:
-            totals["price_min"] = bmin if totals["price_min"] is None else min(float(totals["price_min"]), float(bmin))
-        if bmax is not None:
-            totals["price_max"] = bmax if totals["price_max"] is None else max(float(totals["price_max"]), float(bmax))
-    return totals
-
-
 def _finalize_period_stats(
     period: str,
     start: datetime,
@@ -330,20 +289,20 @@ def rollup_history_for_period(
     """Aggregate history points that fall within [start, end)."""
     filtered: List[Dict[str, Any]] = []
     for point in history:
-        ts = parse_ts(point.get("t"))
+        ts = parse_iso_timestamp(point.get("t"))
         if ts is None:
             continue
         if start <= ts < end:
             filtered.append(point)
 
     if not filtered:
-        return _combine_buckets([])
+        return combine_rollup_buckets([])
 
     # Seed with the point immediately before the window so the first interval
     # duration is measured correctly.
     seed: Optional[Dict[str, Any]] = None
     for point in history:
-        ts = parse_ts(point.get("t"))
+        ts = parse_iso_timestamp(point.get("t"))
         if ts is not None and ts < start:
             seed = point
 
@@ -353,7 +312,7 @@ def rollup_history_for_period(
         charge_efficiency=charge_efficiency,
         default_dt_s=default_dt_s,
     )
-    return _combine_buckets(list(daily.values()))
+    return combine_rollup_buckets(list(daily.values()))
 
 
 def month_key(year: int, month: int) -> str:
@@ -417,8 +376,8 @@ def _history_overlaps_window(
     window_start: datetime,
     window_end: datetime,
 ) -> bool:
-    history_start = parse_ts(history[0].get("t")) if history else None
-    history_end = parse_ts(history[-1].get("t")) if history else None
+    history_start = parse_iso_timestamp(history[0].get("t")) if history else None
+    history_end = parse_iso_timestamp(history[-1].get("t")) if history else None
     return (
         history_start is not None
         and history_end is not None
@@ -462,7 +421,7 @@ def _aggregate_window(
         return None
 
     if date_str in daily_rollups:
-        return _combine_buckets([daily_rollups[date_str]])
+        return combine_rollup_buckets([daily_rollups[date_str]])
 
     if has_history:
         return rollup_history_for_period(
@@ -488,7 +447,7 @@ def compute_stats_for_range(
     default_dt_s: float,
 ) -> Dict[str, Any]:
     """Compute statistics for an arbitrary [start, end) window."""
-    totals = _combine_buckets([])
+    totals = combine_rollup_buckets([])
     today_str = local_date_str(now)
     tz = now.astimezone().tzinfo
 
@@ -512,7 +471,7 @@ def compute_stats_for_range(
         )
         if day_totals is None:
             continue
-        totals = _combine_buckets([totals, day_totals])
+        totals = combine_rollup_buckets([totals, day_totals])
 
     stats = _finalize_period_stats(period_key, start, end, totals, label=label)
     return stats
@@ -542,14 +501,6 @@ def compute_period_stats(
     )
 
 
-def _month_has_activity(bucket: Dict[str, Any]) -> bool:
-    return (
-        float(bucket.get("charging_energy_kwh", 0.0)) > 0.0001
-        or float(bucket.get("connected_hours", 0.0)) > 0.0001
-        or int(bucket.get("charging_sessions", 0)) > 0
-    )
-
-
 def list_available_months(
     daily_rollups: Dict[str, Dict[str, Any]],
     *,
@@ -558,12 +509,12 @@ def list_available_months(
     """Return YYYY-MM keys for months that have persisted charging activity."""
     months: set[str] = set()
     for date_str, bucket in daily_rollups.items():
-        if not _month_has_activity(bucket):
+        if not rollup_bucket_has_activity(bucket):
             continue
         months.add(date_str[:7])
 
     today = local_date_str(now)
-    if today in daily_rollups and _month_has_activity(daily_rollups[today]):
+    if today in daily_rollups and rollup_bucket_has_activity(daily_rollups[today]):
         months.add(today[:7])
 
     return sorted(months, reverse=True)
@@ -615,7 +566,7 @@ def monthly_bucket_to_period_stats(
     local_now = now.astimezone()
     if start.year == local_now.year and start.month == local_now.month:
         end = local_now
-    totals = _combine_buckets([bucket])
+    totals = combine_rollup_buckets([bucket])
     return _finalize_period_stats(
         month,
         start,
@@ -627,7 +578,7 @@ def monthly_bucket_to_period_stats(
 
 def list_years_from_monthly(monthly_rollups: Dict[str, Dict[str, Any]]) -> List[int]:
     """Return years with any monthly data, newest first."""
-    years = {int(key[:4]) for key in monthly_rollups if _month_has_activity(monthly_rollups[key])}
+    years = {int(key[:4]) for key in monthly_rollups if rollup_bucket_has_activity(monthly_rollups[key])}
     return sorted(years, reverse=True)
 
 
@@ -645,7 +596,7 @@ def build_months_by_year(
         for month_num in range(1, 13):
             month = month_key(year, month_num)
             bucket = monthly_rollups.get(month)
-            if bucket is not None and _month_has_activity(bucket):
+            if bucket is not None and rollup_bucket_has_activity(bucket):
                 result[year_key][month] = monthly_bucket_to_period_stats(
                     month, bucket, now=now,
                 )
@@ -724,7 +675,7 @@ def compute_month_comparison(
     stats: Dict[str, Dict[str, Any]] = {}
     for month in sorted_months:
         bucket = monthly_rollups.get(month)
-        if bucket is not None and _month_has_activity(bucket):
+        if bucket is not None and rollup_bucket_has_activity(bucket):
             month_stats = monthly_bucket_to_period_stats(month, bucket, now=now)
         else:
             year, month_num = parse_month_key(month)
@@ -781,7 +732,7 @@ def estimate_daily_savings(
     dt_hours = dt_seconds / 3600.0
     dt_ms = dt_seconds * 1000.0
 
-    anchor = parse_ts(plan_start) if plan_start else None
+    anchor = parse_iso_timestamp(plan_start) if plan_start else None
     anchor_ms = anchor.timestamp() * 1000.0 if anchor is not None else now.timestamp() * 1000.0
 
     local_now = now.astimezone()

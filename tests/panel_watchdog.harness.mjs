@@ -20,6 +20,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { assert as sharedAssert } from './harness/assert.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WWW = join(ROOT, 'custom_components/charging_assistant/www');
 
@@ -161,7 +163,14 @@ const scheduleConn = {
 };
 
 function mount() { const el = new Panel(); el.setProperties({ panel: {}, hass, narrow: false }); el._connectedFlag = true; el.connectedCallback(); return el; }
-function assert(cond, msg) { if (!cond) { console.error('FAIL:', msg); process.exit(1); } }
+function assert(cond, msg) {
+  try {
+    sharedAssert(cond, msg);
+  } catch {
+    console.error('FAIL:', msg);
+    process.exit(1);
+  }
+}
 
 async function main() {
   // Scenario 1: first router import stalls -> watchdog retries -> renders.
