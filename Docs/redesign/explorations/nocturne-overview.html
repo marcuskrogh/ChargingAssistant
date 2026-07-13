@@ -1,0 +1,771 @@
+<!--
+  NOCTURNE — Charging Assistant overview, design exploration
+  ===========================================================
+  A deliberate counter-proposal to the industrial teal design system.
+
+  Concept
+    The assistant does its work while you sleep. The page therefore reads
+    like a quiet night, not a control room: it answers in one calm sentence,
+    shows one soft dusk-to-dawn timeline, and demotes every number that is
+    not the answer to a whisper.
+
+  What is deliberately different from industrial.css
+    - warm plum-charcoal ground (#1e1c24) instead of blue-slate (#1a1d23)
+    - dusty pastels (sage / lavender / apricot / rose) instead of neon teal
+    - a humanist serif answer-sentence instead of mono KPI grids
+    - hairline-separated open sections instead of bordered card-soup
+    - one ambient "night ribbon" instead of layered technical charts
+    - committed dark theme: this is a nocturne, by design
+
+  Tokens (two tiers, validated)
+    marks  : sage #66a055 · lavender #8977c8 · apricot #bf8149 · rose #bd6270
+             (passes OKLCH band, chroma floor, CVD >= 12, contrast >= 3:1
+              on #1e1c24 via dataviz validate_palette.js)
+    washes : sage #a7c4a0 · lavender #b5a8dc · apricot #e2b58e · rose #d9a1a7
+             (low-opacity fills + text accents only, never series identity)
+
+  Sample scenario (all derived numbers computed from the price series below)
+    Sunday 23:12 · Tesla Model 3 · plugged in · 55% -> 80% target
+    plan: 03:00-05:30 at 3.6 kW = 9.0 kWh in the night's cheapest stretch
+-->
+<title>Nocturne — Charging Assistant overview exploration</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: dark;
+
+    /* ground */
+    --night:        #1e1c24;
+    --night-raised: #26232e;
+    --night-lift:   #2c2937;
+    --hairline:     rgba(236, 233, 244, 0.09);
+
+    /* ink */
+    --ink:       #eceae6;
+    --ink-soft:  #aaa4b4;
+    --ink-mute:  #746e82;
+
+    /* dusty pastels — wash tier (fills at low opacity, text accents) */
+    --sage:     #a7c4a0;
+    --lavender: #b5a8dc;
+    --apricot:  #e2b58e;
+    --rose:     #d9a1a7;
+
+    /* mark tier (chart identity — validated on --night) */
+    --sage-mark:     #66a055;
+    --lavender-mark: #8977c8;
+    --apricot-mark:  #bf8149;
+    --rose-mark:     #bd6270;
+
+    --serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
+    --sans: 'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+    --ease: 220ms ease;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { background: var(--night); }
+
+  body {
+    background:
+      radial-gradient(120% 55% at 50% -10%, rgba(181, 168, 220, 0.07), transparent 60%),
+      var(--night);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  .page {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 28px 28px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 56px;
+  }
+
+  a { color: var(--lavender); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--lavender);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* ── top row ──────────────────────────────────────────────── */
+
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    letter-spacing: 0.01em;
+    color: var(--ink-soft);
+  }
+
+  .brand .moon {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    box-shadow:
+      inset 5px -4px 0 0 var(--apricot),
+      0 0 12px rgba(226, 181, 142, 0.22);
+    transform: rotate(15deg);
+    flex: none;
+  }
+
+  .quiet-nav {
+    display: flex;
+    gap: 18px;
+    font-size: 13px;
+    color: var(--ink-mute);
+    margin-right: auto;
+  }
+  .quiet-nav a { color: var(--ink-mute); }
+  .quiet-nav a[aria-current] { color: var(--ink); }
+  .quiet-nav a:hover { color: var(--ink-soft); text-decoration: none; }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    color: var(--ink-soft);
+    padding: 7px 14px 7px 10px;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    transition: border-color var(--ease), color var(--ease);
+  }
+  .toggle .dot {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    background: var(--sage);
+    box-shadow: 0 0 10px rgba(167, 196, 160, 0.55);
+    transition: background var(--ease), box-shadow var(--ease);
+  }
+  .toggle strong { color: var(--sage); font-weight: 600; }
+  .toggle[aria-pressed="false"] .dot { background: var(--ink-mute); box-shadow: none; }
+  .toggle[aria-pressed="false"] strong { color: var(--ink-mute); }
+
+  /* ── hero: the answer ─────────────────────────────────────── */
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .eyebrow {
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+  }
+  .eyebrow b { color: var(--ink-soft); font-weight: 500; }
+
+  .answer {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: clamp(38px, 6.4vw, 58px);
+    line-height: 1.12;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+    max-width: 17ch;
+  }
+  .answer em {
+    font-style: italic;
+    color: var(--sage);
+  }
+
+  .answer-sub {
+    font-size: 16.5px;
+    color: var(--ink-soft);
+    max-width: 56ch;
+  }
+  .answer-sub strong { color: var(--ink); font-weight: 500; }
+  .answer-sub .save { color: var(--sage); font-weight: 500; }
+
+  /* battery capsule */
+
+  .battery { margin-top: 14px; max-width: 560px; }
+
+  .battery-track {
+    position: relative;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--night-lift);
+    overflow: visible;
+  }
+  .battery-fill {
+    position: absolute; inset: 0 auto 0 0;
+    width: 55%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(167, 196, 160, 0.35), var(--sage));
+  }
+  .battery-plan {
+    position: absolute; top: 0; bottom: 0;
+    left: 55%; width: 25%;
+    background: repeating-linear-gradient(
+      -60deg,
+      rgba(167, 196, 160, 0.28) 0 3px,
+      transparent 3px 8px
+    );
+    border-radius: 0 999px 999px 0;
+  }
+  .battery-mark {
+    position: absolute; top: -4px; bottom: -4px;
+    width: 2px; border-radius: 2px;
+  }
+  .battery-mark.min { left: 20%; background: rgba(217, 161, 167, 0.55); }
+  .battery-mark.target { left: 80%; background: var(--sage); }
+
+  .battery-labels {
+    position: relative;
+    height: 20px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: var(--ink-mute);
+  }
+  .battery-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .battery-labels .now-label { left: 55%; color: var(--ink); font-weight: 600; }
+  .battery-labels .min-label { left: 20%; }
+  .battery-labels .target-label { left: 80%; color: var(--sage); }
+
+  /* ── night ribbon ─────────────────────────────────────────── */
+
+  .ribbon-head {
+    display: flex;
+    align-items: baseline;
+    gap: 18px;
+    margin-bottom: 6px;
+  }
+  .ribbon-head h2 {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-style: italic;
+    font-size: 24px;
+    color: var(--ink);
+  }
+  .ribbon-head .whisper { font-size: 13px; color: var(--ink-mute); }
+
+  .legend {
+    margin-left: auto;
+    display: flex;
+    gap: 16px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { flex: none; }
+  .legend .swatch-price { width: 16px; height: 0; border-top: 2px solid var(--lavender-mark); border-radius: 2px; }
+  .legend .swatch-charge { width: 14px; height: 10px; border-radius: 4px; background: rgba(167, 196, 160, 0.28); border: 1px solid var(--sage-mark); }
+
+  .ribbon-wrap { position: relative; }
+  .ribbon-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--night-lift);
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--ink-soft);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transition: opacity 120ms ease;
+    white-space: nowrap;
+    z-index: 3;
+  }
+  .tooltip b { color: var(--ink); font-weight: 600; }
+  .tooltip .t-charge { color: var(--sage); }
+
+  .ribbon-data { margin-top: 10px; font-size: 12.5px; color: var(--ink-mute); }
+  .ribbon-data summary { cursor: pointer; width: max-content; }
+  .ribbon-data summary:hover { color: var(--ink-soft); }
+  .ribbon-data table {
+    margin-top: 10px;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .ribbon-data th, .ribbon-data td {
+    text-align: left;
+    padding: 3px 18px 3px 0;
+    font-weight: 400;
+    color: var(--ink-soft);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .ribbon-data th { color: var(--ink-mute); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+
+  /* ── quiet stats ──────────────────────────────────────────── */
+
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .stat {
+    flex: 1 1 150px;
+    padding: 20px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .stat + .stat { border-left: 1px solid var(--hairline); }
+  .stat dt {
+    font-size: 11.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+  }
+  .stat dd {
+    font-size: 21px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .stat dd small { font-size: 13px; font-weight: 400; color: var(--ink-mute); margin-left: 2px; }
+  .stat.saving dd { color: var(--sage); }
+
+  /* ── whisper panels ───────────────────────────────────────── */
+
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .panel {
+    background: var(--night-raised);
+    border-radius: 22px;
+    padding: 24px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .panel h3 {
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    display: flex;
+    align-items: baseline;
+  }
+  .panel h3 .action {
+    margin-left: auto;
+    font-size: 12.5px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--lavender);
+    padding: 2px 4px;
+  }
+  .panel h3 .action:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  .panel .lead {
+    font-family: var(--serif);
+    font-size: 25px;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+  .panel .lead .soft { color: var(--ink-mute); }
+  .panel .note { font-size: 13px; color: var(--ink-mute); }
+  .panel .note .ok { color: var(--sage); }
+  .panel .note .warn { color: var(--apricot); }
+
+  .panel .row {
+    display: flex;
+    gap: 26px;
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .panel .row div { display: flex; flex-direction: column; gap: 2px; }
+  .panel .row dt { font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-mute); }
+  .panel .row dd { font-size: 17px; color: var(--ink); }
+
+  .ghost-btn {
+    align-self: flex-start;
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--apricot);
+    border: 1px solid rgba(226, 181, 142, 0.35);
+    border-radius: 999px;
+    padding: 7px 16px;
+    transition: background var(--ease), border-color var(--ease);
+  }
+  .ghost-btn:hover { background: rgba(226, 181, 142, 0.08); border-color: rgba(226, 181, 142, 0.6); }
+  .ghost-btn small { color: var(--ink-mute); margin-left: 6px; }
+
+  /* ── footer ───────────────────────────────────────────────── */
+
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+    align-items: baseline;
+    font-size: 13px;
+    color: var(--ink-mute);
+  }
+  .foot .grow { margin-right: auto; }
+
+  @media (max-width: 640px) {
+    .page { padding: 20px 18px 48px; gap: 44px; }
+    .quiet-nav { display: none; }
+    .panels { grid-template-columns: 1fr; }
+    .stat { padding: 16px 18px; }
+    .legend { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+
+<div class="page">
+
+  <header class="top">
+    <div class="brand"><span class="moon" aria-hidden="true"></span>charging assistant</div>
+    <nav class="quiet-nav" aria-label="Pages">
+      <a href="#" aria-current="page">overview</a>
+      <a href="#">schedule</a>
+      <a href="#">prices</a>
+      <a href="#">statistics</a>
+      <a href="#">settings</a>
+    </nav>
+    <button class="toggle" id="smart-toggle" aria-pressed="true">
+      <span class="dot" aria-hidden="true"></span>
+      smart charging&nbsp;<strong id="toggle-state">on</strong>
+    </button>
+  </header>
+
+  <section class="hero" aria-label="Charging status">
+    <p class="eyebrow">Sunday 23:12 &nbsp;·&nbsp; <b>Tesla Model 3</b> &nbsp;·&nbsp; plugged in</p>
+    <h1 class="answer">Ready by <em>05:30</em> tomorrow.</h1>
+    <p class="answer-sub">
+      Charging is planned for <strong>03:00&ndash;05:30</strong>, the cheapest stretch of the
+      night &mdash; about <strong id="hero-cost">0.67&nbsp;kr</strong> for the 9.0&nbsp;kWh you need,
+      <span class="save" id="hero-saving">2.39&nbsp;kr less</span> than charging right now.
+    </p>
+
+    <div class="battery" role="img"
+         aria-label="Battery at 55 percent now, charging planned up to the 80 percent target; minimum reserve 20 percent.">
+      <div class="battery-track">
+        <div class="battery-fill"></div>
+        <div class="battery-plan"></div>
+        <div class="battery-mark min"></div>
+        <div class="battery-mark target"></div>
+      </div>
+      <div class="battery-labels" aria-hidden="true">
+        <span class="min-label">20</span>
+        <span class="now-label">55% now</span>
+        <span class="target-label">80 target</span>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Tonight's plan">
+    <div class="ribbon-head">
+      <h2>tonight</h2>
+      <span class="whisper">dusk to dawn, 21:00&ndash;09:00</span>
+      <div class="legend" aria-hidden="true">
+        <span><i class="swatch-price"></i>price</span>
+        <span><i class="swatch-charge"></i>charging</span>
+      </div>
+    </div>
+
+    <div class="ribbon-wrap" id="ribbon-wrap">
+      <svg id="ribbon" viewBox="0 0 960 240" role="img"
+           aria-label="Timeline from 21:00 tonight to 09:00 tomorrow. Electricity price falls through the night to a low of 0.06 kroner per kilowatt hour around 04:00, then rises toward the morning. The charging window from 03:00 to 05:30 sits in the cheapest hours. Now is 23:12; departure is at 07:30."></svg>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+    <p class="sr-only" id="ribbon-summary"></p>
+
+    <details class="ribbon-data">
+      <summary>view as numbers</summary>
+      <table id="price-table">
+        <thead><tr><th scope="col">time</th><th scope="col">price kr/kWh</th><th scope="col">plan</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </details>
+  </section>
+
+  <dl class="stats" aria-label="Key figures">
+    <div class="stat">
+      <dt>est. cost tonight</dt>
+      <dd id="stat-cost">0.67 <small>kr</small></dd>
+    </div>
+    <div class="stat saving">
+      <dt>saving vs now</dt>
+      <dd id="stat-saving">2.39 <small>kr</small></dd>
+    </div>
+    <div class="stat">
+      <dt>price now</dt>
+      <dd id="stat-price">0.34 <small>kr/kWh</small></dd>
+    </div>
+    <div class="stat">
+      <dt>energy to add</dt>
+      <dd>9.0 <small>kWh</small></dd>
+    </div>
+  </dl>
+
+  <div class="panels">
+    <article class="panel" aria-label="Departure">
+      <h3>departure <button class="action" type="button">change</button></h3>
+      <p class="lead">Monday 07:30 <span class="soft">· in 8&nbsp;h 18&nbsp;m</span></p>
+      <p class="note"><span class="ok">Plan finishes 2&nbsp;h before you leave.</span> Target 80% honours the car's summer limit of 90%.</p>
+    </article>
+
+    <article class="panel" aria-label="This session">
+      <h3>this session</h3>
+      <p class="lead"><span class="soft">plugged in since</span> 22:40</p>
+      <dl class="row">
+        <div><dt>energy</dt><dd>0.0 kWh</dd></div>
+        <div><dt>cost</dt><dd>0.00 kr</dd></div>
+        <div><dt>saved so far</dt><dd>—</dd></div>
+      </dl>
+      <button class="ghost-btn" type="button">charge now<small>skips the plan</small></button>
+    </article>
+  </div>
+
+  <footer class="foot">
+    <a class="grow" href="#">view the full price forecast &rarr;</a>
+    <span>prices: Nord Pool DK2 · updated 23:00</span>
+    <span>next plan update 23:30</span>
+  </footer>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ── sample data ─────────────────────────────────────────────
+     Half-hour spot prices (kr/kWh), 21:00 tonight → 09:00 tomorrow.
+     All derived figures on the page are computed from this series. */
+  const START_H = 21;                       // 21:00
+  const prices = [
+    0.46, 0.44, 0.41, 0.37, 0.34, 0.31,     // 21:00 … 23:30
+    0.26, 0.22, 0.18, 0.14, 0.11, 0.09,     // 00:00 … 02:30
+    0.08, 0.07, 0.06, 0.07, 0.09, 0.12,     // 03:00 … 05:30
+    0.18, 0.27, 0.38, 0.48, 0.55, 0.52,     // 06:00 … 08:30
+    0.47                                     // 09:00
+  ];
+  const NOW_T = 23 + 12 / 60;               // 23:12
+  const CHARGE_A = 27, CHARGE_B = 29.5;     // 03:00 → 05:30 (hours, cont. axis)
+  const DEPART_T = 31.5;                    // 07:30
+  const POWER_KW = 3.6;
+
+  const hourOf = i => START_H + i / 2;      // continuous hour for slot i
+  const fmtT = t => {
+    const h = Math.floor(t) % 24, m = Math.round((t - Math.floor(t)) * 60);
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  };
+
+  /* derived figures (honest: computed, not typed in) */
+  let energy = 0, cost = 0;
+  prices.forEach((p, i) => {
+    const t = hourOf(i);
+    if (t >= CHARGE_A && t < CHARGE_B) { energy += POWER_KW * 0.5; cost += POWER_KW * 0.5 * p; }
+  });
+  const priceNow = prices[Math.round((NOW_T - START_H) * 2)];
+  const saving = energy * priceNow - cost;
+  const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  set('hero-cost', cost.toFixed(2) + ' kr');
+  set('hero-saving', saving.toFixed(2) + ' kr less');
+  document.getElementById('stat-cost').innerHTML = cost.toFixed(2) + ' <small>kr</small>';
+  document.getElementById('stat-saving').innerHTML = saving.toFixed(2) + ' <small>kr</small>';
+  document.getElementById('stat-price').innerHTML = priceNow.toFixed(2) + ' <small>kr/kWh</small>';
+  set('ribbon-summary',
+    `Price falls from ${prices[0].toFixed(2)} at 21:00 to ${Math.min(...prices).toFixed(2)} kr/kWh around 04:00, ` +
+    `then rises to ${Math.max(...prices).toFixed(2)} by 08:00. Charging ${energy.toFixed(1)} kWh from ` +
+    `${fmtT(CHARGE_A)} to ${fmtT(CHARGE_B)} costs about ${cost.toFixed(2)} kr.`);
+
+  /* ── night ribbon (responsive: redrawn at natural pixel size) ── */
+  const svg = document.getElementById('ribbon');
+  const wrap = document.getElementById('ribbon-wrap');
+  const tip = document.getElementById('tooltip');
+  const ns = 'http://www.w3.org/2000/svg';
+  const T0 = START_H, T1 = START_H + (prices.length - 1) / 2;
+  const PMAX = 0.62;
+  const geo = {};   // geometry + hover elements for the current draw
+
+  /* gentle smooth path through the price points */
+  const smooth = (pp) => {
+    let d = `M ${pp[0][0]},${pp[0][1]}`;
+    for (let i = 0; i < pp.length - 1; i++) {
+      const [x0, y0] = pp[i], [x1, y1] = pp[i + 1];
+      const cx = (x0 + x1) / 2;
+      d += ` C ${cx},${y0} ${cx},${y1} ${x1},${y1}`;
+    }
+    return d;
+  };
+
+  function draw() {
+    const cw = wrap.clientWidth || 960;
+    const W = Math.max(320, Math.min(960, cw));
+    const compact = W < 620;
+    const H = compact ? 210 : 240;
+    const L = 10, R = W - 10, TOP = 34, BASE = H - 40;
+    const fs = compact ? 11 : 12;
+    const x = t => L + (t - T0) / (T1 - T0) * (R - L);
+    const y = p => BASE - (p / PMAX) * (BASE - TOP);
+    const pts = prices.map((p, i) => [x(hourOf(i)), y(p)]);
+
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const el = (tag, attrs, text) => {
+      const n = document.createElementNS(ns, tag);
+      for (const k in attrs) n.setAttribute(k, attrs[k]);
+      if (text != null) n.textContent = text;
+      svg.appendChild(n);
+      return n;
+    };
+
+    /* defs: dusk→dawn sky, price fill, charging wash */
+    el('defs', {}).innerHTML =
+      `<linearGradient id="sky" x1="0" y1="0" x2="1" y2="0">
+         <stop offset="0"    stop-color="#b5a8dc" stop-opacity="0.05"/>
+         <stop offset="0.45" stop-color="#b5a8dc" stop-opacity="0"/>
+         <stop offset="0.78" stop-color="#e2b58e" stop-opacity="0.02"/>
+         <stop offset="1"    stop-color="#e2b58e" stop-opacity="0.10"/>
+       </linearGradient>
+       <linearGradient id="pricefill" x1="0" y1="0" x2="0" y2="1">
+         <stop offset="0" stop-color="#b5a8dc" stop-opacity="0.20"/>
+         <stop offset="1" stop-color="#b5a8dc" stop-opacity="0.02"/>
+       </linearGradient>
+       <linearGradient id="chargefill" x1="0" y1="0" x2="0" y2="1">
+         <stop offset="0" stop-color="#a7c4a0" stop-opacity="0.30"/>
+         <stop offset="1" stop-color="#a7c4a0" stop-opacity="0.06"/>
+       </linearGradient>`;
+
+    /* night sky wash, dusk → dawn */
+    el('rect', { x: L, y: TOP - 22, width: R - L, height: BASE - TOP + 22, rx: 16, fill: 'url(#sky)' });
+
+    /* price area + line (lavender) */
+    const dLine = smooth(pts);
+    el('path', { d: `${dLine} L ${R},${BASE} L ${L},${BASE} Z`, fill: 'url(#pricefill)' });
+    el('path', { d: dLine, fill: 'none', stroke: '#8977c8', 'stroke-width': 2, 'stroke-linecap': 'round' });
+
+    /* charging capsule (sage) */
+    const cx0 = x(CHARGE_A), cx1 = x(CHARGE_B);
+    el('rect', { x: cx0, y: TOP - 6, width: cx1 - cx0, height: BASE - TOP + 6, rx: 16, fill: 'url(#chargefill)' });
+    el('rect', { x: cx0, y: BASE - 5, width: cx1 - cx0, height: 5, rx: 2.5, fill: '#66a055' });
+    el('text', {
+      x: (cx0 + cx1) / 2, y: TOP - 14, 'text-anchor': 'middle',
+      fill: '#a7c4a0', 'font-size': fs + 1, 'font-weight': 600
+    }, compact ? 'charging' : `charging · ${energy.toFixed(1)} kWh`);
+
+    /* min / max direct price labels */
+    const iMin = prices.indexOf(Math.min(...prices));
+    const iMax = prices.indexOf(Math.max(...prices));
+    el('text', { x: pts[iMin][0], y: pts[iMin][1] - 9, 'text-anchor': 'middle', fill: '#8d879c', 'font-size': fs - 0.5 },
+      prices[iMin].toFixed(2));
+    el('text', { x: pts[iMax][0], y: pts[iMax][1] - 9, 'text-anchor': 'middle', fill: '#8d879c', 'font-size': fs - 0.5 },
+      prices[iMax].toFixed(2));
+
+    /* now marker (warm ivory) */
+    const nx = x(NOW_T);
+    el('line', { x1: nx, y1: TOP - 6, x2: nx, y2: BASE, stroke: 'rgba(236,234,230,0.35)', 'stroke-width': 1 });
+    el('circle', { cx: nx, cy: BASE, r: 4.5, fill: '#eceae6' });
+    el('text', { x: nx, y: TOP - 14, 'text-anchor': 'middle', fill: '#aaa4b4', 'font-size': fs, 'font-weight': 600 },
+      compact ? 'now' : 'now · 23:12');
+
+    /* departure marker (apricot) */
+    const dx = x(DEPART_T);
+    el('line', { x1: dx, y1: TOP - 6, x2: dx, y2: BASE, stroke: 'rgba(226,181,142,0.5)', 'stroke-width': 1, 'stroke-dasharray': '2 5', 'stroke-linecap': 'round' });
+    el('circle', { cx: dx, cy: TOP - 6, r: 3.5, fill: '#e2b58e' });
+    el('text', { x: dx, y: TOP - 14, 'text-anchor': 'middle', fill: '#e2b58e', 'font-size': fs, 'font-weight': 600 },
+      compact ? 'leave 07:30' : 'leave · 07:30');
+
+    /* baseline + hour ticks */
+    el('line', { x1: L, y1: BASE, x2: R, y2: BASE, stroke: 'rgba(236,233,244,0.14)', 'stroke-width': 1 });
+    for (let t = 22; t <= 32; t += compact ? 3 : 2) {
+      el('text', { x: x(t), y: BASE + 24, 'text-anchor': 'middle', fill: '#746e82', 'font-size': fs },
+        fmtT(t));
+    }
+
+    /* hover layer */
+    geo.cursor = el('line', { x1: 0, y1: TOP - 6, x2: 0, y2: BASE, stroke: 'rgba(181,168,220,0.45)', 'stroke-width': 1, opacity: 0 });
+    geo.dot = el('circle', { r: 5, fill: '#8977c8', stroke: '#1e1c24', 'stroke-width': 2, opacity: 0 });
+    Object.assign(geo, { W, H, L, R, x, y });
+  }
+
+  draw();
+  let resizeTimer;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 120); });
+
+  const onMove = (clientX) => {
+    const r = wrap.getBoundingClientRect();
+    const sx = (clientX - r.left) / r.width * geo.W;
+    const frac = Math.min(1, Math.max(0, (sx - geo.L) / (geo.R - geo.L)));
+    const i = Math.round(frac * (prices.length - 1));
+    const tt = hourOf(i);
+    const px = geo.x(tt), py = geo.y(prices[i]);
+    geo.cursor.setAttribute('x1', px); geo.cursor.setAttribute('x2', px);
+    geo.cursor.setAttribute('opacity', 1);
+    geo.dot.setAttribute('cx', px); geo.dot.setAttribute('cy', py);
+    geo.dot.setAttribute('opacity', 1);
+    const charging = tt >= CHARGE_A && tt < CHARGE_B;
+    tip.innerHTML = `<b>${fmtT(tt)}</b> · ${prices[i].toFixed(2)} kr/kWh` +
+      (charging ? ` <span class="t-charge">· charging ${POWER_KW.toFixed(1)} kW</span>` : '');
+    tip.style.opacity = 1;
+    const left = px / geo.W * r.width;
+    tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(4, left - tip.offsetWidth / 2)) + 'px';
+    tip.style.top = (py / geo.H * r.height - tip.offsetHeight - 14) + 'px';
+  };
+  const onLeave = () => {
+    geo.cursor.setAttribute('opacity', 0);
+    geo.dot.setAttribute('opacity', 0);
+    tip.style.opacity = 0;
+  };
+  wrap.addEventListener('pointermove', e => onMove(e.clientX));
+  wrap.addEventListener('pointerdown', e => onMove(e.clientX));
+  wrap.addEventListener('pointerleave', onLeave);
+
+  /* ── numbers table ── */
+  const tbody = document.querySelector('#price-table tbody');
+  prices.forEach((p, i) => {
+    const t = hourOf(i);
+    const tr = document.createElement('tr');
+    const charging = t >= CHARGE_A && t < CHARGE_B;
+    tr.innerHTML = `<td>${fmtT(t)}</td><td>${p.toFixed(2)}</td><td>${charging ? 'charging' : ''}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  /* ── smart-charging toggle (visual demo) ── */
+  const toggle = document.getElementById('smart-toggle');
+  toggle.addEventListener('click', () => {
+    const on = toggle.getAttribute('aria-pressed') === 'true';
+    toggle.setAttribute('aria-pressed', String(!on));
+    document.getElementById('toggle-state').textContent = on ? 'off' : 'on';
+  });
+})();
+</script>
