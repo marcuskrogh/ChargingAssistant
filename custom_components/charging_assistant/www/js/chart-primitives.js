@@ -246,25 +246,6 @@ export function buildNowMarker({ nowX, yTop, yBottom, xMin = -Infinity, xMax = I
 }
 
 /**
- * Compute the x-pixel for the current time on an index→pixel axis.
- *
- * The forecast arrays begin at `startMs` (the fixed grid boundary reported
- * by the backend as `state.plan_start`, see forecastAnchorMs()) and advance
- * `stepSeconds` per index. So the fractional index for "now" is
- * (Date.now() - startMs) / stepMs, which we map through the page's own
- * xLeft/xRight pixel mapping (index 0's left edge → index n's right edge).
- * Returns null when now is outside [0, n].
- */
-export function computeNowX({ startMs, stepSeconds, n, xLeft, xRight }) {
-  if (!stepSeconds || !n) return null;
-  const frac = (Date.now() - startMs) / (stepSeconds * 1000);
-  if (frac < 0 || frac > n) return null;
-  const x0 = xLeft(0);
-  const xN = xRight(n - 1);
-  return x0 + (frac / n) * (xN - x0);
-}
-
-/**
  * Compute cheap / normal / expensive price thresholds from a price series.
  * Uses min–max percentile bands (bottom third = cheap, middle = normal, top = expensive).
  */
@@ -361,22 +342,6 @@ export function buildHistoryPriceStepLine(hist, endMs, xOf, yAt, strokeWidth = 2
   if (!d) return '';
   return `<path d="${d}" fill="none" stroke="${strokeColor}"
     stroke-width="${strokeWidth}" stroke-opacity="0.85"/>`;
-}
-
-/**
- * Shade charging intervals with a subtle teal band behind the price line.
- */
-export function buildChargingBands(indices, xLeft, xRight, yTop, yBottom) {
-  if (!indices.length) return '';
-  const h = yBottom - yTop;
-  let svg = '';
-  for (const i of indices) {
-    const xl = xLeft(i);
-    const w = xRight(i) - xl;
-    svg += `<rect x="${xl.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"
-              fill="var(--chart-charging-highlight)"/>`;
-  }
-  return svg;
 }
 
 /**

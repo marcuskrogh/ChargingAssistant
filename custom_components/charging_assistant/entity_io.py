@@ -97,16 +97,6 @@ class EntityIO:
         soc = self.read_soc_telemetry(stale_seconds=threshold, now=datetime.now(timezone.utc))
         return soc is not None and soc[2]
 
-    def read_car_online(self) -> Optional[bool]:
-        """Return link state when configured, else None. Prefer read_car_link()."""
-        link = self.read_car_link(
-            stale_seconds=float(DEFAULT_CAR_TELEMETRY_STALE_SECONDS),
-            now=datetime.now(timezone.utc),
-        )
-        if link is None:
-            return None
-        return link.online
-
     def read_car_link(
         self,
         *,

@@ -96,17 +96,6 @@ export class HAConnection {
     }
   }
 
-  async forceCharge(durationMinutes) {
-    try {
-      return await this.sendCommand('charging_assistant/force_charge', {
-        duration_minutes: durationMinutes,
-      });
-    } catch (e) {
-      console.warn('[HAConnection] forceCharge failed:', e);
-      return null;
-    }
-  }
-
   async getSchedules() {
     try {
       const result = await this.sendCommand('charging_assistant/get_schedules');
@@ -124,26 +113,6 @@ export class HAConnection {
       return await this.sendCommand('charging_assistant/save_schedules', { schedules });
     } catch (e) {
       console.warn('[HAConnection] saveSchedules failed:', e);
-      return null;
-    }
-  }
-
-  async skipScheduleDate(date = null) {
-    try {
-      const params = date ? { date } : {};
-      return await this.sendCommand('charging_assistant/skip_schedule_date', params);
-    } catch (e) {
-      console.warn('[HAConnection] skipScheduleDate failed:', e);
-      return null;
-    }
-  }
-
-  async resumeScheduleDate(date = null) {
-    try {
-      const params = date ? { date } : {};
-      return await this.sendCommand('charging_assistant/resume_schedule_date', params);
-    } catch (e) {
-      console.warn('[HAConnection] resumeScheduleDate failed:', e);
       return null;
     }
   }

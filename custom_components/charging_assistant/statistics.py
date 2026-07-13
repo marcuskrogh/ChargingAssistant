@@ -15,9 +15,6 @@ ROLLING_PERIOD_KEYS = (
     "month_to_date",
 )
 
-# Backwards-compatible alias used by existing tests and callers.
-PERIOD_KEYS = ROLLING_PERIOD_KEYS
-
 COMPARISON_DELTA_METRICS = (
     "total_charging_energy_kwh",
     "total_charging_cost",

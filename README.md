@@ -22,7 +22,7 @@ Key features include price-aware smart charging that shifts energy consumption t
 - **Recurring weekly schedules** — set a departure time and target SoC for each day of the week; the integration picks the next applicable departure automatically
 - **Force-charge override** — immediately charge at maximum power for a configurable duration, bypassing the optimiser
 - **HA entities** — 5 sensors, 1 switch, 3 numbers, 2 buttons, 1 datetime entity; all follow standard HA conventions
-- **Industrial dark panel UI** — custom lovelace panel with SoC gauge, 48-hour price forecast bar chart with charge window overlay, schedule editor, MPC tuning page, and configuration summary
+- **Industrial dark panel UI** — custom lovelace panel with unified history→forecast timeline, 48-hour price forecast bar chart with charge window overlay, schedule editor, MPC tuning page, and editable configuration
 - **Zero cloud dependency** — all computation happens locally inside HA; no external API calls required
 
 ## Installation
@@ -198,11 +198,11 @@ A custom lovelace panel is registered at `/ha-charging-assistant`. It is a shado
 
 | Page | Description |
 |---|---|
-| **Overview** | KPI cards (SoC, power, session cost), animated SoC gauge, combined 48h SoC + price + power forecast chart, departure setter, force-charge button |
+| **Overview** | KPI cards (SoC, power, session cost), unified history→forecast timeline (stacked price + SoC bar), departure setter, force-charge button |
 | **Schedule** | Typed departure and away schedules with a 7-day timeline — add recurring or one-off departures (time + target SoC) and away windows separately; per-occurrence skip from Overview |
 | **Price Forecast** | 48-hour spot price bar chart with the planned charge window overlaid; cheapest-window statistics and hourly breakdown table |
 | **Tuning** | MPC parameter controls: horizon, departure penalty, tariffs, SoC bounds; live MPC status display showing last solve time and solver status |
-| **Configuration** | Read-only EV information card, smart charging toggle, session reset button, integration version and system information |
+| **Configuration** | Editable vehicle, sensor, price, target, and display settings; smart charging toggle, session reset, integration version and system information |
 
 ## Contributing
 
@@ -214,7 +214,6 @@ Contributions are welcome. Please open an issue first to discuss proposed change
    ```
    Or install deps manually (`pip install -r requirements.txt -r requirements_test.txt`) and run `pytest -m 'not system'`.
 2. Follow the existing code style (no external formatters are mandated).
-3. Update `PROGRESS.md` with a brief description of the change.
 
 Pull requests to `main` are validated by GitHub Actions (hassfest + pytest with coverage).
 

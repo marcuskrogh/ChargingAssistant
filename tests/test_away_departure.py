@@ -15,6 +15,7 @@ from tests.support.coordinator_fixtures import (
     _make_hass,
 )
 
+from custom_components.charging_assistant import schedule_engine
 from custom_components.charging_assistant.const import (
     CONF_SCHEDULE_AWAY_END,
     CONF_SCHEDULE_AWAY_START,
@@ -169,13 +170,15 @@ def test_away_departure_listed_in_upcoming_departures():
 
 def test_away_start_feeds_next_departure():
     coordinator = _make_coordinator([_away_schedule(departure_at_start=True)])
+    config = coordinator._schedule_engine_config()
 
-    nxt = coordinator._resolve_next_departure(NOW)
+    nxt, _ = schedule_engine.resolve_next_departure(config, NOW, coordinator._departure_time)
     assert nxt is not None
     assert nxt.isoformat().startswith("2024-06-15T12:00")
 
     coordinator = _make_coordinator([_away_schedule(departure_at_start=False)])
-    nxt = coordinator._resolve_next_departure(NOW)
+    config = coordinator._schedule_engine_config()
+    nxt, _ = schedule_engine.resolve_next_departure(config, NOW, coordinator._departure_time)
     assert nxt is not None
     assert nxt.isoformat().startswith("2024-06-15T12:00")
 

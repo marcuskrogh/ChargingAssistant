@@ -117,27 +117,6 @@ export function buildRollingPeriodTabsHtml(activePeriod, periods) {
       }).join('')}
     </div>`;
 }
-/** @deprecated Calendar month tabs removed from Section A; kept for harness compatibility. */
-export function buildCalendarMonthTabsHtml(activeMonth, availableMonths, calendarMonths) {
-  if (!availableMonths?.length) {
-    return '<p class="form-hint stats-month-empty">No calendar month data yet. Historical months appear here once charging activity is recorded.</p>';
-  }
-  return `
-    <div class="stats-period-tabs stats-period-tabs--months" role="tablist" aria-label="Calendar month">
-      ${availableMonths.map((monthKey) => {
-        const label = calendarMonths?.[monthKey]?.label || formatMonthKeyLabel(monthKey);
-        const active = monthKey === activeMonth;
-        return `
-          <button
-            type="button"
-            class="stats-period-tabs__btn${active ? ' stats-period-tabs__btn--active' : ''}"
-            data-calendar-month="${monthKey}"
-            role="tab"
-            aria-selected="${active ? 'true' : 'false'}"
-          >${label}</button>`;
-      }).join('')}
-    </div>`;
-}
 export function buildPeriodDetailHtml(periodStats, currency) {
   const p = periodStats;
   if (!p) return '<p class="form-hint">No statistics available for this period.</p>';

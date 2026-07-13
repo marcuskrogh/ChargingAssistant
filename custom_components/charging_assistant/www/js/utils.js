@@ -53,17 +53,6 @@ export function formatEnergy(kwh) {
 }
 
 /**
- * Format a state-of-charge percentage.
- * @param {number} pct - 0–100
- * @returns {string} e.g. '80%'
- */
-export function formatSoc(pct) {
-  const num = parseFloat(pct);
-  if (isNaN(num)) return '—';
-  return Math.round(num) + '%';
-}
-
-/**
  * Format an ISO datetime string as a local HH:MM time.
  * @param {string} isoStr
  * @returns {string} e.g. '14:30'
@@ -162,36 +151,7 @@ export function forecastAnchorMs(state) {
   return Date.now();
 }
 
-/**
- * Build an array of ISO datetime strings for chart x-axis labels.
- *
- * @param {number} horizon     - Number of time steps
- * @param {number} dtSeconds   - Step duration in seconds
- * @param {Date|string|null} startTime - Start of the horizon (default: now)
- * @returns {string[]}
- */
-export function buildTimeLabels(horizon, dtSeconds, startTime = null) {
-  const start = startTime ? new Date(startTime) : new Date();
-  const labels = [];
-  for (let i = 0; i < horizon; i++) {
-    const t = new Date(start.getTime() + i * dtSeconds * 1000);
-    labels.push(t.toISOString());
-  }
-  return labels;
-}
-
 // ── Math ───────────────────────────────────────────────────────────────────
-
-/**
- * Clamp a numeric value between min and max.
- * @param {number} val
- * @param {number} min
- * @param {number} max
- * @returns {number}
- */
-export function clamp(val, min, max) {
-  return Math.min(max, Math.max(min, val));
-}
 
 /**
  * Compute the mean of an array of numbers.
@@ -202,32 +162,6 @@ export function mean(arr) {
   const valid = arr.map(Number).filter((v) => !isNaN(v));
   if (valid.length === 0) return null;
   return valid.reduce((a, b) => a + b, 0) / valid.length;
-}
-
-// ── Entity helpers ─────────────────────────────────────────────────────────
-
-/**
- * Safely get a numeric state value from the hass.states map.
- * @param {Object} haStates - hass.states
- * @param {string} entityId
- * @returns {number|null}
- */
-export function entityValue(haStates, entityId) {
-  if (!entityId || !haStates) return null;
-  const entity = haStates[entityId];
-  if (!entity) return null;
-  const v = parseFloat(entity.state);
-  return isNaN(v) ? null : v;
-}
-
-/**
- * Get an attribute value from an entity.
- */
-export function entityAttr(haStates, entityId, attr) {
-  if (!entityId || !haStates) return null;
-  const entity = haStates[entityId];
-  if (!entity || !entity.attributes) return null;
-  return entity.attributes[attr] ?? null;
 }
 
 // ── Toasts ─────────────────────────────────────────────────────────────────

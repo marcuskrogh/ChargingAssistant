@@ -612,8 +612,6 @@ function buildSocBarHtml(soc, minSoc, targetSoc, { chargingActive, unplugged }) 
   const extWidth = `${Math.max(0, targetPct - socPct).toFixed(1)}%`;
 
   const barMods = [
-    chargingActive ? 'ov-soc-bar--charging' : '',
-    socPct >= targetPct ? 'ov-soc-bar--above-target' : '',
     socPct < minPct ? 'ov-soc-bar--undercharged' : '',
   ].filter(Boolean).join(' ');
 

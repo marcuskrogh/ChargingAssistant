@@ -106,9 +106,6 @@ from .schedule_engine import (
     ScheduleEngineConfig,
     compute_availability as engine_compute_availability,
     compute_departure_constraints as engine_compute_departure_constraints,
-    is_charging_allowed_at as engine_is_charging_allowed_at,
-    resolve_departures_in_horizon as engine_resolve_departures_in_horizon,
-    resolve_next_departure as engine_resolve_next_departure,
     resolve_upcoming_departures as engine_resolve_upcoming_departures,
 )
 from .schedule_model import schedule_occurrences
@@ -734,9 +731,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     def car_telemetry_link_sensor(self) -> str:
         return self._car_telemetry_link_sensor
 
-    def is_car_telemetry_online(self) -> bool:
-        return self._is_car_reachable()
-
     def _read_car_connected(self) -> bool:
         return self._entities.read_car_connected(last_known=self._car_connected)
 
@@ -777,18 +771,6 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             self._departure_time = None
             self._persist_entry_state()
 
-    def _resolve_departures_in_horizon(
-        self, now: datetime, grid_start: Optional[datetime] = None,
-    ) -> List[Tuple[datetime, float, str]]:
-        departures, cleared = engine_resolve_departures_in_horizon(
-            self._schedule_engine_config(),
-            now,
-            grid_start,
-            self._departure_time,
-        )
-        self._clear_manual_departure_if_needed(cleared)
-        return departures
-
     def _compute_departure_constraints(
         self, now: datetime, grid_start: Optional[datetime] = None,
     ) -> List[Tuple[int, float]]:
@@ -817,26 +799,12 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         result.sort(key=lambda x: (x.get("date", ""), x.get("schedule_id", "")))
         return result
 
-    def _is_charging_allowed_at(self, dt: datetime, now: datetime) -> bool:
-        return engine_is_charging_allowed_at(
-            self._schedule_engine_config(), dt, now,
-        )
-
     def _compute_availability(
         self, now: datetime, grid_start: Optional[datetime] = None,
     ) -> List[bool]:
         return engine_compute_availability(
             self._schedule_engine_config(), now, grid_start,
         )
-
-    def _resolve_next_departure(self, now: datetime) -> Optional[datetime]:
-        next_dep, cleared = engine_resolve_next_departure(
-            self._schedule_engine_config(),
-            now,
-            self._departure_time,
-        )
-        self._clear_manual_departure_if_needed(cleared)
-        return next_dep
 
     # ------------------------------------------------------------------
     # Public API

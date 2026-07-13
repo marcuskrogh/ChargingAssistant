@@ -337,15 +337,7 @@
   border-color: rgba(107, 114, 128, 0.18);
 }
 
-/* ── Status dots ────────────────────────────────────────────────────────── */
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-dim);
-  flex-shrink: 0;
-}
+/* ── Live indicator dot ───────────────────────────────────────────────────── */
 
 .live-dot {
   width: 8px;
@@ -356,24 +348,18 @@
   transition: background var(--transition), box-shadow var(--transition);
 }
 
-.status-dot.green,
-.live-dot.live-dot--live,
 .live-dot.live-dot--ok {
   background: var(--accent);
   box-shadow: 0 0 6px var(--accent);
   animation: dot-pulse 2s ease-in-out infinite;
 }
 
-.status-dot.amber,
-.live-dot.live-dot--amber,
 .live-dot.live-dot--warning {
   background: var(--status-amber);
   box-shadow: 0 0 8px rgba(201, 162, 39, 0.55);
   animation: none;
 }
 
-.status-dot.red,
-.live-dot.live-dot--stopped,
 .live-dot.live-dot--error {
   background: var(--status-red);
   box-shadow: 0 0 8px rgba(199, 92, 92, 0.55);
@@ -400,17 +386,11 @@
   transition: color var(--transition);
 }
 
-.live-label--live,
 .live-label--ok {
   color: var(--accent);
   font-weight: 700;
 }
 
-.live-label--stopped {
-  color: var(--status-red);
-}
-
-.live-label--amber,
 .live-label--warning {
   color: var(--status-amber);
   font-weight: 700;
@@ -428,7 +408,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-dot.live-dot--live,
   .live-dot.live-dot--ok { animation: none; }
 }
 
@@ -448,59 +427,6 @@
   font-weight: 600;
   letter-spacing: 0.10em;
   color: var(--text-dim);
-}
-
-/* ── Panel container (sidebar layout variant) ───────────────────────────── */
-
-.panel-container {
-  display: flex;
-  gap: 0;
-  min-height: calc(100vh - 96px);
-}
-
-.sidebar {
-  width: 220px;
-  flex-shrink: 0;
-  background: var(--bg-card);
-  border-right: 1px solid var(--border);
-  padding: 16px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 20px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  cursor: pointer;
-  border: none;
-  background: transparent;
-  text-align: left;
-  transition: background var(--transition), color var(--transition);
-  border-left: 3px solid transparent;
-}
-
-.nav-item:hover {
-  background: var(--accent-dim);
-  color: var(--text-primary);
-}
-
-.nav-item.active {
-  background: var(--accent-dim);
-  color: var(--accent);
-  border-left-color: var(--accent);
-}
-
-.main-content {
-  flex: 1;
-  padding: 24px;
-  min-width: 0;
 }
 
 /* ── Section headers ────────────────────────────────────────────────────── */
@@ -618,60 +544,6 @@
   margin-top: 4px;
   line-height: 1.2;
   white-space: nowrap;
-}
-
-/* ── Badges ─────────────────────────────────────────────────────────────── */
-
-.badge-connected {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  background: var(--good-bg);
-  color: var(--status-green);
-}
-
-.badge-disconnected {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  background: var(--alarm-bg);
-  color: var(--status-red);
-}
-
-.badge-charging {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.badge-idle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  background: rgba(107, 114, 128, 0.15);
-  color: var(--text-secondary);
 }
 
 /* ── Buttons ────────────────────────────────────────────────────────────── */
@@ -816,183 +688,12 @@
   padding-right: 32px;
 }
 
-/* ── Chart container ────────────────────────────────────────────────────── */
-
-.chart-container {
-  position: relative;
-  width: 100%;
-  height: 360px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.chart-container canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-}
-
-/* ── Gauge ──────────────────────────────────────────────────────────────── */
-
-.gauge-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  text-align: center;
-}
-
-.gauge-arc {
-  width: 100px;
-  height: 60px;
-  position: relative;
-  overflow: hidden;
-  margin-bottom: 8px;
-}
-
-.gauge-arc svg {
-  width: 100%;
-  height: 200%;
-}
-
-.gauge-track {
-  fill: none;
-  stroke: var(--border);
-  stroke-width: 10;
-}
-
-.gauge-fill {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 10;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.8s ease, stroke 0.3s ease;
-}
-
-.gauge-value {
-  font-family: var(--font-mono);
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin-bottom: 2px;
-}
-
-.gauge-label {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.10em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
-/* ── Progress bar ───────────────────────────────────────────────────────── */
-
-.progress-bar {
-  height: 4px;
-  background: var(--border);
-  border-radius: 2px;
-  overflow: hidden;
-  margin: 6px 0;
-}
-
-.progress-bar__fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 2px;
-  transition: width 0.8s ease;
-  min-width: 2px;
-}
-
-.progress-bar__fill--amber {
-  background: var(--status-amber);
-}
-
-.progress-bar__fill--red {
-  background: var(--status-red);
-}
-
 /* ── Grid layouts ───────────────────────────────────────────────────────── */
 
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
-}
-
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-
-.grid-auto {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
-}
-
-/* ── Toggle / switch ────────────────────────────────────────────────────── */
-
-.toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.toggle-row:last-child {
-  border-bottom: none;
-}
-
-.toggle-label {
-  font-size: 13px;
-  color: var(--text-primary);
-}
-
-.toggle-sublabel {
-  font-size: 11px;
-  color: var(--text-dim);
-  margin-top: 2px;
-}
-
-/* Native checkbox styled as toggle */
-input[type="checkbox"].toggle {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 40px;
-  height: 22px;
-  border-radius: 11px;
-  background: var(--border);
-  position: relative;
-  cursor: pointer;
-  transition: background var(--transition);
-  flex-shrink: 0;
-}
-
-input[type="checkbox"].toggle::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text-dim);
-  transition: left var(--transition), background var(--transition);
-}
-
-input[type="checkbox"].toggle:checked {
-  background: var(--accent-dim);
-  border: 1px solid var(--accent);
-}
-
-input[type="checkbox"].toggle:checked::after {
-  left: 19px;
-  background: var(--accent);
 }
 
 /* ── Schedule table ─────────────────────────────────────────────────────── */
@@ -1050,21 +751,6 @@ input[type="checkbox"].toggle:checked::after {
 
 *::-webkit-scrollbar-thumb:hover {
   background: var(--text-dim);
-}
-
-/* ── Animations ─────────────────────────────────────────────────────────── */
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.spinner {
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
 }
 
 /* ── Responsive ─────────────────────────────────────────────────────────── */
@@ -1127,13 +813,8 @@ input[type="checkbox"].toggle:checked::after {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .grid-2,
-  .grid-3 {
+  .grid-2 {
     grid-template-columns: 1fr;
-  }
-
-  .sidebar {
-    display: none;
   }
 }
 
@@ -1317,7 +998,6 @@ input[type="checkbox"].toggle:checked::after {
 
 /* ── Hero Status Card ───────────────────────────────────────────────────── */
 
-.hero-status,
 .ov-hero {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, transparent 100%),
@@ -1332,20 +1012,6 @@ input[type="checkbox"].toggle:checked::after {
 
 .ov-hero__body {
   padding: 16px 20px 20px;
-}
-
-.hero-status__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.hero-status__vehicle {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-primary);
-  letter-spacing: 0.03em;
 }
 
 /* SoC value row — SoC left, power right when charging */
@@ -1424,48 +1090,7 @@ input[type="checkbox"].toggle:checked::after {
   }
 }
 
-.hero-status__soc-display {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.hero-status__soc-value {
-  font-family: var(--font-mono);
-  font-size: 52px;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1;
-}
-
-.hero-status__soc-unit {
-  font-family: var(--font-mono);
-  font-size: 24px;
-  font-weight: 400;
-  color: var(--text-secondary);
-  padding-bottom: 8px;
-}
-
-.hero-status__metrics {
-  display: flex;
-  gap: 20px;
-  flex-wrap: wrap;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-/* ── SoC Progress Bar (legacy + new overview bar) ───────────────────────── */
-
-.soc-bar {
-  height: 16px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-  position: relative;
-  margin-bottom: 8px;
-}
+/* ── SoC Progress Bar (overview) ───────────────────────────────────────── */
 
 .ov-soc-bar {
   margin-bottom: 16px;
@@ -1595,72 +1220,6 @@ input[type="checkbox"].toggle:checked::after {
   .hero-soc-row__power {
     animation: none;
   }
-}
-
-.soc-bar__band {
-  position: absolute;
-  top: 0;
-  height: 100%;
-  border-radius: 7px;
-  background: rgba(0, 212, 170, 0.14);
-  border: 1px solid rgba(0, 212, 170, 0.35);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.soc-bar__labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-dim);
-  margin-top: 4px;
-  margin-bottom: 4px;
-  letter-spacing: 0.04em;
-}
-
-.soc-bar__label {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.soc-bar__label--min { color: var(--alarm); }
-.soc-bar__label--target { color: var(--warning); }
-.soc-bar__label--max { color: var(--text-dim); }
-
-.soc-bar__fill {
-  height: 100%;
-  border-radius: 7px;
-  transition: width 0.8s ease;
-  background: var(--accent);
-  position: relative;
-  z-index: 1;
-}
-
-.soc-bar__fill--low {
-  background: var(--status-red);
-}
-
-.soc-bar__fill--medium {
-  background: var(--status-amber);
-}
-
-.soc-bar__marker {
-  position: absolute;
-  top: -2px;
-  width: 3px;
-  height: calc(100% + 4px);
-  border-radius: 1px;
-  z-index: 2;
-}
-
-.soc-bar__marker--min {
-  background: var(--alarm);
-}
-
-.soc-bar__marker--target {
-  background: var(--warning);
 }
 
 /* ── Mode Strip ─────────────────────────────────────────────────────────── */
@@ -2165,10 +1724,6 @@ input[type="checkbox"].toggle:checked::after {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   margin-top: 2px;
-}
-
-.soc-bar__fill--stale {
-  background: var(--text-secondary);
 }
 
 /* Hero answer row — plain-language KPIs */
@@ -3325,10 +2880,6 @@ input[type="checkbox"].toggle:checked::after {
 }
 
 @media (max-width: 768px) {
-  .hero-status__soc-value {
-    font-size: 40px;
-  }
-
   .hero-soc-row__soc {
     font-size: 36px;
   }
@@ -3339,10 +2890,6 @@ input[type="checkbox"].toggle:checked::after {
 
   .hero-soc-row__power {
     font-size: 24px;
-  }
-
-  .hero-status__metrics {
-    gap: 12px;
   }
 
   .hero-mode-row {
