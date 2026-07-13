@@ -145,7 +145,7 @@
     gap: 26px 48px;
     padding: 30px 28px;
   }
-  .vessel { flex: 1 1 320px; max-width: 470px; filter: drop-shadow(0 10px 34px rgba(237, 170, 75, 0.12)); }
+  .vessel { flex: none; width: 190px; filter: drop-shadow(0 10px 34px rgba(237, 170, 75, 0.12)); }
   .vessel svg { display: block; width: 100%; height: auto; overflow: visible; }
 
   .ready { display: flex; flex-direction: column; gap: 6px; }
@@ -159,8 +159,8 @@
   }
   .ready .to { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
-  .wave-y { animation: slosh 7s linear infinite; }
-  @keyframes slosh { to { transform: translateY(-92px); } }
+  .wave { animation: slosh 8s linear infinite; }
+  @keyframes slosh { to { transform: translateX(-84px); } }
 
   /* ── tonight: bubble strand ──────────────────────────────── */
 
@@ -251,7 +251,7 @@
   @media (max-width: 620px) {
     .page { padding: 16px 12px 36px; gap: 12px; }
     .hero { flex-direction: column; gap: 22px; text-align: center; }
-    .vessel { flex: 0 0 auto; width: 100%; }
+    .vessel { width: 170px; }
     .ready { align-items: center; }
     .pill { flex-basis: 42%; padding: 15px 12px 13px; }
     .pill dd { font-size: 23px; }
@@ -280,7 +280,7 @@
   <section class="card hero" aria-label="Battery and ready time">
     <div class="vessel" role="img"
          aria-label="Battery at 55 percent. Charging planned up to the 80 percent target; minimum reserve 20 percent; car charge limit 90 percent.">
-      <svg id="vessel" viewBox="0 0 470 138"></svg>
+      <svg id="vessel" viewBox="0 0 190 300"></svg>
     </div>
     <div class="ready">
       <span class="micro">ready by</span>
@@ -398,96 +398,94 @@
     return n;
   };
 
-  /* ── the battery vessel (application-true SoC) ──────────── */
+  /* ── the battery (vertical, application-true SoC) ────────── */
   (() => {
     const svg = document.getElementById('vessel');
-    const MIN = 20, MAX = 90;                    // min reserve · car charge limit
-    const bx = 8, by = 30, bw = 424, bh = 78;    // vessel body
-    const ix0 = bx + 6, ix1 = bx + bw - 6;       // linear 0–100 scale
-    const xPct = p => ix0 + (p / 100) * (ix1 - ix0);
-    const midY = by + bh / 2;
-    const edge = xPct(SOC);
+    const MIN = 20, MAX = 90;                     // min reserve · car charge limit
+    const bx = 18, by = 20, bw = 100, bh = 262;   // battery body
+    const yBot = by + bh - 6, yTop = by + 6;      // linear 0–100 scale
+    const yPct = p => yBot - (p / 100) * (yBot - yTop);
+    const midX = bx + bw / 2;
+    const yLiq = yPct(SOC);
 
     make(svg, 'defs', {}).innerHTML =
-      `<clipPath id="glass"><rect x="${bx + 3}" y="${by + 3}" width="${bw - 6}" height="${bh - 6}" rx="${(bh - 6) / 2}"/></clipPath>
+      `<clipPath id="glass"><rect x="${bx + 3}" y="${by + 3}" width="${bw - 6}" height="${bh - 6}" rx="20"/></clipPath>
        <linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
          <stop offset="0" stop-color="#edaa4b"/>
          <stop offset="1" stop-color="#c98a2c"/>
        </linearGradient>`;
 
-    /* battery terminal nub */
-    make(svg, 'rect', { x: bx + bw + 3, y: midY - 16, width: 13, height: 32, rx: 6.5, fill: '#2f2e34' });
+    /* battery terminal nub on top */
+    make(svg, 'rect', { x: midX - 20, y: by - 13, width: 40, height: 16, rx: 7, fill: '#2f2e34' });
 
     const g = make(svg, 'g', { 'clip-path': 'url(#glass)' });
 
-    /* vessel interior */
+    /* battery interior */
     make(g, 'rect', { x: bx, y: by, width: bw, height: bh, fill: '#202023' });
 
-    /* sealed zone beyond the car's charge limit */
-    make(g, 'rect', { x: xPct(MAX), y: by, width: ix1 - xPct(MAX) + 20, height: bh, fill: 'rgba(0,0,0,0.22)' });
+    /* sealed zone above the car's charge limit */
+    make(g, 'rect', { x: bx, y: by, width: bw, height: yPct(MAX) - by, fill: 'rgba(0,0,0,0.22)' });
     make(g, 'line', {
-      x1: xPct(MAX), y1: by + 4, x2: xPct(MAX), y2: by + bh - 4,
+      x1: bx + 4, y1: yPct(MAX), x2: bx + bw - 4, y2: yPct(MAX),
       stroke: '#4a4950', 'stroke-width': 2, 'stroke-dasharray': '3 6', 'stroke-linecap': 'round'
     });
 
-    /* planned zone: now → target, tinted with flow chevrons */
-    make(g, 'rect', { x: edge, y: by, width: xPct(TARGET) - edge, height: bh, fill: 'rgba(237, 170, 75, 0.13)' });
-    const chevX = (edge + xPct(TARGET)) / 2;
-    for (const dx of [-8, 6]) {
+    /* planned zone: now → target, tinted with rising chevrons */
+    make(g, 'rect', { x: bx, y: yPct(TARGET), width: bw, height: yLiq - yPct(TARGET), fill: 'rgba(237, 170, 75, 0.13)' });
+    const chevY = (yLiq + yPct(TARGET)) / 2;
+    for (const dy of [8, -6]) {
       make(g, 'path', {
-        d: `M ${chevX + dx - 4} ${midY - 9} l 9 9 l -9 9`,
+        d: `M ${midX - 9} ${chevY + dy + 4} l 9 -9 l 9 9`,
         fill: 'none', stroke: '#edaa4b', 'stroke-width': 2.5,
         'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.6
       });
     }
 
-    /* liquid with a gently sloshing right edge */
-    const wave = make(g, 'g', { class: 'wave-y' });
-    const wTop = by - 150;
-    const segs = Math.ceil((bh + 300) / 46);
-    let d = `M ${bx - 8} ${wTop} L ${edge} ${wTop} q 9 23 0 46`;
-    for (let i = 1; i < segs; i++) d += ` t 0 46`;
-    d += ` L ${bx - 8} ${wTop + segs * 46} Z`;
+    /* liquid with a gently sloshing surface */
+    const wave = make(g, 'g', { class: 'wave' });
+    let d = `M ${bx - 170} ${yLiq}`;
+    for (let x = bx - 170; x < bx + bw + 180; x += 84) d += ` q 21 -8 42 0 t 42 0`;
+    d += ` L ${bx + bw + 200} ${by + bh + 8} L ${bx - 170} ${by + bh + 8} Z`;
     make(wave, 'path', { d, fill: 'url(#liquid)' });
 
     /* tiny rising bubbles in the liquid */
-    make(g, 'circle', { cx: edge - 28, cy: midY + 14, r: 4, fill: '#f7c877', opacity: 0.5 });
-    make(g, 'circle', { cx: edge - 52, cy: midY - 12, r: 2.6, fill: '#f7c877', opacity: 0.4 });
-    make(g, 'circle', { cx: edge - 13, cy: midY - 2, r: 2.2, fill: '#f7c877', opacity: 0.55 });
+    make(g, 'circle', { cx: midX - 22, cy: yLiq + 44, r: 4, fill: '#f7c877', opacity: 0.5 });
+    make(g, 'circle', { cx: midX + 18, cy: yLiq + 70, r: 2.6, fill: '#f7c877', opacity: 0.4 });
+    make(g, 'circle', { cx: midX + 4, cy: yLiq + 20, r: 2.2, fill: '#f7c877', opacity: 0.55 });
 
     /* numeral stamped in the liquid */
     make(g, 'text', {
-      x: (ix0 + edge) / 2 - 4, y: midY + 12, 'text-anchor': 'middle',
-      fill: '#1b1b1d', 'font-size': 34, 'font-weight': 600, 'letter-spacing': '-0.02em'
+      x: midX, y: (yLiq + yBot) / 2 + 14, 'text-anchor': 'middle',
+      fill: '#1b1b1d', 'font-size': 31, 'font-weight': 600, 'letter-spacing': '-0.02em'
     }, SOC + '%');
 
-    /* min-reserve tick (inside the liquid, so dark) */
+    /* min-reserve tick (inside the liquid, so dark; points at its label) */
     make(g, 'line', {
-      x1: xPct(MIN), y1: by + bh - 16, x2: xPct(MIN), y2: by + bh - 4,
+      x1: bx + bw - 18, y1: yPct(MIN), x2: bx + bw - 4, y2: yPct(MIN),
       stroke: 'rgba(27,27,29,0.5)', 'stroke-width': 2.5, 'stroke-linecap': 'round'
     });
 
     /* glass body + highlight */
-    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: bh / 2, fill: 'none', stroke: '#35343b', 'stroke-width': 2.5 });
-    make(svg, 'ellipse', { cx: bx + 62, cy: by + 13, rx: 34, ry: 6, fill: '#ffffff', opacity: 0.05 });
+    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: 22, fill: 'none', stroke: '#35343b', 'stroke-width': 2.5 });
+    make(svg, 'ellipse', { cx: bx + 15, cy: by + 62, rx: 5, ry: 34, fill: '#ffffff', opacity: 0.05 });
 
-    /* target line + labels */
+    /* target line + side labels */
     make(svg, 'line', {
-      x1: xPct(TARGET), y1: by - 8, x2: xPct(TARGET), y2: by + bh + 8,
+      x1: bx - 8, y1: yPct(TARGET), x2: bx + bw + 8, y2: yPct(TARGET),
       stroke: '#f7c877', 'stroke-width': 2, 'stroke-dasharray': '4 6', 'stroke-linecap': 'round'
     });
     make(svg, 'text', {
-      x: xPct(TARGET), y: by - 15, 'text-anchor': 'middle',
+      x: bx + bw + 16, y: yPct(TARGET) + 4,
       fill: '#f7c877', 'font-size': 12, 'font-weight': 600, 'letter-spacing': '0.1em'
     }, '80');
     make(svg, 'text', {
-      x: xPct(MIN), y: by + bh + 24, 'text-anchor': 'middle',
-      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.12em'
-    }, 'MIN 20');
-    make(svg, 'text', {
-      x: xPct(MAX), y: by + bh + 24, 'text-anchor': 'middle',
+      x: bx + bw + 16, y: yPct(MAX) + 4,
       fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.12em'
     }, 'MAX 90');
+    make(svg, 'text', {
+      x: bx + bw + 16, y: yPct(MIN) + 4,
+      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.12em'
+    }, 'MIN 20');
   })();
 
   /* ── the bubble strand (responsive, redrawn on resize) ───── */

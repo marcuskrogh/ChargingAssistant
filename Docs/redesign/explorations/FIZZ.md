@@ -8,13 +8,14 @@ clearly separated rounded surface on a flat gray ground.
 
 ## The pieces
 
-- **Battery vessel** — an application-true SoC gauge in bubble language: a
-  rounded glass capsule with terminal nub on an honest linear 0-100 scale.
-  Golden liquid fills to 55 % (sloshing edge, rising bubbles, the numeral
-  stamped dark in the liquid); a tinted chevron zone shows the planned climb
-  to the dashed 80 % target line; a dark tick marks the 20 % minimum reserve;
-  the region beyond the car's 90 % charge limit is sealed off. Everything the
-  integration's soc-bar knows (soc / min / target / car max / plan), one shape.
+- **Vertical battery** — an application-true SoC gauge in bubble language: an
+  upright rounded battery with terminal nub, honest linear 0-100 scale.
+  Golden liquid fills bottom-up to 55 % (sloshing surface, rising bubbles,
+  the numeral stamped dark in the liquid); a tinted zone with rising chevrons
+  shows the planned climb to the dashed 80 % target line; a dark tick marks
+  the 20 % minimum reserve; the zone above the car's 90 % charge limit is
+  sealed off. Everything the integration's soc-bar knows (soc / min / target /
+  car max / plan), one instantly readable shape.
 - **Hour-bubble strand** — the night as twelve bubbles, 21:00→08:00, **area
   proportional to price**: big expensive bubbles in the evening and morning
   sink to tiny cheap ones after midnight. The charging hours are the smallest
@@ -43,11 +44,11 @@ clearly separated rounded surface on a flat gray ground.
 | Accent | 4 dusty pastels | butter yellow | warmer marigold |
 | Structure | open hairlines | open hairlines | bounded rounded surfaces |
 | Timeline | linear ribbon | 12-h clock dial | hour bubbles sized by price |
-| Battery | capsule bar | progress ring | liquid-filled battery vessel |
+| Battery | capsule bar | progress ring | vertical liquid battery |
 
 ## Content parity
 
-SoC + min + target + car limit (vessel), ready-by + departure (hero column, leave card), plan
+SoC + min + target + car limit (battery), ready-by + departure (hero column, leave card), plan
 window/energy (gold bubbles + strand labels), price curve + cheapest hours
 (bubble sizes), cost / saving / price-now / energy (pills), session + force
 charge, forecast link. All derived figures computed from the sample price
