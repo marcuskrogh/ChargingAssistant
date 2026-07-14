@@ -140,17 +140,28 @@
   .hero {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 26px 48px;
-    padding: 30px 28px;
+    gap: 20px 34px;
+    padding: 24px 36px;
   }
-  .vessel { flex: none; width: 190px; filter: drop-shadow(0 10px 34px rgba(237, 170, 75, 0.12)); }
+  .vessel { flex: none; width: 150px; }
   .vessel svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+  .socline { display: flex; flex-direction: column; gap: 4px; }
+  .socnum {
+    font-size: 58px;
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .socnum small { font-size: 24px; font-weight: 300; color: var(--ink-3); margin-left: 2px; }
 
   .ready { display: flex; flex-direction: column; gap: 6px; }
   .ready .when {
-    font-size: 62px;
+    font-size: 58px;
     font-weight: 200;
     line-height: 1;
     letter-spacing: -0.02em;
@@ -159,8 +170,8 @@
   }
   .ready .to { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
-  .wave { animation: slosh 8s linear infinite; }
-  @keyframes slosh { to { transform: translateX(-84px); } }
+  .pulse { animation: segpulse 1.5s ease-in-out infinite; }
+  @keyframes segpulse { 50% { opacity: 0.25; } }
 
   /* ── tonight: bubble strand ──────────────────────────────── */
 
@@ -250,9 +261,9 @@
 
   @media (max-width: 620px) {
     .page { padding: 16px 12px 36px; gap: 12px; }
-    .hero { flex-direction: column; gap: 22px; text-align: center; }
-    .vessel { width: 170px; }
-    .ready { align-items: center; }
+    .hero { justify-content: center; gap: 18px 30px; text-align: center; }
+    .socline { align-items: center; }
+    .ready { align-items: center; flex-basis: 100%; }
     .pill { flex-basis: 42%; padding: 15px 12px 13px; }
     .pill dd { font-size: 23px; }
     .duo { grid-template-columns: 1fr; }
@@ -279,8 +290,12 @@
 
   <section class="card hero" aria-label="Battery and ready time">
     <div class="vessel" role="img"
-         aria-label="Battery at 55 percent. Charging planned up to the 80 percent target; minimum reserve 20 percent; car charge limit 90 percent.">
-      <svg id="vessel" viewBox="0 0 190 300"></svg>
+         aria-label="Battery at 55 percent, five and a half of ten segments filled. Charging planned up to the 80 percent target; minimum reserve 20 percent; car charge limit 90 percent.">
+      <svg id="vessel" viewBox="0 0 196 238"></svg>
+    </div>
+    <div class="socline">
+      <span class="socnum">55<small>%</small></span>
+      <span class="micro">battery</span>
     </div>
     <div class="ready">
       <span class="micro">ready by</span>
@@ -398,93 +413,75 @@
     return n;
   };
 
-  /* ── the battery (vertical, application-true SoC) ────────── */
+  /* ── the battery: segmented cell (see soc-study.html) ────── */
   (() => {
     const svg = document.getElementById('vessel');
     const MIN = 20, MAX = 90;                     // min reserve · car charge limit
-    const bx = 18, by = 20, bw = 100, bh = 262;   // battery body
-    const yBot = by + bh - 6, yTop = by + 6;      // linear 0–100 scale
-    const yPct = p => yBot - (p / 100) * (yBot - yTop);
+    const bx = 12, by = 18, bw = 104, bh = 204;   // battery body
+    const ix0 = bx + 5, ix1 = bx + bw - 5;
+    const iy0 = by + 5, iy1 = by + bh - 5;
+    const iw = ix1 - ix0, ih = iy1 - iy0;
     const midX = bx + bw / 2;
-    const yLiq = yPct(SOC);
 
-    make(svg, 'defs', {}).innerHTML =
-      `<clipPath id="glass"><rect x="${bx + 3}" y="${by + 3}" width="${bw - 6}" height="${bh - 6}" rx="20"/></clipPath>
-       <linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
-         <stop offset="0" stop-color="#edaa4b"/>
-         <stop offset="1" stop-color="#c98a2c"/>
-       </linearGradient>`;
+    /* terminal nub + interior */
+    make(svg, 'rect', { x: midX - 17, y: by - 11, width: 34, height: 13, rx: 5, fill: '#2f2e34' });
+    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: 18, fill: '#202023' });
 
-    /* battery terminal nub on top */
-    make(svg, 'rect', { x: midX - 20, y: by - 13, width: 40, height: 16, rx: 7, fill: '#2f2e34' });
+    /* ten slots of 10 % — the cell structure always shows */
+    const n = 10, gap = 3;
+    const unit = (ih - (n - 1) * gap) / n;
+    const segBot = i => iy1 - i * (unit + gap);
+    const fullSegs = Math.floor(SOC / 10);
+    const frac = (SOC % 10) / 10;
+    const tgtSeg = Math.round(TARGET / 10);
+    const maxSeg = Math.round(MAX / 10);
+    const CHARGING = false;                        // sample state: plugged, waiting
 
-    const g = make(svg, 'g', { 'clip-path': 'url(#glass)' });
-
-    /* battery interior */
-    make(g, 'rect', { x: bx, y: by, width: bw, height: bh, fill: '#202023' });
-
-    /* sealed zone above the car's charge limit */
-    make(g, 'rect', { x: bx, y: by, width: bw, height: yPct(MAX) - by, fill: 'rgba(0,0,0,0.22)' });
-    make(g, 'line', {
-      x1: bx + 4, y1: yPct(MAX), x2: bx + bw - 4, y2: yPct(MAX),
-      stroke: '#4a4950', 'stroke-width': 2, 'stroke-dasharray': '3 6', 'stroke-linecap': 'round'
-    });
-
-    /* planned zone: now → target, tinted with rising chevrons */
-    make(g, 'rect', { x: bx, y: yPct(TARGET), width: bw, height: yLiq - yPct(TARGET), fill: 'rgba(237, 170, 75, 0.13)' });
-    const chevY = (yLiq + yPct(TARGET)) / 2;
-    for (const dy of [8, -6]) {
-      make(g, 'path', {
-        d: `M ${midX - 9} ${chevY + dy + 4} l 9 -9 l 9 9`,
-        fill: 'none', stroke: '#edaa4b', 'stroke-width': 2.5,
-        'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.6
-      });
+    for (let i = 0; i < n; i++) {
+      const yB = segBot(i), yT = yB - unit;
+      if (i >= maxSeg) {                           // sealed above the car limit
+        make(svg, 'rect', { x: ix0, y: yT, width: iw, height: unit, rx: 5, fill: '#1c1c1f' });
+        continue;
+      }
+      make(svg, 'rect', { x: ix0, y: yT, width: iw, height: unit, rx: 5, fill: '#29292e' });
+      if (i < fullSegs) {
+        make(svg, 'rect', { x: ix0, y: yT, width: iw, height: unit, rx: 5, fill: '#edaa4b' });
+      } else if (i === fullSegs && frac > 0) {
+        const r = make(svg, 'rect', { x: ix0, y: yB - unit * frac, width: iw, height: unit * frac, rx: 4, fill: '#edaa4b' });
+        if (CHARGING) r.setAttribute('class', 'pulse');
+      }
+      if (i >= fullSegs && i < tgtSeg) {           // hollow = reserved for tonight
+        make(svg, 'rect', {
+          x: ix0 + 0.75, y: yT + 0.75, width: iw - 1.5, height: unit - 1.5, rx: 5,
+          fill: 'rgba(237, 170, 75, 0.08)', stroke: '#edaa4b', 'stroke-width': 1.5, 'stroke-opacity': 0.55
+        });
+      }
     }
 
-    /* liquid with a gently sloshing surface */
-    const wave = make(g, 'g', { class: 'wave' });
-    let d = `M ${bx - 170} ${yLiq}`;
-    for (let x = bx - 170; x < bx + bw + 180; x += 84) d += ` q 21 -8 42 0 t 42 0`;
-    d += ` L ${bx + bw + 200} ${by + bh + 8} L ${bx - 170} ${by + bh + 8} Z`;
-    make(wave, 'path', { d, fill: 'url(#liquid)' });
+    /* body outline — no glow, no gradient, no highlight */
+    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: 18, fill: 'none', stroke: '#35343b', 'stroke-width': 2.5 });
 
-    /* tiny rising bubbles in the liquid */
-    make(g, 'circle', { cx: midX - 22, cy: yLiq + 44, r: 4, fill: '#f7c877', opacity: 0.5 });
-    make(g, 'circle', { cx: midX + 18, cy: yLiq + 70, r: 2.6, fill: '#f7c877', opacity: 0.4 });
-    make(g, 'circle', { cx: midX + 4, cy: yLiq + 20, r: 2.2, fill: '#f7c877', opacity: 0.55 });
-
-    /* numeral stamped in the liquid */
-    make(g, 'text', {
-      x: midX, y: (yLiq + yBot) / 2 + 14, 'text-anchor': 'middle',
-      fill: '#1b1b1d', 'font-size': 31, 'font-weight': 600, 'letter-spacing': '-0.02em'
-    }, SOC + '%');
-
-    /* min-reserve tick (inside the liquid, so dark; points at its label) */
-    make(g, 'line', {
-      x1: bx + bw - 18, y1: yPct(MIN), x2: bx + bw - 4, y2: yPct(MIN),
-      stroke: 'rgba(27,27,29,0.5)', 'stroke-width': 2.5, 'stroke-linecap': 'round'
-    });
-
-    /* glass body + highlight */
-    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: 22, fill: 'none', stroke: '#35343b', 'stroke-width': 2.5 });
-    make(svg, 'ellipse', { cx: bx + 15, cy: by + 62, rx: 5, ry: 34, fill: '#ffffff', opacity: 0.05 });
-
-    /* target line + side labels */
+    /* role-named markers, all on the right */
+    const yOf = p => iy1 - (p / 100) * ih;
     make(svg, 'line', {
-      x1: bx - 8, y1: yPct(TARGET), x2: bx + bw + 8, y2: yPct(TARGET),
-      stroke: '#f7c877', 'stroke-width': 2, 'stroke-dasharray': '4 6', 'stroke-linecap': 'round'
+      x1: bx + bw - 1, y1: yOf(TARGET), x2: bx + bw + 9, y2: yOf(TARGET),
+      stroke: '#f7c877', 'stroke-width': 2.5, 'stroke-linecap': 'round'
+    });
+    make(svg, 'line', {
+      x1: bx + bw - 1, y1: yOf(MIN), x2: bx + bw + 9, y2: yOf(MIN),
+      stroke: '#5a5860', 'stroke-width': 2.5, 'stroke-linecap': 'round'
     });
     make(svg, 'text', {
-      x: bx + bw + 16, y: yPct(TARGET) + 4,
-      fill: '#f7c877', 'font-size': 12, 'font-weight': 600, 'letter-spacing': '0.1em'
-    }, '80');
+      x: bx + bw + 15, y: yOf(TARGET) + 4,
+      fill: '#f7c877', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
+    }, 'TARGET 80');
     make(svg, 'text', {
-      x: bx + bw + 16, y: yPct(MAX) + 4,
-      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.12em'
+      x: bx + bw + 15, y: yOf(MAX) + 4,
+      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
     }, 'MAX 90');
     make(svg, 'text', {
-      x: bx + bw + 16, y: yPct(MIN) + 4,
-      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.12em'
+      x: bx + bw + 15, y: yOf(MIN) + 4,
+      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
     }, 'MIN 20');
   })();
 

@@ -8,14 +8,16 @@ clearly separated rounded surface on a flat gray ground.
 
 ## The pieces
 
-- **Vertical battery** — an application-true SoC gauge in bubble language: an
-  upright rounded battery with terminal nub, honest linear 0-100 scale.
-  Golden liquid fills bottom-up to 55 % (sloshing surface, rising bubbles,
-  the numeral stamped dark in the liquid); a tinted zone with rising chevrons
-  shows the planned climb to the dashed 80 % target line; a dark tick marks
-  the 20 % minimum reserve; the zone above the car's 90 % charge limit is
-  sealed off. Everything the integration's soc-bar knows (soc / min / target /
-  car max / plan), one instantly readable shape.
+- **Segmented battery** (chosen via `soc-study.html`, a full design
+  investigation) — an upright cell of ten discrete rounded slots on an honest
+  linear scale: solid amber slots for charge (55 % = 5½ slots), hollow
+  amber-outlined slots for tonight's plan up to the TARGET 80 tick, a gray
+  MIN 20 tick, and the top slot sealed above the car's MAX 90 limit. No
+  liquid, no gradient, no glow — flat discrete charge, the battery idiom.
+  The numeral lives outside the gauge as its own hero cluster, so the card
+  carries three balanced blocks (gauge / value / answer) at half the old
+  height. Charging pulses the active slot; a stale reading dims the fill;
+  manual SoC dashes the outline (see the study's state gallery).
 - **Hour-bubble strand** — the night as twelve bubbles, 21:00→08:00, **area
   proportional to price**: big expensive bubbles in the evening and morning
   sink to tiny cheap ones after midnight. The charging hours are the smallest
@@ -44,7 +46,7 @@ clearly separated rounded surface on a flat gray ground.
 | Accent | 4 dusty pastels | butter yellow | warmer marigold |
 | Structure | open hairlines | open hairlines | bounded rounded surfaces |
 | Timeline | linear ribbon | 12-h clock dial | hour bubbles sized by price |
-| Battery | capsule bar | progress ring | vertical liquid battery |
+| Battery | capsule bar | progress ring | segmented vertical cell |
 
 ## Content parity
 

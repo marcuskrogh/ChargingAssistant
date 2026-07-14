@@ -1,0 +1,396 @@
+<!--
+  SoC STUDY — design investigation of the battery visualisation (Fizz)
+  =====================================================================
+  Question: what should the SoC gauge be, so that it (a) resembles a battery,
+  (b) is true to what the integration knows (soc / min / target / car max /
+  plan / live state), and (c) sits naturally in the Fizz UI without dead space?
+
+  Verdict (spoiler): a segmented cell battery — 10 discrete rounded segments,
+  flat charge (no liquid), numeral outside, role-named side labels, and a
+  built-in state vocabulary (pulsing segment = charging). Applied to
+  fizz-overview.html alongside a recomposed hero.
+-->
+<title>SoC study — Charging Assistant battery investigation</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: dark;
+    --ground:  #1b1b1d;
+    --surface: #242428;
+    --inset:   #202023;
+    --slot:    #29292e;
+    --ring:    rgba(255, 255, 255, 0.05);
+    --ink:   #efedea;
+    --ink-2: #98959c;
+    --ink-3: #7a777f;
+    --gold-hi: #f7c877;
+    --gold:    #edaa4b;
+    --gold-lo: #c98a2c;
+    --rose:    #d08a7e;   /* reserved status hue — alarm only, never decoration */
+    --sans: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--ground); }
+  body {
+    background: var(--ground); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased; min-height: 100vh;
+  }
+  .page { max-width: 860px; margin: 0 auto; padding: 28px 20px 56px; display: flex; flex-direction: column; gap: 16px; }
+  .micro { font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-3); }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 28px; padding: 26px 30px; }
+  h1 { font-size: 22px; font-weight: 500; letter-spacing: -0.01em; }
+  h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); margin-top: 4px; }
+  p.note { font-size: 13px; color: var(--ink-2); max-width: 62ch; }
+  svg { display: block; overflow: visible; }
+
+  .exhibit { display: flex; gap: 34px; align-items: center; flex-wrap: wrap; }
+  .exhibit .fig { flex: none; }
+  .issues { flex: 1 1 340px; display: flex; flex-direction: column; gap: 9px; counter-reset: iss; }
+  .issues li {
+    list-style: none; counter-increment: iss;
+    font-size: 13px; color: var(--ink-2); padding-left: 34px; position: relative;
+  }
+  .issues li::before {
+    content: counter(iss);
+    position: absolute; left: 0; top: 1px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--inset); border: 1px solid var(--ring);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 600; color: var(--ink-3);
+  }
+  .issues b { color: var(--ink); font-weight: 500; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 16px; }
+  .cand {
+    background: var(--inset); border: 1px solid var(--ring); border-radius: 22px;
+    padding: 18px 16px 16px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+    text-align: center;
+  }
+  .cand .fig { min-height: 190px; display: flex; align-items: center; }
+  .cand .name { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .cand .why { font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+  .chip {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    border-radius: 999px; padding: 4px 12px;
+    background: var(--slot); color: var(--ink-3);
+  }
+  .chip.rec { background: rgba(237, 170, 75, 0.16); color: var(--gold-hi); }
+  .cand.rec { border-color: rgba(237, 170, 75, 0.35); }
+
+  .states { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 14px; margin-top: 16px; }
+  .state { background: var(--inset); border: 1px solid var(--ring); border-radius: 22px; padding: 16px 10px 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .state .num { font-size: 21px; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .state .num small { font-size: 12px; color: var(--ink-3); }
+  .state .tag { font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600; color: var(--ink-3); }
+  .state .num .dim { color: var(--ink-3); }
+  .state .num .warn { color: var(--rose); }
+
+  .wire { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .wirebox { border: 1px dashed rgba(255,255,255,0.14); border-radius: 18px; padding: 12px; }
+  .wirebox .cap { font-size: 11px; color: var(--ink-3); margin-bottom: 10px; text-align: center; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; }
+  .wirerow { display: flex; gap: 10px; align-items: stretch; height: 120px; }
+  .wb { border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+  .wb.batt { background: rgba(237,170,75,0.18); color: var(--gold-hi); flex: 0 0 26%; }
+  .wb.txt { background: var(--slot); flex: 1; }
+  .wb.void { background: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(208,138,126,0.12) 6px 12px); color: var(--rose); flex: 0 0 18%; }
+
+  .spec { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .spec li { list-style: none; font-size: 13px; color: var(--ink-2); padding-left: 18px; position: relative; }
+  .spec li::before { content: ''; position: absolute; left: 0; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); opacity: 0.7; }
+  .spec b { color: var(--ink); font-weight: 500; }
+
+  .pulse { animation: segpulse 1.5s ease-in-out infinite; }
+  @keyframes segpulse { 50% { opacity: 0.25; } }
+  .wave { animation: slosh 8s linear infinite; }
+  @keyframes slosh { to { transform: translateX(-84px); } }
+
+  .foot { font-size: 11px; color: var(--ink-3); padding: 4px 10px; display: flex; gap: 20px; flex-wrap: wrap; }
+  @media (max-width: 620px) { .wire { grid-template-columns: 1fr; } .card { padding: 20px 18px; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+
+<div class="page">
+
+  <header class="card">
+    <h1>SoC gauge — a design investigation
+      <small>Fizz exploration · goal: looks like a battery, tells the whole application truth, wastes no space</small>
+    </h1>
+  </header>
+
+  <section class="card">
+    <span class="micro">exhibit a — the liquid battery, and why it fights</span>
+    <div class="exhibit" style="margin-top:18px;">
+      <div class="fig" id="fig-current"></div>
+      <ol class="issues">
+        <li><b>Liquid is the wrong physics.</b> Waves, rising bubbles and a glass highlight say <i>fluid tank</i>; every battery convention (cars, phones) says flat, discrete charge.</li>
+        <li><b>The numeral is buried and fragile.</b> Inside the fill it drowns at low SoC, collides with the target line at high SoC, and moves with the data. A headline number needs a fixed home.</li>
+        <li><b>No state vocabulary.</b> Liquid has no idiom for <i>charging live</i>, <i>stale reading</i>, <i>below reserve</i> or <i>manual SoC</i>.</li>
+        <li><b>Dashes mean three things.</b> Gold dashed target, gray dashed limit, gold dashed “leave” ring elsewhere — one texture, three meanings.</li>
+        <li><b>The min tick is invisible</b> (dark-on-amber, 14&nbsp;px) and only exists when SoC&nbsp;&gt;&nbsp;min. Labels mix roles: “MIN 20”, “MAX 90”, but bare “80”.</li>
+        <li><b>The gradient implies volume,</b> not a value; the glow halo re-adds sparkle.</li>
+        <li><b>Dead space.</b> A 300-tall column next to one short text block leaves voids on both flanks — the card is twice as tall as its information.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="micro">exhibit b — four candidates, same data</span>
+    <div class="grid">
+      <div class="cand">
+        <div class="fig" id="cand-solid"></div>
+        <span class="name">solid fill</span>
+        <span class="why">honest and quiet, but featureless — reads as “progress bar in a box”, and still needs foreign marks for plan &amp; states.</span>
+        <span class="chip">rejected</span>
+      </div>
+      <div class="cand rec">
+        <div class="fig" id="cand-seg"></div>
+        <span class="name">segmented cell</span>
+        <span class="why">the automotive idiom: 10 discrete segments. Plan = hollow segments, limit = missing slot, charging = pulsing segment. Gaps echo Fizz’s clean separations.</span>
+        <span class="chip rec">recommended</span>
+      </div>
+      <div class="cand">
+        <div class="fig" id="cand-caps"></div>
+        <span class="name">stacked capsules</span>
+        <span class="why">most “bubbly”, but 10 floating pills stop reading as one battery — the silhouette dissolves and boundaries stop aligning with labels.</span>
+        <span class="chip">rejected</span>
+      </div>
+      <div class="cand">
+        <div class="fig" id="cand-horiz"></div>
+        <span class="name">horizontal cell</span>
+        <span class="why">kills dead space by itself, but stacks a second horizontal band on top of the hour strand — two parallel rows compete. Kept as fallback.</span>
+        <span class="chip">fallback</span>
+      </div>
+    </div>
+    <p class="note" style="margin-top:16px;">All four share the honest linear 0–100 scale, role-named side labels
+      (<span style="color:var(--gold-hi)">TARGET 80</span> · MIN 20 · MAX 90) and the sealed slot above the car limit.
+      Only the fill treatment changes.</p>
+  </section>
+
+  <section class="card">
+    <span class="micro">exhibit c — the segmented cell in every application state</span>
+    <div class="states">
+      <div class="state"><div class="fig" id="st-idle"></div><span class="num">55<small>%</small></span><span class="tag">plugged · idle</span></div>
+      <div class="state"><div class="fig" id="st-charging"></div><span class="num">62<small>%</small></span><span class="tag">charging 3.6 kw</span></div>
+      <div class="state"><div class="fig" id="st-target"></div><span class="num">80<small>%</small></span><span class="tag">at target</span></div>
+      <div class="state"><div class="fig" id="st-stale"></div><span class="num"><span class="dim">55</span><small>%</small></span><span class="tag">unplugged · last reading</span></div>
+      <div class="state"><div class="fig" id="st-alarm"></div><span class="num"><span class="warn">12</span><small>%</small></span><span class="tag">below reserve</span></div>
+      <div class="state"><div class="fig" id="st-manual"></div><span class="num">55<small>%</small></span><span class="tag">manual soc</span></div>
+    </div>
+    <p class="note" style="margin-top:16px;">Charging pulses the active segment (reduced-motion turns it off). A stale
+      reading dims the fill, never the frame. “Below reserve” is the one place a second hue exists — a reserved status
+      rose on the min marker and numeral, paired with text, never used decoratively elsewhere.</p>
+  </section>
+
+  <section class="card">
+    <span class="micro">exhibit d — the hero, recomposed</span>
+    <div class="wire">
+      <div class="wirebox">
+        <div class="cap">before — voids flank the tall battery</div>
+        <div class="wirerow">
+          <div class="wb void">void</div>
+          <div class="wb batt">battery 300 px</div>
+          <div class="wb txt">ready by</div>
+          <div class="wb void">void</div>
+        </div>
+      </div>
+      <div class="wirebox">
+        <div class="cap">after — three clusters share the width</div>
+        <div class="wirerow">
+          <div class="wb batt" style="flex-basis:22%;">battery 210 px</div>
+          <div class="wb txt">55 % · battery</div>
+          <div class="wb txt">ready by 05:30</div>
+        </div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:16px;">The numeral leaves the battery and becomes its own cluster, so the card
+      carries three balanced blocks — gauge, value, answer — and shrinks to roughly half its height. The numeral no
+      longer depends on where the charge happens to sit.</p>
+  </section>
+
+  <section class="card">
+    <span class="micro">exhibit e — spec of the chosen design</span>
+    <ul class="spec">
+      <li><b>Body</b>: rounded rect, rx 18, stroke <code>#35343b</code>, interior <code>#202023</code>; nub 34×11 top-center. No glow, no gradient, no highlight.</li>
+      <li><b>Scale</b>: linear 0–100 over 10 slots of 10 % (3 px gaps). Empty slots <code>#29292e</code> so the cell structure always shows.</li>
+      <li><b>Charge</b>: full slots solid <code>#edaa4b</code>, flat tops; the partial slot fills fractionally — 55 % = 5½ slots, honest to the half-segment.</li>
+      <li><b>Plan</b>: slots between SoC and target outlined amber at 55 % opacity with an 8 % tint — hollow means “reserved for tonight”.</li>
+      <li><b>Target</b>: solid amber tick + <b>TARGET 80</b> (role-named, gold). <b>Min</b>: gray tick + MIN 20. <b>Limit</b>: top slot removed (darker, no outline) + MAX 90. One dash style is reserved for “manual”, nothing else.</li>
+      <li><b>States</b>: charging → active segment pulses; stale → fills at 45 % opacity; below reserve → min marker &amp; numeral in reserved rose + text; manual → dashed body outline.</li>
+      <li><b>Numeral</b>: outside the gauge, fixed position, 54 px thin, ink — never inside the fill.</li>
+    </ul>
+  </section>
+
+  <footer class="foot">
+    <span>study only — the chosen design lands in fizz-overview.html</span>
+  </footer>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const ns = 'http://www.w3.org/2000/svg';
+  const make = (parent, tag, attrs, text) => {
+    const n = document.createElementNS(ns, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    parent.appendChild(n);
+    return n;
+  };
+
+  const AMBER = '#edaa4b', AMBER_HI = '#f7c877', ROSE = '#d08a7e';
+
+  /* Parametric battery. o: { soc, min, target, max, mode, labels, state, scale } */
+  function battery(holder, o) {
+    const opt = Object.assign({ soc: 55, min: 20, target: 80, max: 90, mode: 'seg', labels: true, state: 'idle', scale: 1 }, o);
+    const W = opt.labels ? 196 : 128, H = 238;
+    const svg = make({ appendChild: n => document.getElementById(holder).appendChild(n) }, 'svg', {
+      viewBox: `0 0 ${W} ${H}`, width: W * opt.scale, height: H * opt.scale, role: 'img',
+      'aria-label': `Battery at ${opt.soc} percent; target ${opt.target}, minimum ${opt.min}, car limit ${opt.max}. State: ${opt.state}.`
+    });
+    const bx = 12, by = 18, bw = 104, bh = 204;
+    const ix0 = bx + 5, ix1 = bx + bw - 5, iy0 = by + 5, iy1 = by + bh - 5;
+    const iw = ix1 - ix0, ih = iy1 - iy0;
+    const midX = bx + bw / 2;
+    const stale = opt.state === 'stale';
+    const fillOp = stale ? 0.45 : 1;
+
+    /* nub + interior */
+    make(svg, 'rect', { x: midX - 17, y: by - 11, width: 34, height: 13, rx: 5, fill: '#2f2e34' });
+    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: 18, fill: '#202023' });
+
+    if (opt.mode === 'seg' || opt.mode === 'caps') {
+      const n = 10, gap = opt.mode === 'caps' ? 5 : 3;
+      const unit = (ih - (n - 1) * gap) / n;
+      const rx = opt.mode === 'caps' ? unit / 2 : 5;
+      const segBot = i => iy1 - i * (unit + gap);
+      const fullSegs = Math.floor(opt.soc / 10);
+      const frac = (opt.soc % 10) / 10;
+      const tgtSeg = Math.round(opt.target / 10);   // slots below target
+      const maxSeg = Math.round(opt.max / 10);      // slots below limit
+
+      for (let i = 0; i < n; i++) {
+        const yB = segBot(i), yT = yB - unit;
+        if (i >= maxSeg) {           // sealed above car limit
+          make(svg, 'rect', { x: ix0, y: yT, width: iw, height: unit, rx, fill: '#1c1c1f' });
+          continue;
+        }
+        make(svg, 'rect', { x: ix0, y: yT, width: iw, height: unit, rx, fill: '#29292e' });
+        const planned = i >= fullSegs && i < tgtSeg && !(i === fullSegs && frac > 0 && fullSegs >= tgtSeg);
+        if (i < fullSegs) {
+          make(svg, 'rect', { x: ix0, y: yT, width: iw, height: unit, rx, fill: AMBER, opacity: fillOp });
+        } else if (i === fullSegs && frac > 0) {
+          const hF = unit * frac;
+          const r = make(svg, 'rect', { x: ix0, y: yB - hF, width: iw, height: hF, rx: Math.min(4, rx), fill: AMBER, opacity: fillOp });
+          if (opt.state === 'charging') r.setAttribute('class', 'pulse');
+        }
+        if (planned || (i === fullSegs && frac > 0 && i < tgtSeg)) {
+          make(svg, 'rect', {
+            x: ix0 + 0.75, y: yT + 0.75, width: iw - 1.5, height: unit - 1.5, rx,
+            fill: 'rgba(237,170,75,0.08)', stroke: AMBER, 'stroke-width': 1.5, 'stroke-opacity': 0.55
+          });
+        }
+      }
+    } else if (opt.mode === 'solid') {
+      const yS = iy1 - (opt.soc / 100) * ih;
+      const yT = iy1 - (opt.target / 100) * ih;
+      make(svg, 'rect', { x: ix0, y: yT, width: iw, height: yS - yT, fill: 'rgba(237,170,75,0.10)' });
+      make(svg, 'path', { d: `M ${ix0} ${iy1 - 14} Q ${ix0} ${iy1} ${ix0 + 14} ${iy1} L ${ix1 - 14} ${iy1} Q ${ix1} ${iy1} ${ix1} ${iy1 - 14} L ${ix1} ${yS} L ${ix0} ${yS} Z`, fill: AMBER, opacity: fillOp });
+      make(svg, 'line', { x1: ix0, y1: yS, x2: ix1, y2: yS, stroke: AMBER_HI, 'stroke-width': 2 });
+      make(svg, 'rect', { x: ix0, y: iy0, width: iw, height: (1 - opt.max / 100) * ih, fill: '#1c1c1f' });
+    } else if (opt.mode === 'liquid') {
+      /* the current design, reproduced for the exhibit */
+      const yS = iy1 - (opt.soc / 100) * ih, yT = iy1 - (opt.target / 100) * ih;
+      const clip = make(svg, 'clipPath', { id: 'lq' + holder });
+      make(clip, 'rect', { x: bx + 3, y: by + 3, width: bw - 6, height: bh - 6, rx: 16 });
+      const g = make(svg, 'g', { 'clip-path': `url(#lq${holder})` });
+      make(g, 'rect', { x: ix0 - 6, y: yT, width: iw + 12, height: yS - yT, fill: 'rgba(237,170,75,0.13)' });
+      const defs = make(svg, 'defs', {});
+      defs.innerHTML = `<linearGradient id="lg${holder}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#edaa4b"/><stop offset="1" stop-color="#c98a2c"/></linearGradient>`;
+      const wave = make(g, 'g', { class: 'wave' });
+      let d = `M ${bx - 170} ${yS}`;
+      for (let x = bx - 170; x < bx + bw + 180; x += 84) d += ` q 21 -8 42 0 t 42 0`;
+      d += ` L ${bx + bw + 200} ${iy1 + 10} L ${bx - 170} ${iy1 + 10} Z`;
+      make(wave, 'path', { d, fill: `url(#lg${holder})` });
+      make(g, 'circle', { cx: midX - 16, cy: yS + 34, r: 3.4, fill: AMBER_HI, opacity: 0.5 });
+      make(g, 'circle', { cx: midX + 14, cy: yS + 56, r: 2.2, fill: AMBER_HI, opacity: 0.4 });
+      const chevY = (yS + yT) / 2;
+      for (const dy of [7, -6]) make(g, 'path', {
+        d: `M ${midX - 8} ${chevY + dy + 3} l 8 -8 l 8 8`, fill: 'none',
+        stroke: AMBER, 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.6
+      });
+      make(g, 'text', { x: midX, y: (yS + iy1) / 2 + 10, 'text-anchor': 'middle', fill: '#1b1b1d', 'font-size': 26, 'font-weight': 600 }, opt.soc + '%');
+      make(g, 'rect', { x: ix0 - 6, y: by, width: iw + 12, height: iy0 + (1 - opt.max / 100) * ih - by, fill: 'rgba(0,0,0,0.22)' });
+      make(g, 'ellipse', { cx: bx + 13, cy: by + 56, rx: 4.5, ry: 30, fill: '#fff', opacity: 0.05 });
+    }
+
+    /* body outline */
+    make(svg, 'rect', {
+      x: bx, y: by, width: bw, height: bh, rx: 18, fill: 'none',
+      stroke: stale ? '#2c2b31' : '#35343b', 'stroke-width': 2.5,
+      'stroke-dasharray': opt.state === 'manual' ? '7 7' : 'none'
+    });
+
+    /* markers + labels */
+    const yOf = p => iy1 - (p / 100) * ih;
+    const alarm = opt.state === 'alarm';
+    make(svg, 'line', {
+      x1: bx + bw - 1, y1: yOf(opt.target), x2: bx + bw + 9, y2: yOf(opt.target),
+      stroke: AMBER_HI, 'stroke-width': 2.5, 'stroke-linecap': 'round'
+    });
+    make(svg, 'line', {
+      x1: bx + bw - 1, y1: yOf(opt.min), x2: bx + bw + 9, y2: yOf(opt.min),
+      stroke: alarm ? ROSE : '#5a5860', 'stroke-width': 2.5, 'stroke-linecap': 'round'
+    });
+    if (opt.labels) {
+      make(svg, 'text', { x: bx + bw + 15, y: yOf(opt.target) + 4, fill: AMBER_HI, 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em' }, 'TARGET 80');
+      make(svg, 'text', { x: bx + bw + 15, y: yOf(opt.max) + 4, fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em' }, 'MAX 90');
+      make(svg, 'text', { x: bx + bw + 15, y: yOf(opt.min) + 4, fill: alarm ? ROSE : '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em' }, 'MIN 20');
+    }
+  }
+
+  /* horizontal segmented candidate */
+  function batteryH(holder) {
+    const W = 236, H = 108;
+    const svg = make({ appendChild: n => document.getElementById(holder).appendChild(n) }, 'svg', {
+      viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
+      'aria-label': 'Horizontal segmented battery at 55 percent.'
+    });
+    const bx = 6, by = 14, bw = 204, bh = 58;
+    const ix0 = bx + 5, iy0 = by + 5, iw = bw - 10, ih = bh - 10;
+    make(svg, 'rect', { x: bx + bw + 2, y: by + bh / 2 - 12, width: 10, height: 24, rx: 5, fill: '#2f2e34' });
+    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: 14, fill: '#202023' });
+    const n = 10, gap = 3, unit = (iw - (n - 1) * gap) / n;
+    for (let i = 0; i < n; i++) {
+      const x = ix0 + i * (unit + gap);
+      if (i >= 9) { make(svg, 'rect', { x, y: iy0, width: unit, height: ih, rx: 4, fill: '#1c1c1f' }); continue; }
+      make(svg, 'rect', { x, y: iy0, width: unit, height: ih, rx: 4, fill: '#29292e' });
+      if (i < 5) make(svg, 'rect', { x, y: iy0, width: unit, height: ih, rx: 4, fill: AMBER });
+      else if (i === 5) make(svg, 'rect', { x, y: iy0, width: unit / 2, height: ih, rx: 3, fill: AMBER });
+      if (i >= 5 && i < 8) make(svg, 'rect', { x: x + 0.75, y: iy0 + 0.75, width: unit - 1.5, height: ih - 1.5, rx: 4, fill: 'rgba(237,170,75,0.08)', stroke: AMBER, 'stroke-width': 1.5, 'stroke-opacity': 0.55 });
+    }
+    make(svg, 'rect', { x: bx, y: by, width: bw, height: bh, rx: 14, fill: 'none', stroke: '#35343b', 'stroke-width': 2.5 });
+    const xOf = p => ix0 + (p / 100) * iw;
+    make(svg, 'line', { x1: xOf(80), y1: by + bh - 1, x2: xOf(80), y2: by + bh + 9, stroke: AMBER_HI, 'stroke-width': 2.5, 'stroke-linecap': 'round' });
+    make(svg, 'line', { x1: xOf(20), y1: by + bh - 1, x2: xOf(20), y2: by + bh + 9, stroke: '#5a5860', 'stroke-width': 2.5, 'stroke-linecap': 'round' });
+    make(svg, 'text', { x: xOf(80), y: by + bh + 24, 'text-anchor': 'middle', fill: AMBER_HI, 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em' }, 'TARGET 80');
+    make(svg, 'text', { x: xOf(20), y: by + bh + 24, 'text-anchor': 'middle', fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em' }, 'MIN 20');
+  }
+
+  /* exhibits */
+  battery('fig-current', { mode: 'liquid', scale: 1 });
+  battery('cand-solid', { mode: 'solid', labels: false, scale: 0.82 });
+  battery('cand-seg', { mode: 'seg', labels: false, scale: 0.82 });
+  battery('cand-caps', { mode: 'caps', labels: false, scale: 0.82 });
+  batteryH('cand-horiz');
+
+  battery('st-idle', { mode: 'seg', labels: false, scale: 0.62 });
+  battery('st-charging', { mode: 'seg', soc: 62, state: 'charging', labels: false, scale: 0.62 });
+  battery('st-target', { mode: 'seg', soc: 80, labels: false, scale: 0.62 });
+  battery('st-stale', { mode: 'seg', state: 'stale', labels: false, scale: 0.62 });
+  battery('st-alarm', { mode: 'seg', soc: 12, state: 'alarm', labels: false, scale: 0.62 });
+  battery('st-manual', { mode: 'seg', state: 'manual', labels: false, scale: 0.62 });
+})();
+</script>
