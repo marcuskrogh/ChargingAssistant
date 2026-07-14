@@ -138,17 +138,18 @@
   /* ── hero: battery vessel + ready ────────────────────────── */
 
   .hero {
-    display: flex;
+    display: grid;
+    grid-template-areas: "soc batt ready";
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 20px 34px;
+    column-gap: 48px;
+    row-gap: 18px;
     padding: 24px 36px;
   }
-  .vessel { flex: none; width: 150px; }
+  .vessel { grid-area: batt; justify-self: center; width: 150px; margin-left: 26px; }
   .vessel svg { display: block; width: 100%; height: auto; overflow: visible; }
 
-  .socline { display: flex; flex-direction: column; gap: 4px; }
+  .socline { grid-area: soc; justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .socnum {
     font-size: 58px;
     font-weight: 200;
@@ -159,7 +160,7 @@
   }
   .socnum small { font-size: 24px; font-weight: 300; color: var(--ink-3); margin-left: 2px; }
 
-  .ready { display: flex; flex-direction: column; gap: 6px; }
+  .ready { grid-area: ready; justify-self: start; display: flex; flex-direction: column; gap: 6px; }
   .ready .when {
     font-size: 58px;
     font-weight: 200;
@@ -261,9 +262,13 @@
 
   @media (max-width: 620px) {
     .page { padding: 16px 12px 36px; gap: 12px; }
-    .hero { justify-content: center; gap: 18px 30px; text-align: center; }
-    .socline { align-items: center; }
-    .ready { align-items: center; flex-basis: 100%; }
+    .hero {
+      grid-template-areas: "soc batt" "ready ready";
+      grid-template-columns: auto auto;
+      justify-content: center;
+      column-gap: 26px;
+    }
+    .ready { justify-self: center; align-items: center; text-align: center; }
     .pill { flex-basis: 42%; padding: 15px 12px 13px; }
     .pill dd { font-size: 23px; }
     .duo { grid-template-columns: 1fr; }
@@ -289,13 +294,13 @@
   <p class="context micro">sun 23:12 &nbsp;·&nbsp; <b>model 3</b> &nbsp;·&nbsp; plugged in</p>
 
   <section class="card hero" aria-label="Battery and ready time">
+    <div class="socline">
+      <span class="micro">battery</span>
+      <span class="socnum">55<small>%</small></span>
+    </div>
     <div class="vessel" role="img"
          aria-label="Battery at 55 percent, five and a half of ten segments filled. Charging planned up to the 80 percent target; minimum reserve 20 percent; car charge limit 90 percent.">
       <svg id="vessel" viewBox="0 0 196 238"></svg>
-    </div>
-    <div class="socline">
-      <span class="socnum">55<small>%</small></span>
-      <span class="micro">battery</span>
     </div>
     <div class="ready">
       <span class="micro">ready by</span>

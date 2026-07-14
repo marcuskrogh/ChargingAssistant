@@ -14,9 +14,9 @@ clearly separated rounded surface on a flat gray ground.
   amber-outlined slots for tonight's plan up to the TARGET 80 tick, a gray
   MIN 20 tick, and the top slot sealed above the car's MAX 90 limit. No
   liquid, no gradient, no glow — flat discrete charge, the battery idiom.
-  The numeral lives outside the gauge as its own hero cluster, so the card
-  carries three balanced blocks (gauge / value / answer) at half the old
-  height. Charging pulses the active slot; a stale reading dims the fill;
+  The numeral lives outside the gauge as its own hero cluster; the hero is a
+  symmetric composition — SoC value left, battery centred, ready-by right —
+  at half the old height. Charging pulses the active slot; a stale reading dims the fill;
   manual SoC dashes the outline (see the study's state gallery).
 - **Hour-bubble strand** — the night as twelve bubbles, 21:00→08:00, **area
   proportional to price**: big expensive bubbles in the evening and morning
