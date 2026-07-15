@@ -239,10 +239,10 @@
 
   .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
-  .duo .card { display: flex; flex-direction: column; gap: 12px; }
-  .duo .val { font-size: 24px; font-weight: 300; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .duo .card { display: flex; flex-direction: column; gap: 14px; }
+  .duo .head { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 34px; }
+  .duo .val { font-size: 23px; font-weight: 300; color: var(--ink); font-variant-numeric: tabular-nums; }
   .duo .val small { font-size: 13px; color: var(--ink-3); font-weight: 400; }
-  .duo .foot-row { display: flex; align-items: center; margin-top: 2px; }
 
   .bubble-btn {
     background: rgba(237, 170, 75, 0.13);
@@ -261,17 +261,29 @@
   .foot a { margin-left: auto; font-size: 12px; }
 
   @media (max-width: 620px) {
-    .page { padding: 16px 12px 36px; gap: 12px; }
+    .page { padding: 14px 12px 34px; gap: 12px; }
+    .card { padding: 18px 20px; }
     .hero {
-      grid-template-areas: "soc batt" "ready ready";
-      grid-template-columns: auto auto;
-      justify-content: center;
-      column-gap: 26px;
+      grid-template-areas: "batt soc" "batt ready";
+      grid-template-columns: auto 1fr;
+      column-gap: 14px;
+      row-gap: 18px;
+      padding: 18px 14px 18px 6px;
     }
-    .ready { justify-self: center; align-items: center; text-align: center; }
-    .pill { flex-basis: 42%; padding: 15px 12px 13px; }
-    .pill dd { font-size: 23px; }
-    .duo { grid-template-columns: 1fr; }
+    .vessel { width: 142px; margin-left: 0; align-self: center; }
+    .socline { justify-self: start; align-self: end; align-items: flex-start; }
+    .ready { align-self: start; }
+    .socnum { font-size: 42px; }
+    .socnum small { font-size: 17px; }
+    .ready .when { font-size: 42px; }
+    .ready .to { font-size: 12.5px; }
+    .pills { gap: 10px; }
+    .pill { flex-basis: 44%; padding: 13px 12px 11px; gap: 4px; }
+    .pill dd { font-size: 21px; }
+    .pill dd small { font-size: 11px; }
+    .duo { grid-template-columns: 1fr; gap: 12px; }
+    .duo .val { font-size: 20px; }
+    .strand-head { margin-bottom: 0; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -338,14 +350,12 @@
 
   <div class="duo">
     <section class="card" aria-label="Departure">
-      <span class="micro">leave</span>
+      <div class="head"><span class="micro">leave</span><button class="bubble-btn" type="button">change</button></div>
       <span class="val">07:30 mon <small>· in 8 h 18 m</small></span>
-      <div class="foot-row"><button class="bubble-btn" type="button">change</button></div>
     </section>
     <section class="card" aria-label="This session">
-      <span class="micro">session</span>
+      <div class="head"><span class="micro">session</span><button class="bubble-btn" type="button">charge now</button></div>
       <span class="val">0.0 kWh <small>· since 22:40</small></span>
-      <div class="foot-row"><button class="bubble-btn" type="button">charge now</button></div>
     </section>
   </div>
 
@@ -477,16 +487,16 @@
       stroke: '#5a5860', 'stroke-width': 2.5, 'stroke-linecap': 'round'
     });
     make(svg, 'text', {
-      x: bx + bw + 15, y: yOf(TARGET) + 4,
-      fill: '#f7c877', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
+      x: bx + bw + 15, y: yOf(TARGET) + 4.5,
+      fill: '#f7c877', 'font-size': 13, 'font-weight': 600, 'letter-spacing': '0.08em'
     }, 'TARGET 80');
     make(svg, 'text', {
-      x: bx + bw + 15, y: yOf(MAX) + 4,
-      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
+      x: bx + bw + 15, y: yOf(MAX) + 4.5,
+      fill: '#8a8791', 'font-size': 13, 'font-weight': 600, 'letter-spacing': '0.08em'
     }, 'MAX 90');
     make(svg, 'text', {
-      x: bx + bw + 15, y: yOf(MIN) + 4,
-      fill: '#7a777f', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.1em'
+      x: bx + bw + 15, y: yOf(MIN) + 4.5,
+      fill: '#8a8791', 'font-size': 13, 'font-weight': 600, 'letter-spacing': '0.08em'
     }, 'MIN 20');
   })();
 
@@ -499,8 +509,9 @@
   function draw() {
     const cw = wrap.clientWidth || 660;
     const W = Math.max(300, Math.min(680, cw));
-    const H = 128;
-    const pad = 26, CY = 66;
+    const compact = W < 420;
+    const H = compact ? 100 : 128;
+    const pad = compact ? 20 : 26, CY = compact ? 54 : 66;
     const step = (W - 2 * pad) / (hours.length - 1);
     /* area-true: bubble area ∝ price (floor only for visibility/hit) */
     const rMax = Math.min(20, step * 0.46);
@@ -511,7 +522,7 @@
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     make(svg, 'defs', {}).innerHTML =
       `<filter id="bglow" x="-120%" y="-120%" width="340%" height="340%">
-         <feGaussianBlur stdDeviation="7"/>
+         <feGaussianBlur stdDeviation="${compact ? 5 : 7}"/>
        </filter>`;
 
     hours.forEach((h, i) => {
@@ -538,18 +549,17 @@
       fill: 'none', stroke: '#efedea', 'stroke-width': 1.6
     });
     make(svg, 'text', {
-      x: xOf(iNow), y: 18, 'text-anchor': 'middle',
+      x: xOf(iNow), y: compact ? 15 : 18, 'text-anchor': 'middle',
       fill: '#98959c', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.14em'
     }, 'NOW');
 
     /* charging label over the gold cluster (03–05 → indices 6..8) */
     make(svg, 'text', {
-      x: (xOf(6) + xOf(8)) / 2, y: 18, 'text-anchor': 'middle',
+      x: (xOf(6) + xOf(8)) / 2, y: compact ? 15 : 18, 'text-anchor': 'middle',
       fill: '#edaa4b', 'font-size': 11, 'font-weight': 600, 'letter-spacing': '0.14em'
     }, 'CHARGING');
 
     /* leave: dashed gold ring on the 07:00 bubble */
-    const compact = W < 420;
     const iLv = 10;
     make(svg, 'circle', {
       cx: xOf(iLv), cy: CY, r: rOf(hours[iLv].p) + 5.5,
@@ -563,14 +573,15 @@
     /* hour labels + min/max direct price labels */
     for (const i of (compact ? [0, 3, 9] : [0, 3, 6, 9, 11])) {
       make(svg, 'text', {
-        x: xOf(i), y: H - 8, 'text-anchor': 'middle', fill: '#7a777f', 'font-size': 12
+        x: xOf(i), y: H - 8, 'text-anchor': 'middle', fill: '#7a777f', 'font-size': compact ? 11 : 12
       }, String(hours[i].t % 24).padStart(2, '0'));
     }
     make(svg, 'text', {
-      x: xOf(iMinH), y: H - 8, 'text-anchor': 'middle', fill: '#98959c', 'font-size': 12
+      x: xOf(iMinH), y: H - 8, 'text-anchor': 'middle', fill: '#98959c', 'font-size': compact ? 11 : 12
     }, hours[iMinH].p.toFixed(2));
     make(svg, 'text', {
-      x: xOf(iMaxH), y: H - 30, 'text-anchor': 'middle', fill: '#98959c', 'font-size': 12
+      x: xOf(iMaxH), y: compact ? CY - rOf(hours[iMaxH].p) - 10 : H - 30,
+      'text-anchor': 'middle', fill: '#98959c', 'font-size': compact ? 11 : 12
     }, hours[iMaxH].p.toFixed(2));
 
     /* hover hit targets (bigger than the marks) */
