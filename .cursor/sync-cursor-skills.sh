@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch personal Cursor skills from skills into .cursor/skills/ (cloud VM startup).
+# Fetch personal agent skills from marcuskrogh/skills into .cursor/skills/ (cloud VM startup).
 set -euo pipefail
 
 SKILLS_REPO="${CURSOR_SKILLS_REPO:-https://github.com/marcuskrogh/skills.git}"
