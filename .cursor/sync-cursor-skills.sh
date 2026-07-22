@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Fetch personal Cursor skills from cursor-skills into .cursor/skills/ (cloud VM startup).
+# Fetch personal Cursor skills from skills into .cursor/skills/ (cloud VM startup).
 set -euo pipefail
 
-SKILLS_REPO="${CURSOR_SKILLS_REPO:-https://github.com/marcuskrogh/cursor-skills.git}"
+SKILLS_REPO="${CURSOR_SKILLS_REPO:-https://github.com/marcuskrogh/skills.git}"
 CACHE_DIR="${CURSOR_SKILLS_CACHE:-/tmp/cursor-skills}"
 TARGET_DIR=".cursor/skills"
 
