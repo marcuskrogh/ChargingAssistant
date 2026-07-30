@@ -14,5 +14,5 @@ pytest-output.log
 *.egg
 .DS_Store
 
-# Synced from github.com/marcuskrogh/cursor-skills at cloud agent startup — do not commit
-.cursor/skills/
+# Synced agent skills at environment startup — do not commit
+.agents/skills/
