@@ -4,7 +4,9 @@
 
 ### Agent skills
 
-On cloud agent startup, `.cursor/environment.json` runs `.cursor/sync-cursor-skills.sh`, which pulls skills from [marcuskrogh/cursor-skills](https://github.com/marcuskrogh/cursor-skills) into `.cursor/skills/`. Invoke with `/grill-me`, `/grill-me-and-develop`, etc. (`grill-me` and `manage-skills` are slash-only).
+On cloud agent startup, `.cursor/environment.json` runs `.agents/sync-skills.sh`, which pulls skills from [marcuskrogh/skills](https://github.com/marcuskrogh/skills) `main` into `.agents/skills/` (gitignored). Re-sync / pin with `SKILLS_REF=main bash .agents/sync-skills.sh` (or a tag/SHA); revision is recorded in `.agents/skills/.skills-version`.
+
+Pipeline skills: `/setup`, `/explore`, `/define`, `/implement`, `/review`, `/review-fix`, `/ship`, `/iterate`, plus `/bug`, `/model`, `/research`, `/summarise`. Slash-only helpers: `/manage-skills`, `/tracker`, `/jira`, `/workflow`.
 
 Charging Assistant is a **single Home Assistant custom integration** (`custom_components/charging_assistant/`) — a Python MPC EV-charging controller plus a vanilla-JS shadow-DOM Lovelace panel. There is no separate backend/frontend server, database, or build step; the "application" is Home Assistant Core with this component installed.
 
