@@ -38,16 +38,16 @@ quantisation step), independent of horizon or update interval.
 Subject to:
     SoC(k+1) = SoC(k) + B * P_c(k)     battery dynamics
     0 <= P_c(k) <= P_max * avail(k)     charger limits + availability
-    SoC_lb(k) <= SoC(k+1) <= soc_max    state bounds (all k)
+    0 <= SoC(k+1) <= soc_max            physical state bounds (all k)
     SoC(N) + slack >= soc_target        soft departure SoC constraint
     slack >= 0                          non-negative slack
 
-where SoC_lb(k) = min(soc_min, soc0 + max reachable charge through step k).
-When already below ``soc_min``, early steps therefore force maximum charging
-until the floor is reachable; once reachable, ``soc_min`` is enforced hard.
-This keeps the LP feasible when the car starts under the configured minimum
-(a hard ``soc_min`` on every step would be infeasible if recovery needs more
-than one timestep, and HiGHS would return a zero-power “solution”).
+Policy ``soc_min`` is **not** a hard per-step floor. It is applied via soft
+departure constraints at scheduled away/departure starts (and any other
+targets the coordinator passes). Hard per-step ``soc_min`` forced
+price-blind max-power recovery whenever measured SoC was below the floor,
+which is wrong for the hybrid policy: soft/price-aware when idle, enforce
+by the next scheduled away/departure.
 
 where B = eta_c * dt / (E_bat * 3600).
 
@@ -206,8 +206,9 @@ class EVChargingController:
             Multiple soft SoC targets: ``(step_index, target_soc_fraction)``
             pairs.  When set, replaces the default end-of-horizon ``target_soc``.
         soc_min : float, optional
-            Minimum allowed SoC throughout the horizon [fraction].
-            Defaults to ``battery_model.soc_min``.
+            Retained for API compatibility; policy minimum is enforced via
+            ``departure_constraints`` (e.g. min SoC at away start), not as a
+            hard per-step LP bound. Defaults unused for row construction.
         soc_max : float, optional
             Maximum allowed SoC throughout the horizon [fraction].
             Defaults to ``battery_model.soc_max``.
@@ -237,8 +238,8 @@ class EVChargingController:
         B_vec = [B_full * first_frac] + [B_full] * (N - 1) if N > 0 else []
         P_max = battery_model.max_charge_power_kw
         P_min = battery_model.min_charge_power_kw
-        s_min = soc_min if soc_min is not None else battery_model.soc_min
         s_max = soc_max if soc_max is not None else battery_model.soc_max
+        # Policy soc_min is applied via departure_constraints, not hard rows.
 
         # Apply grid limit (if set)
         if self._config.grid_limit_kw > 0.0:
@@ -290,7 +291,6 @@ class EVChargingController:
                 B_vec=[float(b) for b in B_vec],
                 P_min=float(P_min),
                 P_max=float(P_max),
-                s_min=float(s_min),
                 s_max=float(s_max),
                 lambda_vec=lambda_vec,
                 penalty_vec=penalty_vec,
@@ -333,7 +333,6 @@ class EVChargingController:
         B_vec: List[float],
         P_min: float,
         P_max: float,
-        s_min: float,
         s_max: float,
         lambda_vec: List[float],
         penalty_vec: List[float],
@@ -381,18 +380,13 @@ class EVChargingController:
         self._set_objective_costs(h, costs)
         h.changeObjectiveSense(highspy.ObjSense.kMinimize)
 
-        # Cumulative max SoC gain through step k. When soc0 < s_min, requiring
-        # SoC(k) >= s_min on every early step makes the LP infeasible if
-        # recovery needs more than one timestep. Cap the lower bound at what
-        # max charging can achieve so under-min starts force full power until
-        # the floor is reachable, then enforce s_min hard.
-        cum_max = 0.0
+        # Physical SoC bounds only. Policy min is enforced through soft
+        # departure_constraints (away/departure starts), not hard rows —
+        # hard soc_min forced price-blind ASAP charging when below the floor.
         for k in range(1, N + 1):
             indices = list(range(k))
             values = list(B_vec[:k])
-            p_ub = P_max if avail[k - 1] else 0.0
-            cum_max += B_vec[k - 1] * p_ub
-            lb_row = min(s_min - soc0, cum_max)
+            lb_row = 0.0 - soc0
             ub_row = s_max - soc0
             h.addRow(lb_row, ub_row, len(indices), indices, values)
 
@@ -427,13 +421,11 @@ class EVChargingController:
             power_schedule = [0.0] * N
             slack = 0.0
 
-        # Simulate SoC trajectory. Floor at min(s_min, soc0) so a start below
-        # the policy minimum is not falsely raised to s_min in the plan.
-        soc_floor = min(s_min, soc0)
+        # Simulate SoC trajectory (physical [0, s_max] clip only).
         soc_traj = []
         soc = soc0
         for i, p in enumerate(power_schedule):
-            soc = float(np.clip(soc + B_vec[i] * p, soc_floor, s_max))
+            soc = float(np.clip(soc + B_vec[i] * p, 0.0, s_max))
             soc_traj.append(soc)
 
         # Compute actual electricity cost (step 0 delivers only its

@@ -38,7 +38,7 @@ CONF_PLOT_FORECAST_HOURS = "plot_forecast_hours" # hours of forecast shown in UI
 
 # Persisted runtime state
 CONF_TARGET_SOC = "target_soc"                   # % target SoC at departure
-CONF_MIN_SOC = "min_soc"                         # % minimum SoC to maintain at all times
+CONF_MIN_SOC = "min_soc"                         # % minimum SoC at scheduled away/departure
 CONF_CAR_MAX_SOC = "car_max_soc"                 # % the car's own internal charge limit
 CONF_DEPARTURE_TIME = "departure_time"           # ISO datetime string for next departure
 CONF_SESSION_ENERGY = "session_energy_kwh"       # persisted in-session charging energy
