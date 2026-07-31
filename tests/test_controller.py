@@ -289,6 +289,79 @@ target_soc=0.8,
 
 
 # ---------------------------------------------------------------------------
+# Test: recovery when SoC is below the configured minimum
+# ---------------------------------------------------------------------------
+
+@requires_highs
+class TestBelowMinSocRecovery:
+    """Regression: starting below soc_min must still plan charging (SWD-174)."""
+
+    @staticmethod
+    def _assert_max_charge_until_floor(sol, soc_min: float, p_max: float, avail=None):
+        """Every available step before first reaching soc_min must be at max power."""
+        eps = 1e-3
+        floor_idx = next(
+            (i for i, s in enumerate(sol.soc_trajectory) if s >= soc_min - eps),
+            None,
+        )
+        assert floor_idx is not None, "trajectory never reached soc_min"
+        for i in range(floor_idx):
+            if avail is not None and not avail[i]:
+                assert sol.optimal_power_kw[i] == pytest.approx(0.0, abs=1e-6)
+            else:
+                assert sol.optimal_power_kw[i] > p_max * 0.99
+
+    def test_below_min_soc_plans_charging_to_floor(self):
+        """SoC 20% with min 40% must yield an optimal schedule that recovers."""
+        N = 48
+        ctrl = make_controller(horizon=N)
+        # 15-minute steps, 11 kW — ~4.3% SoC per step; recovery needs multiple steps.
+        bat = make_battery(
+            soc=0.20,
+            soc_min=0.0,
+            dt=900.0,
+            max_charge_power_kw=11.0,
+            capacity_kwh=60.0,
+            charge_efficiency=0.95,
+        )
+        sol = ctrl.solve(
+            soc_current=0.20,
+            battery_model=bat,
+            prices=uniform_prices(N, 0.10),
+            availability=None,
+            target_soc=0.80,
+            soc_min=0.40,
+        )
+        assert sol.status == "optimal"
+        assert any(p > 0.01 for p in sol.optimal_power_kw)
+        self._assert_max_charge_until_floor(sol, soc_min=0.40, p_max=bat.max_charge_power_kw)
+        assert sol.soc_trajectory[0] == pytest.approx(
+            0.20 + bat.input_gain * sol.optimal_power_kw[0], abs=1e-6
+        )
+        # Trajectory must not jump to min SoC without charging.
+        assert sol.soc_trajectory[0] < 0.40
+
+    def test_below_min_soc_with_cheap_later_still_recovers_asap(self):
+        """Policy floor recovery must not wait for a later cheap window."""
+        N = 12
+        ctrl = make_controller(horizon=N)
+        bat = make_battery(soc=0.20, dt=900.0, max_charge_power_kw=11.0)
+        prices = [0.40] * 4 + [0.01] * 8
+        sol = ctrl.solve(
+            soc_current=0.20,
+            battery_model=bat,
+            prices=prices,
+            availability=None,
+            target_soc=0.20,  # no extra target above current once at floor
+            soc_min=0.40,
+        )
+        assert sol.status == "optimal"
+        # Expensive early steps must still max-charge until the floor is met.
+        self._assert_max_charge_until_floor(sol, soc_min=0.40, p_max=bat.max_charge_power_kw)
+        assert max(sol.soc_trajectory) >= 0.40 - 1e-3
+
+
+# ---------------------------------------------------------------------------
 # Test: update_config
 # ---------------------------------------------------------------------------
 

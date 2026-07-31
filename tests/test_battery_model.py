@@ -122,6 +122,20 @@ class TestStep:
         new_soc = m.step(0.0)
         assert math.isclose(new_soc, 0.1, abs_tol=1e-9)
 
+    def test_init_preserves_soc_below_policy_min(self):
+        """Measured SoC below soc_min must not be raised on construction (SWD-174)."""
+        m = make_model(soc=0.20, soc_min=0.40)
+        assert math.isclose(m.soc, 0.20, abs_tol=1e-9)
+        assert math.isclose(m.soc_min, 0.40, abs_tol=1e-9)
+
+    def test_step_from_below_min_does_not_jump_to_floor(self):
+        """Charging from below min must advance by B*P, not clip up to soc_min."""
+        m = make_model(soc=0.20, soc_min=0.40, max_charge_power_kw=11.0)
+        new_soc = m.step(11.0)
+        expected = 0.20 + m.input_gain * 11.0
+        assert math.isclose(new_soc, expected, rel_tol=1e-9)
+        assert new_soc < 0.40
+
     def test_step_updates_internal_state(self):
         """step() must mutate self.soc."""
         m = make_model(soc=0.3)
