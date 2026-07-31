@@ -160,9 +160,9 @@ minimise   sum_{k=0}^{N-1} c_k * P_c(k) * dt/3600  +  rho * slack
 
 subject to
     SoC(k+1) = SoC(k) + eta_c * P_c(k) * dt / (E_bat * 3600)   [battery dynamics]
-    SoC_min  <= SoC(k+1) <= 1                                    [SoC bounds]
+    0        <= SoC(k+1) <= SoC_max                              [physical SoC bounds]
     0        <= P_c(k)   <= P_max                                 [charger limits]
-    SoC(k_dep) + slack   >= SoC_target,   slack >= 0             [soft departure constraint]
+    SoC(k_dep) + slack   >= SoC_target,   slack >= 0             [soft departure / away constraint]
 ```
 
 Where:
@@ -172,6 +172,7 @@ Where:
 - `dt` = step duration [s] (default: 1800 s = 30 min)
 - `rho` = departure penalty (default: 10 000) — ensures the constraint is met unless physically impossible
 - `slack` = SoC shortfall at departure [fraction]; penalised heavily so the constraint is effectively hard
+- Configured **Minimum SoC** is applied as a soft target at scheduled away/departure starts (not as a hard per-step floor), so idle periods stay price-aware
 
 The LP has N+1 decision variables (N power setpoints + 1 slack) and is solved by HiGHS via the `highspy` Python binding in a single call.
 
