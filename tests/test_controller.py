@@ -296,6 +296,21 @@ target_soc=0.8,
 class TestBelowMinSocRecovery:
     """Regression: starting below soc_min must still plan charging (SWD-174)."""
 
+    @staticmethod
+    def _assert_max_charge_until_floor(sol, soc_min: float, p_max: float, avail=None):
+        """Every available step before first reaching soc_min must be at max power."""
+        eps = 1e-3
+        floor_idx = next(
+            (i for i, s in enumerate(sol.soc_trajectory) if s >= soc_min - eps),
+            None,
+        )
+        assert floor_idx is not None, "trajectory never reached soc_min"
+        for i in range(floor_idx):
+            if avail is not None and not avail[i]:
+                assert sol.optimal_power_kw[i] == pytest.approx(0.0, abs=1e-6)
+            else:
+                assert sol.optimal_power_kw[i] > p_max * 0.99
+
     def test_below_min_soc_plans_charging_to_floor(self):
         """SoC 20% with min 40% must yield an optimal schedule that recovers."""
         N = 48
@@ -319,10 +334,10 @@ class TestBelowMinSocRecovery:
         )
         assert sol.status == "optimal"
         assert any(p > 0.01 for p in sol.optimal_power_kw)
-        # Early steps must charge at (or very near) max until the floor is met.
-        assert sol.optimal_power_kw[0] > bat.max_charge_power_kw * 0.99
-        assert sol.soc_trajectory[0] == pytest.approx(0.20 + bat.input_gain * sol.optimal_power_kw[0], abs=1e-6)
-        assert max(sol.soc_trajectory) >= 0.40 - 1e-3
+        self._assert_max_charge_until_floor(sol, soc_min=0.40, p_max=bat.max_charge_power_kw)
+        assert sol.soc_trajectory[0] == pytest.approx(
+            0.20 + bat.input_gain * sol.optimal_power_kw[0], abs=1e-6
+        )
         # Trajectory must not jump to min SoC without charging.
         assert sol.soc_trajectory[0] < 0.40
 
@@ -341,8 +356,8 @@ class TestBelowMinSocRecovery:
             soc_min=0.40,
         )
         assert sol.status == "optimal"
-        # First steps are expensive but must still charge to restore the floor.
-        assert sol.optimal_power_kw[0] > bat.max_charge_power_kw * 0.99
+        # Expensive early steps must still max-charge until the floor is met.
+        self._assert_max_charge_until_floor(sol, soc_min=0.40, p_max=bat.max_charge_power_kw)
         assert max(sol.soc_trajectory) >= 0.40 - 1e-3
 
 
