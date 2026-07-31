@@ -46,7 +46,7 @@
 - Task: [SWD-174](https://marcusknielsen.atlassian.net/browse/SWD-174)
 - Sub-tasks: none
 - Branch: `cursor/fix-min-soc-below-planning-a730`
-- PR: (see open draft PR for this branch)
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/99
 
 ## Next
 `/review-fix SWD-174` — Review and fix-forward on the same branch/PR
