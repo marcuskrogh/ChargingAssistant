@@ -27,10 +27,10 @@
 - Trajectory post-process in `_solve_highs` also clips simulated SoC up to `s_min`.
 
 ## Acceptance criteria
-- [ ] With SoC 20% and min 40% (typical 11 kW / 15 min step), `solve` returns optimal/feasible and schedules charging until SoC reaches min.
-- [ ] `BatteryModel` keeps measured SoC when constructed below `soc_min`.
-- [ ] Regression unit tests cover controller recovery and battery model preservation.
-- [ ] Existing controller / battery unit tests still pass.
+- [x] With SoC 20% and min 40% (typical 11 kW / 15 min step), `solve` returns optimal/feasible and schedules charging until SoC reaches min.
+- [x] `BatteryModel` keeps measured SoC when constructed below `soc_min`.
+- [x] Regression unit tests cover controller recovery and battery model preservation.
+- [x] Existing controller / battery unit tests still pass.
 
 ## Out of scope
 - Softening min-SoC into a priced slack (hard feasible bounds + max-charge recovery is enough).
@@ -47,6 +47,7 @@
 - Sub-tasks: none
 - Branch: `cursor/fix-min-soc-below-planning-a730`
 - PR: https://github.com/marcuskrogh/ChargingAssistant/pull/99
+- Status: **Shipped**
 
 ## Next
-`/review-fix SWD-174` — Review and fix-forward on the same branch/PR
+Done — phase closed.
