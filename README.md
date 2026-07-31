@@ -186,7 +186,7 @@ The LP has N+1 decision variables (N power setpoints + 1 slack) and is solved by
 | `sensor.{ev}_system_summary` | Sensor | JSON summary: schedule, next departure, MPC status |
 | `switch.{ev}_smart_charging` | Switch | Enable / disable the MPC controller |
 | `number.{ev}_target_soc` | Number | Target SoC to reach at departure [%] |
-| `number.{ev}_min_soc` | Number | Minimum SoC to maintain at all times [%] |
+| `number.{ev}_min_soc` | Number | Minimum SoC at scheduled away/departure start [%] |
 | `number.{ev}_grid_limit` | Number | Maximum grid import power limit [kW] |
 | `button.{ev}_force_charge` | Button | Force immediate max-power charge for configured duration |
 | `button.{ev}_recalculate` | Button | Trigger an immediate MPC re-solve |

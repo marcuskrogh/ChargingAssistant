@@ -808,7 +808,7 @@ function renderTargets(container, conn) {
       }),
       numberField(working, 'min_soc', 'Minimum SoC', {
         step: 1, unit: '%', min: 0, max: 100,
-        hint: 'The battery is never scheduled below this level.',
+        hint: 'Floor to reach by the start of a scheduled away or departure. Not forced when nothing is scheduled.',
       }),
       numberField(working, 'car_max_soc', 'Car charge limit', {
         step: 1, unit: '%', min: 0, max: 100,
