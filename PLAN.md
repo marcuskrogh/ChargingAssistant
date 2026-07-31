@@ -34,7 +34,8 @@
 - Task: [SWD-175](https://marcusknielsen.atlassian.net/browse/SWD-175)
 - Sub-tasks: [SWD-176](https://marcusknielsen.atlassian.net/browse/SWD-176), [SWD-177](https://marcusknielsen.atlassian.net/browse/SWD-177)
 - Branch: `cursor/hybrid-min-soc-policy-a730`
-- PR: (pending)
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/100
+- Status: **Shipped**
 
 ## Next
-`/ship SWD-175` — Finish remaining through Done
+Done — phase closed.
