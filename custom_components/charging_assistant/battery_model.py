@@ -36,7 +36,10 @@ class BatteryModel:
     dt : float
         Time step [s] used for discrete integration.
     soc_min : float
-        Minimum state of charge (fraction, 0–1).  Default 0.0.
+        Policy minimum state of charge (fraction, 0–1) used by the MPC.
+        Measured ``soc`` may be below this value (e.g. after raising the
+        floor, or plugging in a deeply discharged vehicle); it is not a
+        hard clip on the measured state.  Default 0.0.
     soc_max : float
         Maximum state of charge (fraction, 0–1).  Default 1.0.
     max_charge_power_kw : float
@@ -63,7 +66,9 @@ class BatteryModel:
         self.dt = max(1.0, float(self.dt))
         self.soc_min = float(np.clip(self.soc_min, 0.0, 1.0))
         self.soc_max = float(np.clip(self.soc_max, self.soc_min, 1.0))
-        self.soc = float(np.clip(self.soc, self.soc_min, self.soc_max))
+        # Preserve measured SoC below the policy floor; only clamp to the
+        # physical [0, soc_max] range so raising min_soc cannot erase a deficit.
+        self.soc = float(np.clip(self.soc, 0.0, self.soc_max))
 
     # ------------------------------------------------------------------
     # Derived quantities
@@ -120,11 +125,11 @@ class BatteryModel:
         Returns
         -------
         float
-            New SoC (fraction, clipped to [soc_min, soc_max]).
+            New SoC (fraction, clipped to [0, soc_max]).
         """
         p = float(np.clip(power_kw, 0.0, self.max_charge_power_kw))
         new_soc = self.soc + self.input_gain * p
-        self.soc = float(np.clip(new_soc, self.soc_min, self.soc_max))
+        self.soc = float(np.clip(new_soc, 0.0, self.soc_max))
         return self.soc
 
     def predict(
@@ -151,7 +156,7 @@ class BatteryModel:
         trajectory: List[float] = []
         for p in power_schedule_kw:
             p_clamped = float(np.clip(p, 0.0, self.max_charge_power_kw))
-            soc = float(np.clip(soc + b * p_clamped, self.soc_min, self.soc_max))
+            soc = float(np.clip(soc + b * p_clamped, 0.0, self.soc_max))
             trajectory.append(soc)
         return trajectory
 

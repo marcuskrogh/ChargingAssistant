@@ -38,9 +38,16 @@ quantisation step), independent of horizon or update interval.
 Subject to:
     SoC(k+1) = SoC(k) + B * P_c(k)     battery dynamics
     0 <= P_c(k) <= P_max * avail(k)     charger limits + availability
-    soc_min <= SoC(k+1) <= soc_max      state bounds (all k)
+    SoC_lb(k) <= SoC(k+1) <= soc_max    state bounds (all k)
     SoC(N) + slack >= soc_target        soft departure SoC constraint
     slack >= 0                          non-negative slack
+
+where SoC_lb(k) = min(soc_min, soc0 + max reachable charge through step k).
+When already below ``soc_min``, early steps therefore force maximum charging
+until the floor is reachable; once reachable, ``soc_min`` is enforced hard.
+This keeps the LP feasible when the car starts under the configured minimum
+(a hard ``soc_min`` on every step would be infeasible if recovery needs more
+than one timestep, and HiGHS would return a zero-power “solution”).
 
 where B = eta_c * dt / (E_bat * 3600).
 
@@ -374,10 +381,18 @@ class EVChargingController:
         self._set_objective_costs(h, costs)
         h.changeObjectiveSense(highspy.ObjSense.kMinimize)
 
+        # Cumulative max SoC gain through step k. When soc0 < s_min, requiring
+        # SoC(k) >= s_min on every early step makes the LP infeasible if
+        # recovery needs more than one timestep. Cap the lower bound at what
+        # max charging can achieve so under-min starts force full power until
+        # the floor is reachable, then enforce s_min hard.
+        cum_max = 0.0
         for k in range(1, N + 1):
             indices = list(range(k))
             values = list(B_vec[:k])
-            lb_row = s_min - soc0
+            p_ub = P_max if avail[k - 1] else 0.0
+            cum_max += B_vec[k - 1] * p_ub
+            lb_row = min(s_min - soc0, cum_max)
             ub_row = s_max - soc0
             h.addRow(lb_row, ub_row, len(indices), indices, values)
 
@@ -412,11 +427,13 @@ class EVChargingController:
             power_schedule = [0.0] * N
             slack = 0.0
 
-        # Simulate SoC trajectory
+        # Simulate SoC trajectory. Floor at min(s_min, soc0) so a start below
+        # the policy minimum is not falsely raised to s_min in the plan.
+        soc_floor = min(s_min, soc0)
         soc_traj = []
         soc = soc0
         for i, p in enumerate(power_schedule):
-            soc = float(np.clip(soc + B_vec[i] * p, s_min, s_max))
+            soc = float(np.clip(soc + B_vec[i] * p, soc_floor, s_max))
             soc_traj.append(soc)
 
         # Compute actual electricity cost (step 0 delivers only its
