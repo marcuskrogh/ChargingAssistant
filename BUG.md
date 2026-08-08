@@ -45,7 +45,7 @@
 - Task: [SWD-272](https://marcusknielsen.atlassian.net/browse/SWD-272)
 - Sub-tasks: none
 - Branch: `cursor/fix-overview-away-bands-c098`
-- PR: _(pending)_
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/101
 
 ## Next
-`/implement SWD-272` — Fix away-band contrast on unified timeline plots
+`/review-fix SWD-272` — Review delivery PR #101
