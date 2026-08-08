@@ -1,52 +1,51 @@
-# Bug: No charging planned when current SoC is below minimum SoC
+# Bug: Away periods not visible on overview plots
 
 ## Summary
-- When measured SoC is below the configured minimum (e.g. car at 20% with min SoC 40%), the MPC returns an infeasible LP and plans **no charging**. The published SoC trajectory is falsely clipped up to the minimum, so the panel looks like the car is already at min with nothing to do.
+- Away-period shading on Overview (and other `buildUnifiedTimeline` plots) is effectively invisible.
+- SVG bands still use `--chart-away` (`#3a3f48`) at 0.6 opacity, which blends into the dark chart/card background.
+- The Schedule Gantt already fixed the same contrast failure with indigo `--sch-away-*` tokens; overview plots never received that fix.
 
 ## Repro
-1. Set Minimum SoC to 40%.
-2. Leave (or set) current SoC at 20% — any value below min that cannot reach min in a single MPC timestep.
-3. Enable smart charging with the car connected and available.
-4. Observe the charging plan / applied power.
+1. Configure an enabled away schedule that overlaps the Overview plot domain (e.g. today 08:00–16:00).
+2. Open the Charging Assistant Overview page with price + SoC timeline plots.
+3. Look for away-window shading on the price and SoC charts.
 
 ## Expected
-- The controller plans charging so SoC recovers to at least the minimum (max power until min is reachable within the horizon constraints, then cost-optimal for any further targets).
-- Measured SoC below min is preserved as the true starting state (not silently raised to min).
+- Scheduled away windows render as clearly visible shaded bands on both Overview plots (and any other page using `buildUnifiedTimeline`).
+- Contrast matches the Schedule timeline away treatment (indigo family).
 
 ## Actual
-- HiGHS status `infeasible`; `optimal_power_kw` all zeros; `soc_trajectory` values clipped to `soc_min`.
-- `BatteryModel` construction with `soc < soc_min` clips `soc` up to `soc_min`, erasing the deficit on rebuild.
+- Away `<rect>` elements are emitted in the SVG, but `--chart-away: #3a3f48` at ~0.6 opacity is nearly identical to `--bg-card` / elevated dark surfaces, so bands are unreadable.
 
 ## Impact
-- User-facing: car can sit indefinitely under the configured floor with no planned charge — core “maintain minimum SoC” promise broken.
-- Severity: high for anyone who raises min SoC above current SoC, or plugs in a deeply discharged vehicle.
+- Users cannot see when the car is scheduled away on the plan plots, undermining schedule awareness on the primary Overview surface.
+- Severity: medium UI regression (data/planning still correct; display broken).
 
 ## Suspected area
-- `custom_components/charging_assistant/controller.py` — hard row bounds `soc_min <= SoC(k)` for every horizon step when `soc0 < soc_min`.
-- `custom_components/charging_assistant/battery_model.py` — `__post_init__` / `step` / `predict` clip SoC up to `soc_min`.
-- Trajectory post-process in `_solve_highs` also clips simulated SoC up to `s_min`.
+- `custom_components/charging_assistant/www/js/unified-timeline.js` — `_timelineAwayBands` fill/opacity.
+- `custom_components/charging_assistant/www/css/industrial.css` — `--chart-away: #3a3f48`.
+- Layer order on the price plot draws away under zone backgrounds (secondary).
 
 ## Acceptance criteria
-- [x] With SoC 20% and min 40% (typical 11 kW / 15 min step), `solve` returns optimal/feasible and schedules charging until SoC reaches min.
-- [x] `BatteryModel` keeps measured SoC when constructed below `soc_min`.
-- [x] Regression unit tests cover controller recovery and battery model preservation.
-- [x] Existing controller / battery unit tests still pass.
+- [x] `--chart-away` (and any stroke token) provides clear contrast on dark chart backgrounds, aligned with `--sch-away-*`.
+- [x] `_timelineAwayBands` uses the visible token(s) without stacking a near-invisible base colour + opacity.
+- [x] Away bands paint above translucent zone backgrounds on the price plot.
+- [x] Timeline harness asserts away shading uses the high-contrast token (not merely that a rect exists).
+- [x] Existing timeline / overview harness tests still pass.
 
 ## Out of scope
-- Softening min-SoC into a priced slack (hard feasible bounds + max-charge recovery is enough).
-- UI/panel copy changes.
-- Changing default min SoC or config flow.
+- Changing Schedule Gantt away styling (already correct).
+- Backend schedule/MPC availability logic.
+- Price Forecast bar-chart page (separate renderer; not the Overview stacked plots).
 
 ## Work packages
-1. Make SoC lower bounds reachable when `soc0 < soc_min` (force max charge until min is feasible).
-2. Stop clipping measured / simulated SoC upward to policy `soc_min`.
-3. Add regression tests.
+1. Restyle overview/unified-timeline away bands for contrast; strengthen harness.
 
 ## Tracker
-- Task: [SWD-174](https://marcusknielsen.atlassian.net/browse/SWD-174)
+- Task: [SWD-272](https://marcusknielsen.atlassian.net/browse/SWD-272)
 - Sub-tasks: none
-- Branch: `cursor/fix-min-soc-below-planning-a730`
-- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/99
+- Branch: `cursor/fix-overview-away-bands-c098`
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/101
 - Status: **Shipped**
 
 ## Next

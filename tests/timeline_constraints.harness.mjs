@@ -154,7 +154,19 @@ async function main() {
   assert(html.includes('ovPriceClip'), 'price plot should define clip path');
   assert(html.includes('ovSocClip'), 'SoC plot should define clip path');
   assert(html.includes('/kWh'), 'timeline should render price axis label');
-  assert(html.includes('chart-away') || html.includes('--chart-away'), 'timeline should render away shading');
+  assert(html.includes('chart-away-band'), 'timeline should render away band rects');
+  assert(
+    html.includes('var(--chart-away)') && html.includes('var(--chart-away-stroke)'),
+    'away bands should use high-contrast chart-away tokens (not near-invisible #3a3f48)',
+  );
+  assert(
+    !html.includes('#3a3f48'),
+    'away bands must not fall back to the old near-invisible #3a3f48 fill',
+  );
+  assert(
+    (html.match(/chart-away-band/g) || []).length >= 2,
+    'away bands should appear in both price and SoC plots',
+  );
   assert(
     (html.match(/chart-charging-highlight/g) || []).length >= 2,
     'charging bands should appear in both price and SoC plots',

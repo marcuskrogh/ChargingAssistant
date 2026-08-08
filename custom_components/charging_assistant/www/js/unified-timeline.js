@@ -69,8 +69,12 @@ function _timelineAwayBands(constraints, xOf, yTop, yBottom) {
     const ax = xOf(win.startMs);
     const aw = xOf(win.endMs) - ax;
     if (aw <= 0) continue;
-    svg += `<rect x="${ax.toFixed(1)}" y="${yTop.toFixed(1)}" width="${aw.toFixed(1)}"
-      height="${(yBottom - yTop).toFixed(1)}" fill="var(--chart-away,#3a3f48)" fill-opacity="0.6"/>`;
+    // Use --chart-away / --chart-away-stroke (indigo, shared with Schedule
+    // Gantt). Do not fall back to #3a3f48 — that colour matches the dark
+    // chart background and made away bands invisible.
+    svg += `<rect class="chart-away-band" x="${ax.toFixed(1)}" y="${yTop.toFixed(1)}" width="${aw.toFixed(1)}"
+      height="${(yBottom - yTop).toFixed(1)}"
+      fill="var(--chart-away)" stroke="var(--chart-away-stroke)" stroke-width="1"/>`;
   }
   return svg;
 }
@@ -327,9 +331,10 @@ export function buildUnifiedTimeline(state, kpis = null, plan = null, opts = {})
     axisY: pPlotB, tickCount: xTickCount, withLabels: priceOnly,
   });
 
+  // Away above translucent zone backgrounds so indigo shading stays visible.
   const priceLayers = `
     <g clip-path="url(#${priceClipId})">
-      ${priceAway}${zoneBg}${priceCharging}
+      ${zoneBg}${priceAway}${priceCharging}
     </g>
     ${priceYTicks}${priceNowMarker}${priceDepMarkers}${avgLine}${histPriceLine}${priceLine}${priceXAxis}`;
 
