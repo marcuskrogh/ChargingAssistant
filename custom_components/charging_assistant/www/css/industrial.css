@@ -62,7 +62,11 @@
      so the curve, legend swatch and every page stay in sync. */
   --chart-price-line: #4fc3f7;
   --chart-charging-highlight: rgba(0, 212, 170, 0.16);
-  --chart-away: #3a3f48;
+  /* Away shading on plan plots — indigo family shared with Schedule Gantt
+     (--sch-away-*). The prior solid #3a3f48 was nearly identical to --bg-card
+     and made Overview away bands invisible. */
+  --chart-away: rgba(118, 146, 214, 0.35);
+  --chart-away-stroke: rgba(150, 173, 230, 0.55);
   --chart-now-line: #ff7a59;
 
   /* Schedule timeline (Gantt) tokens */
