@@ -46,6 +46,7 @@
 - Sub-tasks: none
 - Branch: `cursor/fix-overview-away-bands-c098`
 - PR: https://github.com/marcuskrogh/ChargingAssistant/pull/101
+- Status: **Shipped**
 
 ## Next
-`/review-fix SWD-272` — Review delivery PR #101
+Done — phase closed.
