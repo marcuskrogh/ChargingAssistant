@@ -112,7 +112,7 @@ async function main() {
         grid_limit: 0,
         battery_capacity: 75,
         charge_efficiency: 0.92,
-        charger_type: 'ac_3ph',
+        charger_type: 'ac_32a',
       };
     },
     async saveConfig() {

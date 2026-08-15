@@ -11,7 +11,7 @@ import voluptuous as vol
 
 from .config_runtime import CONFIG_UPDATE_KEYS
 from .config_persistence import persist_config_updates
-from .const import CHARGER_TYPES, DEFAULT_TARGET_SOC, DOMAIN
+from .const import CHARGER_TYPE_ACCEPTED, DEFAULT_TARGET_SOC, DOMAIN
 
 CoordinatorHandler = Callable[..., Union[Any, Awaitable[Any]]]
 
@@ -143,7 +143,7 @@ def register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("max_charge_power"): vol.Coerce(float),
         vol.Optional("min_charge_power"): vol.Coerce(float),
         vol.Optional("charge_efficiency"): vol.Coerce(float),
-        vol.Optional("charger_type"): vol.In(CHARGER_TYPES),
+        vol.Optional("charger_type"): vol.In(CHARGER_TYPE_ACCEPTED),
     })
     @websocket_api.async_response
     async def ws_update_config(hass, connection, msg):

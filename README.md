@@ -60,8 +60,8 @@ Key features include price-aware smart charging that shifts energy consumption t
 
 See [Car telemetry link sensors](#car-telemetry-link-sensors) below for how to create the link binary sensor in YAML.
 | Battery capacity (kWh) | Usable battery capacity | `75` |
-| Max charge power (kW) | Maximum AC charging power | `11` |
-| Charger type | `switch` or `number` — determines how the power setpoint is sent | `switch` |
+| Home charger rating | Wallbox circuit: 16 A (11 kW, three-phase) or 32 A (22 kW, three-phase) | `16 A (11 kW)` |
+| Max charge power (kW) | Planning limit — wallbox rating, or lower if the car charges slower | `11` |
 
 ### Options (reconfigurable after setup)
 

@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Tuple, Type
 
 from .config_validation import normalize_config_value
 from .const import (
+    normalize_charger_type,
     CONF_BATTERY_CAPACITY,
     CONF_CAR_CONNECTED_SENSOR,
     CONF_AT_HOME_SENSOR,
@@ -163,6 +164,12 @@ def apply_config_updates(coordinator: Any, updates: Dict[str, Any]) -> ConfigUpd
             effects.rebind_presence_listener = True
         if field.rebind_car_link_listener:
             effects.rebind_car_link_listener = True
+    if "charger_type" in updates:
+        coordinator._charger_type = normalize_charger_type(
+            coordinator._charger_type,
+            getattr(coordinator, "_max_charge_power", None),
+        )
+        updates["charger_type"] = coordinator._charger_type
     return effects
 
 

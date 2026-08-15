@@ -100,11 +100,18 @@ function buildModelEffectsPanel(state, config) {
   const chargeEfficiency = cfg.charge_efficiency ?? null;
   const gridLimit       = cfg.grid_limit ?? null;
   const chargerType     = cfg.charger_type ?? null;
+  const chargerTypeLabels = {
+    ac_16a: '16 A (11 kW)',
+    ac_32a: '32 A (22 kW)',
+    ac_1ph: '16 A (11 kW)',
+    ac_3ph: '32 A (22 kW)',
+    dc: '32 A (22 kW)',
+  };
 
   const inputs = [
     ['Battery capacity', batteryCapacity != null ? `${batteryCapacity} kWh` : null],
     ['Charge efficiency', chargeEfficiency != null ? `${Math.round(chargeEfficiency * (chargeEfficiency <= 1 ? 100 : 1))}%` : null],
-    ['Charger type', chargerType != null ? String(chargerType) : null],
+    ['Home charger rating', chargerType != null ? (chargerTypeLabels[chargerType] || String(chargerType)) : null],
     ['Max charge power', maxChargePower != null ? `${maxChargePower} kW` : null],
     ['Min charge power', minChargePower != null ? `${minChargePower} kW` : null],
     ['Grid import limit', gridLimit != null ? (Number(gridLimit) > 0 ? `${gridLimit} kW` : 'Unlimited') : null],

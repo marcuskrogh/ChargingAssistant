@@ -83,13 +83,13 @@ const ICONS = {
 // ---------------------------------------------------------------------------
 // Charger types.  The kW ceiling mirrors CHARGER_TYPE_MAX_POWER_KW in
 // const.py — the backend caps the effective charging power the model uses at
-// this physical connection limit.
+// this physical circuit limit. Danish home Type 2 wallboxes are 16 A (11 kW)
+// or 32 A (22 kW) three-phase.
 // ---------------------------------------------------------------------------
 
-const CHARGER_TYPES = [
-  { value: 'ac_1ph', label: 'AC single-phase (~7.4 kW)', maxKw: 7.4 },
-  { value: 'ac_3ph', label: 'AC three-phase (~22 kW)', maxKw: 22.0 },
-  { value: 'dc', label: 'DC fast charging', maxKw: null },
+export const CHARGER_TYPES = [
+  { value: 'ac_16a', label: '16 A (11 kW)', maxKw: 11.0 },
+  { value: 'ac_32a', label: '32 A (22 kW)', maxKw: 22.0 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -455,7 +455,7 @@ const LANDING_CARDS = [
     hash: '#configuration/vehicle',
     icon: ICONS.vehicle,
     title: 'Vehicle & Charger',
-    desc: 'Battery capacity, charging power limits, efficiency and the charger connection type.',
+    desc: 'Battery capacity, charging power limits, efficiency and the home charger rating (16 A or 32 A).',
   },
   {
     hash: '#configuration/sensors',
@@ -577,26 +577,33 @@ function renderVehicle(container, conn) {
     body.appendChild(idCard);
 
     const chargerCard = sectionCard('Charger',
-      'Power limits and efficiency of the charging path. The effective charging power the '
-      + 'model uses is the configured maximum, capped at the physical limit of the selected '
-      + 'connection type.');
+      'Circuit rating of the home wallbox, plus the planning power limit and path efficiency. '
+      + 'The model uses Max charge power, capped at the selected circuit (16 A = 11 kW, 32 A = 22 kW). '
+      + 'Lower Max charge power when the car’s onboard charger is slower than the wallbox.');
     const derived = el('span', 'config-derived');
     const setDerived = () => {
       const t = CHARGER_TYPES.find((x) => x.value === working.charger_type) || CHARGER_TYPES[0];
       const maxP = Number(working.max_charge_power);
       if (isNaN(maxP)) { derived.textContent = ''; return; }
-      const eff = t.maxKw != null ? Math.min(maxP, t.maxKw) : maxP;
-      derived.textContent = eff < maxP
-        ? `Effective max charging power = ${eff} kW (capped by the ${t.label} connection limit).`
-        : `Effective max charging power = ${eff} kW.`;
+      const cap = t.maxKw;
+      const eff = cap != null ? Math.min(maxP, cap) : maxP;
+      if (cap != null && maxP > cap) {
+        derived.textContent = `Effective max charging power = ${eff} kW (capped by the ${t.label} circuit).`;
+      } else if (cap != null && maxP < cap) {
+        derived.textContent = `Effective max charging power = ${eff} kW. The ${t.label} wallbox allows up to ${cap} kW — raise Max charge power if the car can use it.`;
+      } else {
+        derived.textContent = `Effective max charging power = ${eff} kW.`;
+      }
     };
     chargerCard.appendChild(paramGrid(
-      selectField(working, 'charger_type', 'Charger type', CHARGER_TYPES, {
-        def: 'ac_1ph', hint: 'Connection type of your charger.', onChange: setDerived,
+      selectField(working, 'charger_type', 'Home charger rating', CHARGER_TYPES, {
+        def: 'ac_16a',
+        hint: 'Danish home wallboxes are 16 A (11 kW, three-phase) or 32 A (22 kW, three-phase).',
+        onChange: setDerived,
       }),
       numberField(working, 'max_charge_power', 'Max charge power', {
         step: 0.1, unit: 'kW', min: 0, onChange: setDerived,
-        hint: 'Maximum charging power the car/charger supports.',
+        hint: 'Planning limit — usually the wallbox rating, or lower if the car charges slower.',
       }),
       numberField(working, 'min_charge_power', 'Min charge power', {
         step: 0.1, unit: 'kW', min: 0,

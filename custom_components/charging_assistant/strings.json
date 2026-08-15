@@ -12,7 +12,7 @@
           "price_entity": "Electricity price sensor",
           "battery_capacity": "Usable battery capacity",
           "max_charge_power": "Maximum charging power",
-          "charger_type": "Charger connection type"
+          "charger_type": "Home charger rating"
         },
         "data_description": {
           "charger_entity": "The entity that starts and stops charging on your home charger. This is typically a switch entity (on = charging, off = stopped) provided by your charger integration — for example Easee, Zaptec, go-e Charger, Wallbox, or an OCPP-based integration. Some chargers instead expose a number entity for setting the charging current in Amperes. Leave empty to use advisory mode: the app computes the optimal schedule but you control the charger manually.",
@@ -20,8 +20,8 @@
           "car_connected_sensor": "A binary_sensor that turns ON when the charging cable is physically connected to the car, and OFF when unplugged. OFF means the cable is not connected — it does not mean the car has left home. The panel still computes price forecasts and optimal charging schedules while unplugged (planning mode); applied charging power stays at 0 kW until plugged in. The UI clearly shows NOT PLUGGED IN when the sensor is OFF. Usually provided by your charger integration. Leave empty — the integration assumes the car is always plugged in.",
           "price_entity": "A sensor reporting the current electricity spot price in €/kWh. This is required for smart charging to optimise the schedule based on price. Compatible integrations: Nordpool, ENTSO-E, Amber Electric, or any sensor with a numeric electricity price. Leave empty — smart charging will be disabled until a price entity is configured in the Tuning page.",
           "battery_capacity": "The net usable battery capacity of your EV in kWh. Use the usable (net) figure, not the gross capacity listed in advertising materials. Common values: Volkswagen ID.3 Pro 58 kWh · Tesla Model 3 Long Range 75 kWh · Hyundai IONIQ 5 Long Range 72.6 kWh · Renault Zoe R135 52 kWh · BMW i4 eDrive40 80.7 kWh.",
-          "max_charge_power": "The maximum AC charging rate your setup can deliver in kW — the lower of your car's onboard charger limit and your home charger's rated power. Common values: 3.7 kW (1-phase 16 A) · 7.4 kW (1-phase 32 A) · 11 kW (3-phase 16 A) · 22 kW (3-phase 32 A).",
-          "charger_type": "The AC supply type of your home charger installation. Single-phase is the most common for residential EV chargers. Select three-phase only if your home charger is installed on a three-phase supply."
+          "max_charge_power": "The maximum AC charging rate the optimiser plans with in kW — usually the wallbox rating, or lower if the car’s onboard charger is slower. 16 A three-phase wallboxes are 11 kW; 32 A three-phase wallboxes are 22 kW.",
+          "charger_type": "The circuit rating of your home Type 2 wallbox. Danish residential chargers are 16 A (11 kW, three-phase) or 32 A (22 kW, three-phase). Regular plug chargers and DC fast charging are not home options."
         }
       },
       "reconfigure": {
@@ -34,7 +34,7 @@
           "price_entity": "Electricity price sensor",
           "battery_capacity": "Usable battery capacity",
           "max_charge_power": "Maximum charging power",
-          "charger_type": "Charger connection type"
+          "charger_type": "Home charger rating"
         },
         "data_description": {
           "charger_entity": "Switch or number entity that controls your charger. Leave empty for advisory mode (no hardware control).",
@@ -42,8 +42,8 @@
           "car_connected_sensor": "Binary sensor ON when the cable is connected. OFF means unplugged, not away — price and schedule info are still computed. Leave empty to assume always connected.",
           "price_entity": "Sensor reporting the current electricity spot price in €/kWh. Leave empty to configure later in the Tuning page.",
           "battery_capacity": "Net usable battery capacity in kWh (not the gross/advertised capacity).",
-          "max_charge_power": "Maximum AC charging power in kW — the lower of your car's onboard charger and your home charger.",
-          "charger_type": "AC supply type of your home charger installation."
+          "max_charge_power": "Maximum AC charging power in kW — usually the wallbox rating, or lower if the car charges slower.",
+          "charger_type": "Home wallbox circuit rating: 16 A (11 kW) or 32 A (22 kW)."
         }
       }
     },

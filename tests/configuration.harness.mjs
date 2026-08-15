@@ -51,9 +51,15 @@ async function main() {
   installDom();
   globalThis.window.location.hash = '#configuration';
 
-  const { renderConfiguration } = await import(
+  const { renderConfiguration, CHARGER_TYPES } = await import(
     pathToFileURL(join(WWW, 'js/pages/configuration.js')).href
   );
+
+  assert(CHARGER_TYPES.length === 2, 'only two home charger ratings');
+  assert(CHARGER_TYPES[0].value === 'ac_16a' && CHARGER_TYPES[0].label.includes('16 A'), 'first option is 16 A');
+  assert(CHARGER_TYPES[1].value === 'ac_32a' && CHARGER_TYPES[1].label.includes('32 A'), 'second option is 32 A');
+  assert(!CHARGER_TYPES.some((t) => t.value === 'dc' || t.value === 'ac_1ph' || t.value === 'ac_3ph'),
+    'DC and phase-only keys must not be offered');
 
   const container = createContainer();
   container.appendChild = function appendChild(child) {
@@ -71,7 +77,7 @@ async function main() {
       return {
         ev_name: 'Test EV',
         battery_capacity: 75,
-        charger_type: 'ac_3ph',
+        charger_type: 'ac_32a',
       };
     },
   };
@@ -89,8 +95,8 @@ async function main() {
     'landing must render configuration cards grid',
   );
   assert(
-    container.innerHTML.includes('Vehicle &amp; Charger') || container.innerHTML.includes('Vehicle & Charger'),
-    'landing must include vehicle card title',
+    container.innerHTML.includes('16 A or 32 A'),
+    'vehicle card must describe 16 A / 32 A charger ratings',
   );
   assert(
     container.innerHTML.includes('Electricity Price'),

@@ -857,22 +857,51 @@ async def test_charger_type_caps_effective_max_charge_power(
     mock_build_price_forecast,
     mock_controller_solve,
 ):
-    """The battery model must never exceed the charger connection's physical limit."""
+    """The battery model must never exceed the wallbox circuit rating."""
     hass = _make_hass(car_connected=False)
     entry = _make_entry()
     coordinator = _make_coordinator(hass, entry, mock_controller_solve)
 
-    # AC single-phase caps at 7.4 kW even when a higher max power is configured.
-    coordinator.update_config({"max_charge_power": 11.0, "charger_type": "ac_1ph"})
-    assert coordinator._battery.max_charge_power_kw == pytest.approx(7.4)
-    assert coordinator.get_panel_state()["max_charge_power_kw"] == pytest.approx(7.4)
-    # The configured (uncapped) value is still what the config page edits.
-    assert coordinator.get_config()["max_charge_power"] == pytest.approx(11.0)
-
-    # Switching to three-phase lifts the cap without touching max_charge_power.
-    coordinator.update_config({"charger_type": "ac_3ph"})
+    # 16 A three-phase caps at 11 kW even when a higher max power is configured.
+    coordinator.update_config({"max_charge_power": 22.0, "charger_type": "ac_16a"})
+    assert coordinator._charger_type == "ac_16a"
     assert coordinator._battery.max_charge_power_kw == pytest.approx(11.0)
     assert coordinator.get_panel_state()["max_charge_power_kw"] == pytest.approx(11.0)
+    # The configured (uncapped) value is still what the config page edits.
+    assert coordinator.get_config()["max_charge_power"] == pytest.approx(22.0)
+
+    # Switching to 32 A lifts the cap without touching max_charge_power.
+    coordinator.update_config({"charger_type": "ac_32a"})
+    assert coordinator._charger_type == "ac_32a"
+    assert coordinator._battery.max_charge_power_kw == pytest.approx(22.0)
+    assert coordinator.get_panel_state()["max_charge_power_kw"] == pytest.approx(22.0)
+
+
+@pytest.mark.asyncio
+async def test_legacy_charger_type_maps_onto_16a_32a(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Stored 1-phase / 3-phase / DC values must still load as 16 A or 32 A."""
+    hass = _make_hass(car_connected=False)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+
+    coordinator.update_config({"max_charge_power": 7.4, "charger_type": "ac_1ph"})
+    assert coordinator._charger_type == "ac_16a"
+    assert coordinator._battery.max_charge_power_kw == pytest.approx(7.4)
+
+    coordinator.update_config({"max_charge_power": 11.0, "charger_type": "ac_3ph"})
+    assert coordinator._charger_type == "ac_16a"
+    assert coordinator._battery.max_charge_power_kw == pytest.approx(11.0)
+
+    coordinator.update_config({"max_charge_power": 22.0, "charger_type": "ac_3ph"})
+    assert coordinator._charger_type == "ac_32a"
+    assert coordinator._battery.max_charge_power_kw == pytest.approx(22.0)
+
+    coordinator.update_config({"max_charge_power": 50.0, "charger_type": "dc"})
+    assert coordinator._charger_type == "ac_32a"
+    assert coordinator._battery.max_charge_power_kw == pytest.approx(22.0)
 
 
 @pytest.mark.asyncio
