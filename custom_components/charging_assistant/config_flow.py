@@ -24,7 +24,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
-    CHARGER_TYPES,
+    CHARGER_TYPE_SELECT_OPTIONS,
     CONF_BATTERY_CAPACITY,
     CONF_CAR_CONNECTED_SENSOR,
     CONF_CHARGE_EFFICIENCY,
@@ -39,6 +39,7 @@ from .const import (
     DEFAULT_CHARGE_EFFICIENCY,
     DEFAULT_CHARGER_TYPE,
     DEFAULT_MAX_CHARGE_POWER,
+    normalize_charger_type,
     DEFAULT_MIN_CHARGE_POWER,
     DEFAULT_UPDATE_INTERVAL,
     CONF_UPDATE_INTERVAL,
@@ -96,7 +97,7 @@ def _ev_schema(defaults: Dict[str, Any]) -> vol.Schema:
             min_value=0.0, step=0.1, unit="kW"
         ),
         vol.Required(CONF_CHARGER_TYPE, default=defaults.get(CONF_CHARGER_TYPE, DEFAULT_CHARGER_TYPE)): SelectSelector(
-            SelectSelectorConfig(options=list(CHARGER_TYPES), mode=SelectSelectorMode.DROPDOWN)
+            SelectSelectorConfig(options=list(CHARGER_TYPE_SELECT_OPTIONS), mode=SelectSelectorMode.DROPDOWN)
         ),
     })
 
@@ -121,7 +122,9 @@ class ChargingAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_MAX_CHARGE_POWER: float(user_input[CONF_MAX_CHARGE_POWER]),
                 CONF_MIN_CHARGE_POWER: float(DEFAULT_MIN_CHARGE_POWER),
                 CONF_CHARGE_EFFICIENCY: float(DEFAULT_CHARGE_EFFICIENCY),
-                CONF_CHARGER_TYPE: user_input[CONF_CHARGER_TYPE],
+                CONF_CHARGER_TYPE: normalize_charger_type(
+                    user_input[CONF_CHARGER_TYPE], user_input.get(CONF_MAX_CHARGE_POWER)
+                ),
                 CONF_UPDATE_INTERVAL: int(DEFAULT_UPDATE_INTERVAL),
             }
             title = user_input[CONF_EV_NAME] or NAME
@@ -141,6 +144,10 @@ class ChargingAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             new_data[CONF_PRICE_ENTITY] = user_input.get(CONF_PRICE_ENTITY) or ""
             new_data[CONF_BATTERY_CAPACITY] = float(user_input[CONF_BATTERY_CAPACITY])
             new_data[CONF_MAX_CHARGE_POWER] = float(user_input[CONF_MAX_CHARGE_POWER])
+            if CONF_CHARGER_TYPE in user_input:
+                new_data[CONF_CHARGER_TYPE] = normalize_charger_type(
+                    user_input[CONF_CHARGER_TYPE], new_data[CONF_MAX_CHARGE_POWER]
+                )
             return self.async_update_reload_and_abort(entry, data=new_data, reason="reconfigure_successful")
         schema = _ev_schema(existing)
         return self.async_show_form(step_id="reconfigure", data_schema=schema)

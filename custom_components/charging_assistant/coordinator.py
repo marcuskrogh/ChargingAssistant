@@ -85,6 +85,7 @@ from .const import (
     DEFAULT_TARGET_SOC,
     DEFAULT_UPDATE_INTERVAL,
     history_buffer_size,
+    normalize_charger_type,
 )
 from .battery_model import BatteryModel
 from .controller import EVChargingController, MPCConfig, MPCSolution
@@ -146,7 +147,10 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._max_charge_power: float = float(_get(CONF_MAX_CHARGE_POWER, DEFAULT_MAX_CHARGE_POWER))
         self._min_charge_power: float = float(_get(CONF_MIN_CHARGE_POWER, DEFAULT_MIN_CHARGE_POWER))
         self._charge_efficiency: float = float(_get(CONF_CHARGE_EFFICIENCY, DEFAULT_CHARGE_EFFICIENCY))
-        self._charger_type: str = str(_get(CONF_CHARGER_TYPE, DEFAULT_CHARGER_TYPE))
+        self._charger_type: str = normalize_charger_type(
+            _get(CONF_CHARGER_TYPE, DEFAULT_CHARGER_TYPE),
+            self._max_charge_power,
+        )
         self._horizon: int = int(_get(CONF_HORIZON, DEFAULT_HORIZON))
         self._update_interval_s: int = int(_get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL))
         self._departure_penalty: float = float(_get(CONF_DEPARTURE_PENALTY, DEFAULT_DEPARTURE_PENALTY))
@@ -518,9 +522,11 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
     # ------------------------------------------------------------------
 
     def _effective_max_charge_power(self) -> float:
-        """Configured max charging power, capped at the physical limit of the
-        selected charger connection type (AC 1-phase / 3-phase / DC)."""
-        cap = CHARGER_TYPE_MAX_POWER_KW.get(self._charger_type, float("inf"))
+        """Configured max charging power, capped at the wallbox circuit rating
+        (16 A = 11 kW, 32 A = 22 kW)."""
+        cap = CHARGER_TYPE_MAX_POWER_KW.get(
+            self._charger_type, CHARGER_TYPE_MAX_POWER_KW[DEFAULT_CHARGER_TYPE]
+        )
         return min(self._max_charge_power, cap)
 
     def _build_battery(self) -> BatteryModel:

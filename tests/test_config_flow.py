@@ -121,7 +121,23 @@ async def test_async_step_user_creates_entry_with_normalized_defaults(flow):
     assert data[CONF_MIN_CHARGE_POWER] == DEFAULT_MIN_CHARGE_POWER
     assert data[CONF_CHARGE_EFFICIENCY] == DEFAULT_CHARGE_EFFICIENCY
     assert data[CONF_UPDATE_INTERVAL] == DEFAULT_UPDATE_INTERVAL
+    assert data[CONF_CHARGER_TYPE] == DEFAULT_CHARGER_TYPE
     assert result["type"] == "create_entry"
+
+
+@pytest.mark.asyncio
+async def test_async_step_user_maps_legacy_charger_type(flow):
+    user_input = {
+        CONF_EV_NAME: "Model Y",
+        CONF_BATTERY_CAPACITY: DEFAULT_BATTERY_CAPACITY,
+        CONF_MAX_CHARGE_POWER: 11.0,
+        CONF_CHARGER_TYPE: "ac_1ph",
+    }
+
+    await flow.async_step_user(user_input)
+
+    data = flow.async_create_entry.call_args.kwargs["data"]
+    assert data[CONF_CHARGER_TYPE] == DEFAULT_CHARGER_TYPE
 
 
 @pytest.mark.asyncio

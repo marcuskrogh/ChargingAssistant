@@ -19,7 +19,7 @@ CONF_CAR_ONLINE_SENSOR = "car_online_sensor"        # legacy
 CONF_CAR_LINK_SOURCE = "car_link_source"            # legacy
 CONF_CAR_TELEMETRY_LINK_SENSOR = "car_telemetry_link_sensor"  # binary_sensor: car telemetry connected
 CONF_CAR_TELEMETRY_STALE_SECONDS = "car_telemetry_stale_seconds"
-CONF_CHARGER_TYPE = "charger_type"               # "ac_1ph" | "ac_3ph" | "dc"
+CONF_CHARGER_TYPE = "charger_type"               # "ac_16a" | "ac_32a"
 
 # Electricity price
 CONF_PRICE_ENTITY = "price_entity"               # HA sensor with spot price + forecast attrs
@@ -71,29 +71,70 @@ SCHEDULE_TYPE_DEPARTURE = "departure"
 SCHEDULE_TYPE_AWAY = "away"
 
 # ---------------------------------------------------------------------------
-# Charger types
+# Charger types — Danish home Type 2 AC wallbox circuit ratings.
+# 16 A three-phase = 11 kW; 32 A three-phase = 22 kW. DC and Schuko/plug
+# chargers are not home options here.
 # ---------------------------------------------------------------------------
-CHARGER_TYPE_AC_1PH = "ac_1ph"    # AC single-phase (max ~7.4 kW)
-CHARGER_TYPE_AC_3PH = "ac_3ph"    # AC three-phase (max ~22 kW)
-CHARGER_TYPE_DC = "dc"            # DC fast charging (max hundreds of kW)
-CHARGER_TYPES = (CHARGER_TYPE_AC_1PH, CHARGER_TYPE_AC_3PH, CHARGER_TYPE_DC)
+CHARGER_TYPE_AC_16A = "ac_16a"    # 3-phase 16 A (11 kW)
+CHARGER_TYPE_AC_32A = "ac_32a"    # 3-phase 32 A (22 kW)
+CHARGER_TYPES = (CHARGER_TYPE_AC_16A, CHARGER_TYPE_AC_32A)
 
-DEFAULT_CHARGER_TYPE = CHARGER_TYPE_AC_1PH
+DEFAULT_CHARGER_TYPE = CHARGER_TYPE_AC_16A
 
-# Physical power ceiling per connection type (kW). The effective charging
+# Physical power ceiling per circuit rating (kW). The effective charging
 # power used by the battery model is min(max_charge_power, this ceiling).
 # Mirrored by CHARGER_TYPES in www/js/pages/configuration.js.
 CHARGER_TYPE_MAX_POWER_KW = {
-    CHARGER_TYPE_AC_1PH: 7.4,
-    CHARGER_TYPE_AC_3PH: 22.0,
-    CHARGER_TYPE_DC: float("inf"),
+    CHARGER_TYPE_AC_16A: 11.0,
+    CHARGER_TYPE_AC_32A: 22.0,
 }
+
+CHARGER_TYPE_LABELS = {
+    CHARGER_TYPE_AC_16A: "16 A (11 kW)",
+    CHARGER_TYPE_AC_32A: "32 A (22 kW)",
+}
+
+CHARGER_TYPE_SELECT_OPTIONS = tuple(
+    {"value": key, "label": CHARGER_TYPE_LABELS[key]} for key in CHARGER_TYPES
+)
+
+# Previous selector used 1-phase / 3-phase / DC. Accept those keys on load
+# and over the websocket for one release, then map them onto 16 A / 32 A.
+CHARGER_TYPE_LEGACY = ("ac_1ph", "ac_3ph", "dc")
+CHARGER_TYPE_ACCEPTED = CHARGER_TYPES + CHARGER_TYPE_LEGACY
+
+
+def normalize_charger_type(value, max_charge_power=None) -> str:
+    """Map a stored or submitted charger_type onto ac_16a / ac_32a."""
+    raw = str(value or "").strip()
+    if raw in CHARGER_TYPES:
+        return raw
+
+    cap_16a = CHARGER_TYPE_MAX_POWER_KW[CHARGER_TYPE_AC_16A]
+    power = None
+    if max_charge_power is not None and max_charge_power != "":
+        try:
+            power = float(max_charge_power)
+        except (TypeError, ValueError):
+            power = None
+
+    if raw == "ac_3ph":
+        # Three-phase + ≤11 kW is the common Danish 16 A install.
+        if power is not None and power > cap_16a + 1e-9:
+            return CHARGER_TYPE_AC_32A
+        return CHARGER_TYPE_AC_16A
+    if raw == "ac_1ph":
+        return CHARGER_TYPE_AC_16A
+    if raw == "dc":
+        return CHARGER_TYPE_AC_32A
+    return DEFAULT_CHARGER_TYPE
+
 
 # ---------------------------------------------------------------------------
 # Defaults
 # ---------------------------------------------------------------------------
 DEFAULT_BATTERY_CAPACITY = 60.0        # kWh (representative mid-range EV)
-DEFAULT_MAX_CHARGE_POWER = 7.4         # kW (AC 1-phase 32A)
+DEFAULT_MAX_CHARGE_POWER = 11.0        # kW (AC 3-phase 16 A)
 DEFAULT_MIN_CHARGE_POWER = 0.0         # kW (can turn off completely)
 DEFAULT_CHARGE_EFFICIENCY = 0.92       # 92% AC->battery efficiency (typical onboard charger)
 DEFAULT_TARGET_SOC = 80.0             # % default target SoC
@@ -171,7 +212,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "36"   # bump on every frontend change
+PANEL_VERSION = "37"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

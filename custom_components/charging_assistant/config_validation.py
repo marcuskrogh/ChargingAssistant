@@ -26,4 +26,6 @@ def normalize_config_value(key: str, value: Any) -> Any:
         return max(1e-6, float(value))
     if key in ("price_net_tariff", "price_spot_surcharge"):
         return float(value)
+    if key == "charger_type":
+        return str(value).strip()
     return value

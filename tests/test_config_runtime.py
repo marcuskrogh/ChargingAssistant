@@ -98,3 +98,41 @@ def test_coordinator_update_config_applies_runtime_spec():
     assert coord._target_soc_pct == 88.0
     assert coord._grid_limit == 15.0
     assert coord.get_config()["target_soc"] == 88.0
+
+
+def test_apply_config_updates_maps_legacy_charger_type():
+    coordinator = MagicMock()
+    coordinator._max_charge_power = 11.0
+    updates = {"charger_type": "ac_3ph"}
+    apply_config_updates(coordinator, updates)
+    assert coordinator._charger_type == "ac_16a"
+    assert updates["charger_type"] == "ac_16a"
+
+
+def test_coordinator_defaults_to_16a_11kw():
+    from custom_components.charging_assistant.const import (
+        CHARGER_TYPE_AC_16A,
+        DEFAULT_MAX_CHARGE_POWER,
+    )
+    from tests.support.coordinator_fixtures import ChargingAssistantCoordinator, _make_entry, _make_hass
+
+    coord = ChargingAssistantCoordinator(_make_hass(), _make_entry())
+    assert coord._charger_type == CHARGER_TYPE_AC_16A
+    assert coord._max_charge_power == pytest.approx(DEFAULT_MAX_CHARGE_POWER)
+    assert coord._effective_max_charge_power() == pytest.approx(11.0)
+
+
+def test_coordinator_loads_legacy_three_phase_22kw_as_32a():
+    from custom_components.charging_assistant.const import (
+        CHARGER_TYPE_AC_32A,
+        CONF_CHARGER_TYPE,
+        CONF_MAX_CHARGE_POWER,
+    )
+    from tests.support.coordinator_fixtures import ChargingAssistantCoordinator, _make_entry, _make_hass
+
+    entry = _make_entry()
+    entry.data[CONF_CHARGER_TYPE] = "ac_3ph"
+    entry.data[CONF_MAX_CHARGE_POWER] = 22.0
+    coord = ChargingAssistantCoordinator(_make_hass(), entry)
+    assert coord._charger_type == CHARGER_TYPE_AC_32A
+    assert coord._effective_max_charge_power() == pytest.approx(22.0)
