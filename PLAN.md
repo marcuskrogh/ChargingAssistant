@@ -1,41 +1,62 @@
-# Implementation plan: Hybrid Minimum SoC policy
+# Implementation plan: Danish 16 A / 32 A home charger ratings
 
 ## Summary
-- Minimum SoC is a **schedule-tied floor** (at away/departure start), not an always-on hard LP bound that forces max-power charging regardless of price.
-- **No schedules:** do not ASAP-charge to min; charging follows the existing price-optimal path toward horizon targets.
-- **With away/departure:** keep planning to reach at least min (or the departure target) by that start time.
+- Replace the charger-type selector (`ac_1ph` / `ac_3ph` / `dc`) with the two Danish home Type 2 AC ratings: **16 A (11 kW)** and **32 A (22 kW)**.
+- Drop DC fast charging and the 1-phase vs 3-phase framing — those are not home wallbox choices in Denmark.
+- Keep **Max charge power** so a slower onboard charger can still plan below the wallbox ceiling.
 
 ## Scope / Decisions / Constraints
-- **In:** Remove hard per-step `soc_min` bounds introduced/tightened by SWD-174 ASAP recovery; retain feasible LP when measured SoC &lt; min (BatteryModel still must not raise measured SoC to min).
-- **In:** Keep schedule-engine behaviour: away without “departure at start” → soft constraint at window start with `min_soc`; departure / away-with-departure → target at start.
-- **In:** Update user-facing copy that says min is maintained “at all times” / “never scheduled below”.
-- **Out:** Soft priced slack dedicated only to min (horizon target + schedule constraints are enough); force-charge UX; changing default min/target values; panel redesign.
+- **In:** `charger_type` values `ac_16a` (11 kW cap) and `ac_32a` (22 kW cap); default **16 A / 11 kW**.
+- **In:** Config flow, panel Configuration → Vehicle & Charger, Tuning model-effects label, strings/translations, README.
+- **In:** Legacy mapping on load: `ac_1ph` → `ac_16a`; `ac_3ph` → `ac_16a` when configured max power ≤ 11 kW else `ac_32a`; `dc` → `ac_32a`; unknown → default.
+- **In:** WebSocket still accepts legacy keys for one release, then normalizes.
+- **Out:** Schuko / regular-plug chargers; 1-phase 16 A / 32 A as first-class options (still representable by lowering Max charge power); DC home chargers; changing MPC math.
 
-## Inputs (supportive — not substitutes for decisions above)
-- Define session: hybrid preferred; empty calendar = soft/price-aware, not max-cost ASAP.
-- Prior: SWD-174 fixed infeasible LP below min (keep BatteryModel + feasibility lessons; drop always-on hard floor).
+## Classification
+- Class: tweak
+- Confidence: high
+- Why: Small intentional behaviour delta to the charger-rating enum and copy; not a defect and not a new product slice.
+
+## Workflow
+- Template: delta-fast
+- Parameters:
+  - implement.mode: single
+  - implement.verify: tests
+  - implement.iteration: one-shot
+  - review.mode: single
+  - review.depth: focused
+  - side_paths: none
+- Chain: implement → review-fix → ship
+- Rationale: Localized config/UI enum swap with a clear migration map.
+
+## Inputs
+- User: Danish home AC wallboxes are 16 A or 32 A; DC and odd phase-only options do not belong.
+- Existing dual-field model: wallbox ceiling (`charger_type`) × vehicle/onboard limit (`max_charge_power`).
 
 ## Acceptance criteria
-- [ ] Below min SoC, expensive early / cheap late prices, **no** away/departure deadline in the solve inputs → optimizer does **not** max-charge early solely to restore min.
-- [ ] Away without departure-at-start still produces a min-SoC constraint at window start and the plan meets ≥ min by that step (price-optimal before it).
-- [ ] Measured SoC below policy min is still preserved on BatteryModel construction.
-- [ ] Unit/integration tests cover the above; suite stays green with ≥90% coverage on the component.
+- [ ] Config flow and panel charger dropdown offer only **16 A (11 kW)** and **32 A (22 kW)**.
+- [ ] 16 A caps effective model power at 11 kW; 32 A caps at 22 kW.
+- [ ] New installs default to 16 A and 11 kW max charge power.
+- [ ] Stored `ac_1ph` / `ac_3ph` / `dc` still load and plan (mapped as above).
+- [ ] Max charge power still lowers the plan below the wallbox when the car is slower.
+- [ ] Suite stays green with ≥90% coverage on `custom_components/charging_assistant`.
 
 ## Work packages
-1. Controller: physical SoC lower bound only (`SoC >= 0`); document hybrid policy; stop cum_max ASAP forcing.
-2. Tests + copy: replace ASAP recovery tests; update const/README/config hint strings.
+1. Swap charger type enum, caps, UI, copy, and legacy mapping.
+2. Tests for 16 A / 32 A caps, defaults, and legacy mapping.
 
 ## Open items
-- None for this ship. (Whether empty-calendar should stop chasing `target_soc` at horizon end is a separate product question.)
+- None. 1-phase wallboxes are intentionally omitted; users with a slower car lower Max charge power.
 
 ## Tracker
 - Provider: jira
 - Story: (none)
-- Task: [SWD-175](https://marcusknielsen.atlassian.net/browse/SWD-175)
-- Sub-tasks: [SWD-176](https://marcusknielsen.atlassian.net/browse/SWD-176), [SWD-177](https://marcusknielsen.atlassian.net/browse/SWD-177)
-- Branch: `cursor/hybrid-min-soc-policy-a730`
-- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/100
-- Status: **Shipped**
+- Task: [SWD-340](https://marcusknielsen.atlassian.net/browse/SWD-340)
+- Sub-tasks: [SWD-341](https://marcusknielsen.atlassian.net/browse/SWD-341), [SWD-342](https://marcusknielsen.atlassian.net/browse/SWD-342)
+- Branch: `cursor/charger-rating-16a-32a-5b18`
+- PR: (pending)
+- Classification: tweak
+- Workflow: delta-fast
 
 ## Next
-Done — phase closed.
+`/implement SWD-340` — Build per PLAN.md workflow binding (same branch/PR)
