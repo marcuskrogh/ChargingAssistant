@@ -34,12 +34,12 @@
 - Existing dual-field model: wallbox ceiling (`charger_type`) × vehicle/onboard limit (`max_charge_power`).
 
 ## Acceptance criteria
-- [ ] Config flow and panel charger dropdown offer only **16 A (11 kW)** and **32 A (22 kW)**.
-- [ ] 16 A caps effective model power at 11 kW; 32 A caps at 22 kW.
-- [ ] New installs default to 16 A and 11 kW max charge power.
-- [ ] Stored `ac_1ph` / `ac_3ph` / `dc` still load and plan (mapped as above).
-- [ ] Max charge power still lowers the plan below the wallbox when the car is slower.
-- [ ] Suite stays green with ≥90% coverage on `custom_components/charging_assistant`.
+- [x] Config flow and panel charger dropdown offer only **16 A (11 kW)** and **32 A (22 kW)**.
+- [x] 16 A caps effective model power at 11 kW; 32 A caps at 22 kW.
+- [x] New installs default to 16 A and 11 kW max charge power.
+- [x] Stored `ac_1ph` / `ac_3ph` / `dc` still load and plan (mapped as above).
+- [x] Max charge power still lowers the plan below the wallbox when the car is slower.
+- [x] Suite stays green with ≥90% coverage on `custom_components/charging_assistant`.
 
 ## Work packages
 1. Swap charger type enum, caps, UI, copy, and legacy mapping.
@@ -54,9 +54,9 @@
 - Task: [SWD-340](https://marcusknielsen.atlassian.net/browse/SWD-340)
 - Sub-tasks: [SWD-341](https://marcusknielsen.atlassian.net/browse/SWD-341), [SWD-342](https://marcusknielsen.atlassian.net/browse/SWD-342)
 - Branch: `cursor/charger-rating-16a-32a-5b18`
-- PR: (pending)
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/102
 - Classification: tweak
 - Workflow: delta-fast
 
 ## Next
-`/implement SWD-340` — Build per PLAN.md workflow binding (same branch/PR)
+`/review-fix SWD-340` — Review the 16 A / 32 A charger-rating PR (same branch/PR)

@@ -58,6 +58,11 @@ def test_normalize_charger_type(raw, max_power, expected):
     assert normalize_charger_type(raw, max_power) == expected
 
 
+def test_normalize_charger_type_ignores_unparseable_power():
+    assert normalize_charger_type("ac_3ph", "not-a-number") == CHARGER_TYPE_AC_16A
+    assert normalize_charger_type("ac_3ph", object()) == CHARGER_TYPE_AC_16A
+
+
 def test_charger_type_select_options_are_16a_and_32a_only():
     assert DEFAULT_CHARGER_TYPE == CHARGER_TYPE_AC_16A
     assert DEFAULT_MAX_CHARGE_POWER == pytest.approx(11.0)
