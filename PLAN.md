@@ -55,8 +55,7 @@
 - Sub-tasks: [SWD-341](https://marcusknielsen.atlassian.net/browse/SWD-341), [SWD-342](https://marcusknielsen.atlassian.net/browse/SWD-342)
 - Branch: `cursor/charger-rating-16a-32a-5b18`
 - PR: https://github.com/marcuskrogh/ChargingAssistant/pull/102
-- Classification: tweak
-- Workflow: delta-fast
+- Status: **Shipped**
 
 ## Next
-`/review-fix SWD-340` — Review the 16 A / 32 A charger-rating PR (same branch/PR)
+Done — phase closed.
