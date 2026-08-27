@@ -109,6 +109,17 @@ def test_resolve_manual_departure_in_horizon():
     assert departures[0][2] == "manual"
 
 
+def _away_sched(*, start="08:00", end="16:00", days=None):
+    return {
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: days if days is not None else [NOW.weekday()],
+        CONF_SCHEDULE_AWAY_START: start,
+        CONF_SCHEDULE_AWAY_END: end,
+    }
+
+
 def test_compute_availability_blocks_away_window():
     config = _config(schedules=[{
         CONF_SCHEDULE_ID: "away-1",
@@ -122,6 +133,41 @@ def test_compute_availability_blocks_away_window():
     avail = compute_availability(config, during, NOW)
     # Step index 4 is 12:00 when grid starts at 10:00 with 30-minute intervals.
     assert avail[4] is False
+
+
+def test_connected_car_can_charge_current_slot_mid_away_window():
+    """Home during away must allow the current grid slot even when now is
+    past the slot start. The old `now <= dt` check kept availability[0]
+    false for the whole slot, so charging never started (SWD-433)."""
+    config = _config(schedules=[_away_sched()], car_connected=True)
+    grid_start = NOW.replace(hour=13, minute=0)
+    now = grid_start + timedelta(minutes=7)
+    avail = compute_availability(config, now, grid_start)
+
+    assert is_charging_allowed_at(config, grid_start, now) is True
+    assert avail[0] is True
+    # Later slots in the same occurrence stay available.
+    assert is_charging_allowed_at(config, grid_start + timedelta(minutes=30), now) is True
+
+
+def test_unplugged_car_still_blocked_mid_away_window():
+    config = _config(schedules=[_away_sched()], car_connected=False)
+    grid_start = NOW.replace(hour=13, minute=0)
+    now = grid_start + timedelta(minutes=7)
+    avail = compute_availability(config, now, grid_start)
+
+    assert avail[0] is False
+    assert is_charging_allowed_at(config, grid_start, now) is False
+
+
+def test_future_away_window_stays_blocked_while_still_home():
+    """Before an away window starts, remaining-home-now must not open the
+    future away slots — the car is still expected to leave."""
+    config = _config(schedules=[_away_sched(start="14:00", end="18:00")], car_connected=True)
+    now = NOW.replace(hour=10, minute=7)
+    away_slot = NOW.replace(hour=14, minute=0)
+    assert is_charging_allowed_at(config, away_slot, now) is False
+    assert is_charging_allowed_at(config, now.replace(minute=0), now) is True
 
 
 def test_is_charging_allowed_at_agrees_with_compute_availability():
