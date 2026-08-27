@@ -57,6 +57,7 @@
 - PR: https://github.com/marcuskrogh/ChargingAssistant/pull/103
 - Classification: bug
 - Workflow: fix-fast
+- Status: **Shipped**
 
 ## Next
-`/review-fix SWD-433` — Focused review of the availability-mask fix on the same PR
+Done — phase closed.
