@@ -663,6 +663,39 @@ def test_car_connected_state_flows_into_away_availability():
     assert schedule_engine.is_charging_allowed_at(config, dt_later, now) is False
 
 
+@pytest.mark.asyncio
+async def test_home_during_away_current_slot_available_mid_interval(
+    mock_build_price_forecast,
+    mock_controller_solve,
+):
+    """Plugged in during a scheduled away window: the current (partial) grid
+    slot must be available so the charger can actually start (SWD-433)."""
+    hass = _make_hass(car_connected=True)
+    entry = _make_entry()
+    coordinator = _make_coordinator(hass, entry, mock_controller_solve)
+    coordinator._schedules = [{
+        CONF_SCHEDULE_ID: "away-1",
+        CONF_SCHEDULE_TYPE: SCHEDULE_TYPE_AWAY,
+        CONF_SCHEDULE_ENABLED: True,
+        CONF_SCHEDULE_DAYS: list(range(7)),
+        CONF_SCHEDULE_AWAY_START: "08:00",
+        CONF_SCHEDULE_AWAY_END: "16:00",
+    }]
+    coordinator._update_interval_s = 1800
+    now = datetime(2026, 6, 29, 13, 7, 0, tzinfo=timezone.utc)
+    grid_start = datetime(2026, 6, 29, 13, 0, 0, tzinfo=timezone.utc)
+
+    with patch(
+        "custom_components.charging_assistant.coordinator.ha_dt.now",
+        return_value=now,
+    ):
+        await coordinator._async_update_data()
+
+    avail = mock_controller_solve.solve.call_args.kwargs["availability"]
+    assert avail[0] is True
+    assert coordinator._compute_availability(now, grid_start)[0] is True
+
+
 def test_per_schedule_skip_on_away():
     """Per-schedule skip removes away blocking for that schedule only."""
     hass = MagicMock()

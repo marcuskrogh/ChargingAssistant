@@ -1,24 +1,24 @@
-# Implementation plan: Danish 16 A / 32 A home charger ratings
+# Implementation plan: Home during scheduled away never starts charging
 
 ## Summary
-- Replace the charger-type selector (`ac_1ph` / `ac_3ph` / `dc`) with the two Danish home Type 2 AC ratings: **16 A (11 kW)** and **32 A (22 kW)**.
-- Drop DC fast charging and the 1-phase vs 3-phase framing — those are not home wallbox choices in Denmark.
-- Keep **Max charge power** so a slower onboard charger can still plan below the wallbox ceiling.
+- When the car stays plugged in at home during a scheduled away window, Overview shows a charging plan but the charger never starts.
+- Root cause: `is_charging_allowed_at` requires `now <= dt` for the home-during-away override. The coordinator horizon is anchored at `floor_to_grid(now)`, so the current slot's `dt` is usually *before* `now`. Availability[0] stays False for the whole slot, the plan slides to the next slot, and the command is never sent.
+- Fix the override so a connected car inside an active away occurrence can charge in the current grid slot, same as a normal home period.
 
 ## Scope / Decisions / Constraints
-- **In:** `charger_type` values `ac_16a` (11 kW cap) and `ac_32a` (22 kW cap); default **16 A / 11 kW**.
-- **In:** Config flow, panel Configuration → Vehicle & Charger, Tuning model-effects label, strings/translations, README.
-- **In:** Legacy mapping on load: `ac_1ph` → `ac_16a`; `ac_3ph` → `ac_16a` when configured max power ≤ 11 kW else `ac_32a`; `dc` → `ac_32a`; unknown → default.
-- **In:** WebSocket still accepts legacy keys for one release, then normalizes.
-- **Out:** Schuko / regular-plug chargers; 1-phase 16 A / 32 A as first-class options (still representable by lowering Max charge power); DC home chargers; changing MPC math.
+- In: `is_charging_allowed_at` / `compute_availability` in `custom_components/charging_assistant/schedule_engine.py`.
+- In: regression tests that fail on the current-slot `now <= dt` check.
+- Out: changing how future away windows are planned before the car is due to leave.
+- Out: charging when the car is unplugged (still blocked).
+- Out: UI / away-band rendering.
 
 ## Classification
-- Class: tweak
+- Class: bug
 - Confidence: high
-- Why: Small intentional behaviour delta to the charger-rating enum and copy; not a defect and not a new product slice.
+- Why: known-correct behaviour (home-during-away should charge like a normal home period) is failing at execution because the current slot is never available.
 
 ## Workflow
-- Template: delta-fast
+- Template: fix-fast
 - Parameters:
   - implement.mode: single
   - implement.verify: tests
@@ -26,35 +26,37 @@
   - review.mode: single
   - review.depth: focused
   - side_paths: none
+  - sandbox: none
 - Chain: implement → review-fix → ship
-- Rationale: Localized config/UI enum swap with a clear migration map.
+- Rationale: Localized availability-mask defect with a clear regression test; no new layers or API.
 
 ## Inputs
-- User: Danish home AC wallboxes are 16 A or 32 A; DC and odd phase-only options do not belong.
-- Existing dual-field model: wallbox ceiling (`charger_type`) × vehicle/onboard limit (`max_charge_power`).
+- Research: none
+- Model: none
+- Sandbox: none
 
 ## Acceptance criteria
-- [x] Config flow and panel charger dropdown offer only **16 A (11 kW)** and **32 A (22 kW)**.
-- [x] 16 A caps effective model power at 11 kW; 32 A caps at 22 kW.
-- [x] New installs default to 16 A and 11 kW max charge power.
-- [x] Stored `ac_1ph` / `ac_3ph` / `dc` still load and plan (mapped as above).
-- [x] Max charge power still lowers the plan below the wallbox when the car is slower.
-- [x] Suite stays green with ≥90% coverage on `custom_components/charging_assistant`.
+- [x] A plugged-in car during an active away window has `availability[0] is True` even when `now` is mid-slot (`grid_start < now`).
+- [x] Later slots in that same away occurrence remain available while plugged in.
+- [x] An unplugged car during an away window remains unavailable.
+- [x] Future away occurrences stay blocked while `now` is still before that occurrence starts.
+- [x] Existing schedule-engine and coordinator availability tests still pass.
 
 ## Work packages
-1. Swap charger type enum, caps, UI, copy, and legacy mapping.
-2. Tests for 16 A / 32 A caps, defaults, and legacy mapping.
+1. Fix current-slot availability for a connected car in an active away window; add unit + coordinator regression tests.
 
 ## Open items
-- None. 1-phase wallboxes are intentionally omitted; users with a slower car lower Max charge power.
+- None.
 
 ## Tracker
 - Provider: jira
-- Story: (none)
-- Task: [SWD-340](https://marcusknielsen.atlassian.net/browse/SWD-340)
-- Sub-tasks: [SWD-341](https://marcusknielsen.atlassian.net/browse/SWD-341), [SWD-342](https://marcusknielsen.atlassian.net/browse/SWD-342)
-- Branch: `cursor/charger-rating-16a-32a-5b18`
-- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/102
+- Story: —
+- Task: [SWD-433](https://marcusknielsen.atlassian.net/browse/SWD-433)
+- Sub-tasks: none
+- Branch: `cursor/home-during-away-charge-017f`
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/103
+- Classification: bug
+- Workflow: fix-fast
 - Status: **Shipped**
 
 ## Next

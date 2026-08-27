@@ -651,7 +651,12 @@ def is_charging_allowed_at(
             return False
         if now >= away_end:
             continue
-        if config.car_connected and now <= dt < away_end:
+        # Plugged in during this occurrence: treat remaining slots as home,
+        # including the current grid slot. Horizon steps are anchored at
+        # floor_to_grid(now), so dt for step 0 is often strictly before now;
+        # requiring now <= dt would keep availability[0] false all slot and
+        # the charger would never start.
+        if config.car_connected:
             continue
         return False
     return True
