@@ -36,11 +36,11 @@
 - Sandbox: none
 
 ## Acceptance criteria
-- [ ] A plugged-in car during an active away window has `availability[0] is True` even when `now` is mid-slot (`grid_start < now`).
-- [ ] Later slots in that same away occurrence remain available while plugged in.
-- [ ] An unplugged car during an away window remains unavailable.
-- [ ] Future away occurrences stay blocked while `now` is still before that occurrence starts.
-- [ ] Existing schedule-engine and coordinator availability tests still pass.
+- [x] A plugged-in car during an active away window has `availability[0] is True` even when `now` is mid-slot (`grid_start < now`).
+- [x] Later slots in that same away occurrence remain available while plugged in.
+- [x] An unplugged car during an away window remains unavailable.
+- [x] Future away occurrences stay blocked while `now` is still before that occurrence starts.
+- [x] Existing schedule-engine and coordinator availability tests still pass.
 
 ## Work packages
 1. Fix current-slot availability for a connected car in an active away window; add unit + coordinator regression tests.
@@ -54,9 +54,9 @@
 - Task: [SWD-433](https://marcusknielsen.atlassian.net/browse/SWD-433)
 - Sub-tasks: none
 - Branch: `cursor/home-during-away-charge-017f`
-- PR: —
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/103
 - Classification: bug
 - Workflow: fix-fast
 
 ## Next
-`/implement SWD-433` — Build per PLAN.md workflow binding (same branch/PR)
+`/review-fix SWD-433` — Focused review of the availability-mask fix on the same PR
