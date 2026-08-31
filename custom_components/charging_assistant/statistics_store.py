@@ -24,6 +24,8 @@ def _rollup_metric_defaults() -> Dict[str, Any]:
         "charging_cost": 0.0,
         "price_sum": 0.0,
         "price_samples": 0,
+        "nightly_price_sum": 0.0,
+        "nightly_price_samples": 0,
         "charging_price_sum": 0.0,
         "charging_price_samples": 0,
         "charging_hours": 0.0,
@@ -70,6 +72,8 @@ def _normalize_rollup_bucket(
         bucket["charging_cost"] = float(item.get("charging_cost", 0.0))
         bucket["price_sum"] = float(item.get("price_sum", 0.0))
         bucket["price_samples"] = int(item.get("price_samples", 0))
+        bucket["nightly_price_sum"] = float(item.get("nightly_price_sum", 0.0))
+        bucket["nightly_price_samples"] = int(item.get("nightly_price_samples", 0))
         bucket["charging_price_sum"] = float(item.get("charging_price_sum", 0.0))
         bucket["charging_price_samples"] = int(item.get("charging_price_samples", 0))
         bucket["charging_hours"] = float(item.get("charging_hours", 0.0))
@@ -140,6 +144,8 @@ def combine_rollup_buckets(buckets: List[Dict[str, Any]]) -> Dict[str, Any]:
         totals["charging_cost"] += float(bucket.get("charging_cost", 0.0))
         totals["price_sum"] += float(bucket.get("price_sum", 0.0))
         totals["price_samples"] += int(bucket.get("price_samples", 0))
+        totals["nightly_price_sum"] += float(bucket.get("nightly_price_sum", 0.0))
+        totals["nightly_price_samples"] += int(bucket.get("nightly_price_samples", 0))
         totals["charging_price_sum"] += float(bucket.get("charging_price_sum", 0.0))
         totals["charging_price_samples"] += int(bucket.get("charging_price_samples", 0))
         totals["charging_hours"] += float(bucket.get("charging_hours", 0.0))

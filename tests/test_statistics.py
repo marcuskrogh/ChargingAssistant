@@ -143,6 +143,66 @@ def test_local_date_str_uses_local_timezone():
     assert local_date_str(NOW) == "2024-06-15"
 
 
+def test_is_nightly_hour_boundaries():
+    tz = timezone.utc
+    assert statistics.is_nightly_hour(datetime(2024, 6, 15, 0, 0, tzinfo=tz)) is True
+    assert statistics.is_nightly_hour(datetime(2024, 6, 15, 4, 59, tzinfo=tz)) is True
+    assert statistics.is_nightly_hour(datetime(2024, 6, 15, 5, 0, tzinfo=tz)) is False
+    assert statistics.is_nightly_hour(datetime(2024, 6, 15, 12, 0, tzinfo=tz)) is False
+
+
+def test_accumulate_interval_tracks_nightly_prices():
+    bucket = empty_daily_bucket("2024-06-15")
+    night_ts = datetime(2024, 6, 15, 2, 0, tzinfo=timezone.utc)
+    day_ts = datetime(2024, 6, 15, 12, 0, tzinfo=timezone.utc)
+    accumulate_interval(
+        bucket,
+        power_kw=0.0,
+        price=0.10,
+        connected=True,
+        dt_h=0.5,
+        charge_efficiency=1.0,
+        ts=night_ts,
+    )
+    accumulate_interval(
+        bucket,
+        power_kw=0.0,
+        price=0.30,
+        connected=True,
+        dt_h=0.5,
+        charge_efficiency=1.0,
+        ts=day_ts,
+    )
+    assert bucket["price_samples"] == 2
+    assert bucket["nightly_price_samples"] == 1
+    assert bucket["nightly_price_sum"] == pytest.approx(0.10)
+
+
+def test_estimated_nightly_savings_from_history():
+    """Savings vs nightly average when charging is cheaper than the night window."""
+    now = NOW.replace(hour=12, minute=0, second=0, microsecond=0)
+    night = now.replace(hour=2, minute=0, second=0, microsecond=0)
+    charge_time = now.replace(hour=11, minute=0, second=0, microsecond=0)
+    history = [
+        {"t": night.isoformat(), "power": 0.0, "price": 0.40, "car_connected": True},
+        {"t": (charge_time - timedelta(minutes=30)).isoformat(), "power": 0.0, "price": 0.10, "car_connected": True},
+        {"t": charge_time.isoformat(), "power": 5.0, "price": 0.10, "car_connected": True},
+    ]
+    stats = compute_period_stats(
+        "last_24h",
+        now=now,
+        history=history,
+        daily_rollups={},
+        charge_efficiency=1.0,
+        default_dt_s=1800.0,
+    )
+    assert stats["avg_nightly_price"] == pytest.approx(0.40)
+    assert stats["total_charging_energy_kwh"] > 0
+    assert stats["estimated_nightly_savings"] is not None
+    assert stats["estimated_nightly_savings"] > 0
+    assert stats["estimated_savings"] is not None
+
+
 def test_accumulate_interval_tracks_energy_sessions_and_prices():
     bucket = empty_daily_bucket("2024-06-15")
     accumulate_interval(

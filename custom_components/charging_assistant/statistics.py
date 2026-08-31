@@ -21,6 +21,7 @@ COMPARISON_DELTA_METRICS = (
     "avg_energy_price",
     "avg_charging_price",
     "estimated_savings",
+    "estimated_nightly_savings",
     "charging_hours",
     "connected_hours",
     "max_power_kw",
@@ -71,6 +72,10 @@ def _prorate_daily_bucket(bucket: Dict[str, Any], fraction: float) -> Dict[str, 
     prorated["charging_cost"] = float(bucket.get("charging_cost", 0.0)) * fraction
     prorated["price_sum"] = float(bucket.get("price_sum", 0.0)) * fraction
     prorated["price_samples"] = int(round(int(bucket.get("price_samples", 0)) * fraction))
+    prorated["nightly_price_sum"] = float(bucket.get("nightly_price_sum", 0.0)) * fraction
+    prorated["nightly_price_samples"] = int(
+        round(int(bucket.get("nightly_price_samples", 0)) * fraction)
+    )
     prorated["charging_price_sum"] = float(bucket.get("charging_price_sum", 0.0)) * fraction
     prorated["charging_price_samples"] = int(
         round(int(bucket.get("charging_price_samples", 0)) * fraction)
@@ -87,6 +92,12 @@ def _prorate_daily_bucket(bucket: Dict[str, Any], fraction: float) -> Dict[str, 
 def local_date_str(dt: datetime) -> str:
     """Return YYYY-MM-DD in the timestamp's local timezone."""
     return dt.astimezone().date().isoformat()
+
+
+def is_nightly_hour(ts: datetime) -> bool:
+    """Return True when ``ts`` falls in the nightly window (00:00–05:00 local time)."""
+    local = ts.astimezone()
+    return 0 <= local.hour < 5
 
 
 def interval_hours(
@@ -113,6 +124,7 @@ def accumulate_interval(
     dt_h: float,
     charge_efficiency: float,
     session_start: bool = False,
+    ts: Optional[datetime] = None,
 ) -> None:
     """Add one interval's contribution to a daily rollup bucket."""
     if session_start:
@@ -124,6 +136,9 @@ def accumulate_interval(
     if price is not None:
         bucket["price_sum"] = float(bucket.get("price_sum", 0.0)) + price
         bucket["price_samples"] = int(bucket.get("price_samples", 0)) + 1
+        if ts is not None and is_nightly_hour(ts):
+            bucket["nightly_price_sum"] = float(bucket.get("nightly_price_sum", 0.0)) + price
+            bucket["nightly_price_samples"] = int(bucket.get("nightly_price_samples", 0)) + 1
         current_min = bucket.get("price_min")
         current_max = bucket.get("price_max")
         bucket["price_min"] = price if current_min is None else min(float(current_min), price)
@@ -191,6 +206,7 @@ def rollup_history_to_daily(
             dt_h=dt_h,
             charge_efficiency=charge_efficiency,
             session_start=session_start,
+            ts=ts,
         )
         prev = point
 
@@ -222,8 +238,10 @@ def _empty_period_stats(
         "total_charging_energy_kwh": 0.0,
         "total_charging_cost": 0.0,
         "avg_energy_price": None,
+        "avg_nightly_price": None,
         "avg_charging_price": None,
         "estimated_savings": None,
+        "estimated_nightly_savings": None,
         "charging_hours": 0.0,
         "connected_hours": 0.0,
         "max_power_kw": 0.0,
@@ -260,6 +278,10 @@ def _finalize_period_stats(
 
     if totals["price_samples"] > 0:
         stats["avg_energy_price"] = round(totals["price_sum"] / totals["price_samples"], 4)
+    if totals["nightly_price_samples"] > 0:
+        stats["avg_nightly_price"] = round(
+            totals["nightly_price_sum"] / totals["nightly_price_samples"], 4
+        )
     if energy > 0.0001:
         stats["avg_charging_price"] = round(cost / energy, 4)
     elif totals["charging_price_samples"] > 0:
@@ -270,6 +292,11 @@ def _finalize_period_stats(
     if stats["avg_energy_price"] is not None and energy > 0.0001:
         stats["estimated_savings"] = round(
             max(0.0, energy * stats["avg_energy_price"] - cost), 4
+        )
+
+    if stats["avg_nightly_price"] is not None and energy > 0.0001:
+        stats["estimated_nightly_savings"] = round(
+            max(0.0, energy * stats["avg_nightly_price"] - cost), 4
         )
 
     if totals["charging_hours"] > 0.0001:
