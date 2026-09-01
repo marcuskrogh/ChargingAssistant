@@ -423,6 +423,31 @@ async function testMonthComparisonTableAndDeltas() {
   const chips = buildMonthComparisonChipsHtml(sampleComparison, '€');
   assert(chips.includes('Energy'), 'chips should summarize key metrics');
 }
+async function testPeriodDetailIncludesNightlySavings() {
+  const { buildPeriodDetailHtml } = await import(
+    pathToFileURL(join(WWW, 'js/pages/statistics.js')).href
+  );
+  const html = buildPeriodDetailHtml({
+    total_charging_energy_kwh: 100,
+    total_charging_cost: 50,
+    estimated_savings: 10,
+    estimated_nightly_savings: 5,
+    avg_energy_price: 0.6,
+    avg_charging_price: 0.5,
+    charging_hours: 10,
+    connected_hours: 20,
+    charging_sessions: 3,
+    max_power_kw: 11,
+    avg_charging_power_kw: 10,
+    price_min: 0.1,
+    price_max: 1.0,
+    start: '2026-01-01T00:00:00Z',
+    end: '2026-01-31T00:00:00Z',
+  }, 'DKK');
+  assert(html.includes('Nightly Savings'), 'period detail should include nightly savings card');
+  assert(html.includes('vs average nightly price'), 'nightly savings should show comparison label');
+  assert(html.includes('vs average market price'), 'market savings card should remain');
+}
 async function main() {
   await testNormalizeSelection();
   await testNullFetchKeepsSelectionInPage();
@@ -431,6 +456,7 @@ async function main() {
   await testMonthGridRendering();
   await testCompareSelectionAcrossYears();
   await testMonthComparisonTableAndDeltas();
+  await testPeriodDetailIncludesNightlySavings();
   console.log('statistics page harness: ok');
 }
 main().catch((err) => {

@@ -117,6 +117,11 @@ export function buildPeriodDetailHtml(periodStats, currency) {
         p.estimated_savings != null ? formatCost(p.estimated_savings, currency) : '—',
         { unit: 'vs average market price', valueClass: 'text-green' },
       )}
+      ${buildKpiCard(
+        'Nightly Savings',
+        p.estimated_nightly_savings != null ? formatCost(p.estimated_nightly_savings, currency) : '—',
+        { unit: 'vs average nightly price (00:00–05:00)', valueClass: 'text-green' },
+      )}
     </div>`;
   const priceRow = `
     <div class="kpi-grid stats-kpi-grid stats-kpi-grid--secondary">
