@@ -1,3 +1,4 @@
 {
-  "install": "bash .agents/sync-skills.sh && bash .cursor/cloud-setup.sh"
+  "install": "bash .cursor/cloud-setup.sh",
+  "start": "SKILLS_REF=main bash .agents/sync-skills.sh"
 }

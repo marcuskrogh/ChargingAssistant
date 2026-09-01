@@ -4,7 +4,7 @@
 
 ### Agent skills
 
-On cloud agent startup, `.cursor/environment.json` runs `.agents/sync-skills.sh`, which pulls skills from [marcuskrogh/skills](https://github.com/marcuskrogh/skills) `main` into `.agents/skills/` (gitignored). Re-sync / pin with `SKILLS_REF=main bash .agents/sync-skills.sh` (or a tag/SHA); revision is recorded in `.agents/skills/.skills-version`.
+On cloud agent startup, `.cursor/environment.json` **`start`** runs `.agents/sync-skills.sh` with `SKILLS_REF=main`, which pulls the latest skills from [marcuskrogh/skills](https://github.com/marcuskrogh/skills) `main` into `.agents/skills/` (gitignored). Skills are **not** vendored in this repo — they are refreshed on every agent boot (not only at environment-build snapshot time). Re-sync / pin locally with `SKILLS_REF=main bash .agents/sync-skills.sh` (or a tag/SHA); revision is recorded in `.agents/skills/.skills-version`.
 
 Pipeline skills: `/setup`, `/explore`, `/define`, `/implement`, `/review`, `/review-fix`, `/ship`, `/iterate`, plus `/bug`, `/model`, `/research`, `/summarise`. Slash-only helpers: `/manage-skills`, `/tracker`, `/jira`, `/workflow`.
 
