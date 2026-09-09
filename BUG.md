@@ -1,52 +1,42 @@
-# Bug: Away periods not visible on overview plots
+# Bug: Overview departure editor closes on background refresh
 
 ## Summary
-- Away-period shading on Overview (and other `buildUnifiedTimeline` plots) is effectively invisible.
-- SVG bands still use `--chart-away` (`#3a3f48`) at 0.6 opacity, which blends into the dark chart/card background.
-- The Schedule Gantt already fixed the same contrast failure with indigo `--sch-away-*` tokens; overview plots never received that fix.
+- Setting a departure from Overview (Next Departure inline editor, datetime-local date/time picker) is interrupted by coordinator/hass state refresh. The edit UI closes or the native picker dismisses on a short timer.
 
 ## Repro
-1. Configure an enabled away schedule that overlaps the Overview plot domain (e.g. today 08:00–16:00).
-2. Open the Charging Assistant Overview page with price + SoC timeline plots.
-3. Look for away-window shading on the price and SoC charts.
+1. Open the Charging Assistant panel Overview page.
+2. Click **Set departure time** or **Edit** on Next Departure.
+3. Open the date or time picker and try to choose a value.
+4. Wait for a background state fetch (hass debounce ~1.5s, or the 60s poll).
 
 ## Expected
-- Scheduled away windows render as clearly visible shaded bands on both Overview plots (and any other page using `buildUnifiedTimeline`).
-- Contrast matches the Schedule timeline away treatment (indigo family).
+- The editor and native date/time picker stay open until Save, Cancel, or Close.
+- Typed/selected values are not discarded by a background refresh.
 
 ## Actual
-- Away `<rect>` elements are emitted in the SVG, but `--chart-away: #3a3f48` at ~0.6 opacity is nearly identical to `--bg-card` / elevated dark surfaces, so bands are unreadable.
+- `#ov-secondary-slot` is replaced on each state update. Restoring `display:block` afterwards still destroys the datetime-local input, so the picker closes and the user is pulled out of the editor.
 
 ## Impact
-- Users cannot see when the car is scheduled away on the plan plots, undermining schedule awareness on the primary Overview surface.
-- Severity: medium UI regression (data/planning still correct; display broken).
+- Users cannot reliably set a one-off departure from Overview.
 
 ## Suspected area
-- `custom_components/charging_assistant/www/js/unified-timeline.js` — `_timelineAwayBands` fill/opacity.
-- `custom_components/charging_assistant/www/css/industrial.css` — `--chart-away: #3a3f48`.
-- Layer order on the price plot draws away under zone backgrounds (secondary).
+- `custom_components/charging_assistant/www/js/pages/overview.js` `updateOverview` / `patchOverviewMain`
+- Panel `_fetchState` via hass debounce (`HASS_FETCH_DEBOUNCE_MS = 1500`)
 
-## Acceptance criteria
-- [x] `--chart-away` (and any stroke token) provides clear contrast on dark chart backgrounds, aligned with `--sch-away-*`.
-- [x] `_timelineAwayBands` uses the visible token(s) without stacking a near-invisible base colour + opacity.
-- [x] Away bands paint above translucent zone backgrounds on the price plot.
-- [x] Timeline harness asserts away shading uses the high-contrast token (not merely that a rect exists).
-- [x] Existing timeline / overview harness tests still pass.
+## Pass criteria
+- With the Overview departure form open, a background `update()` must not replace the editor DOM or clear an in-progress datetime value.
+- With the today-occurrence overlay open, background `update()` must still skip the rebuild (existing behaviour).
+- After those editors close, background updates resume patching live status.
 
 ## Out of scope
-- Changing Schedule Gantt away styling (already correct).
-- Backend schedule/MPC availability logic.
-- Price Forecast bar-chart page (separate renderer; not the Overview stacked plots).
-
-## Work packages
-1. Restyle overview/unified-timeline away bands for contrast; strengthen harness.
+- Changing poll/hass fetch intervals.
+- Schedule page add/edit overlay (already skipped while `configOpen`).
 
 ## Tracker
-- Task: [SWD-272](https://marcusknielsen.atlassian.net/browse/SWD-272)
-- Sub-tasks: none
-- Branch: `cursor/fix-overview-away-bands-c098`
-- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/101
-- Status: **Shipped**
+- Task: SWD-535
+- Sub-tasks: —
+- Branch: `cursor/overview-editor-refresh-58a1`
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/107
 
 ## Next
-Done — phase closed.
+Done
