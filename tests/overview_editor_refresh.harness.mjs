@@ -162,13 +162,13 @@ async function main() {
   const page = renderOverview(dom.container, baseState(), conn);
   assert(typeof page.update === 'function', 'overview must expose update()');
 
-  page.update(baseState({ soc: 56 }));
+  page.update(baseState({ session_energy: 1.1 }));
   const afterIdle = dom.writes.secondary;
   assert(afterIdle >= 1, 'idle background update must patch the secondary slot');
 
   dom.departureForm.style.display = 'block';
   dom.timeInput.value = '2026-09-10T07:30';
-  page.update(baseState({ soc: 57 }));
+  page.update(baseState({ session_energy: 2.2 }));
   assert(
     dom.writes.secondary === afterIdle,
     'open departure editor must not be rebuilt on background refresh',
@@ -192,14 +192,14 @@ async function main() {
   };
   dom.container.appendChild(overlay);
   const afterClosedForm = dom.writes.secondary;
-  page.update(baseState({ soc: 58 }));
+  page.update(baseState({ session_energy: 3.3 }));
   assert(
     dom.writes.secondary === afterClosedForm,
     'open occurrence overlay must not rebuild overview editors',
   );
 
   overlay.remove();
-  page.update(baseState({ soc: 59 }));
+  page.update(baseState({ session_energy: 4.4 }));
   assert(
     dom.writes.secondary > afterClosedForm,
     'background update must resume after editors close',

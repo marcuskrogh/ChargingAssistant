@@ -36,7 +36,7 @@
 - Task: SWD-535
 - Sub-tasks: —
 - Branch: `cursor/overview-editor-refresh-58a1`
-- PR: draft
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/107
 
 ## Next
 `/implement SWD-535` — Fix per BUG.md (same branch/PR)
