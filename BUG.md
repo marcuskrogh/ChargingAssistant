@@ -39,4 +39,4 @@
 - PR: https://github.com/marcuskrogh/ChargingAssistant/pull/107
 
 ## Next
-`/implement SWD-535` — Fix per BUG.md (same branch/PR)
+Done
