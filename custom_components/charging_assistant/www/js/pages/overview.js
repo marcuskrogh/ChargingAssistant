@@ -893,6 +893,35 @@ function wireOverviewInteractions(container, state, conn, refresh) {
   });
 }
 
+/**
+ * Focused control inside the panel shadow root (document.activeElement is the
+ * host custom element while the user is typing in shadow DOM).
+ */
+function overviewActiveElement(container) {
+  const root = container?.getRootNode?.();
+  if (root && root.activeElement) return root.activeElement;
+  return typeof document !== 'undefined' ? document.activeElement : null;
+}
+
+function isDepartureEditorOpen(container, mainSlot) {
+  const form = mainSlot?.querySelector('#departure-form')
+    || container?.querySelector('#departure-form');
+  if (form?.style?.display === 'block') return true;
+
+  const active = overviewActiveElement(container);
+  if (!active) return false;
+  if (active.id === 'dep-time-input' || active.id === 'dep-soc-input') return true;
+  const type = active.type || active.getAttribute?.('type');
+  return type === 'datetime-local' || type === 'time';
+}
+
+function shouldHoldOverviewMain(container, mainSlot) {
+  if (isOccurrenceEditOpen(container)) return true;
+  if (isDepartureEditorOpen(container, mainSlot)) return true;
+  const activeId = overviewActiveElement(container)?.id;
+  return activeId === 'soc-slider' || activeId === 'soc-number-input';
+}
+
 function updateOverview(container, state, conn) {
   const kpis = computeKpis(state);
   const plan = computePlanKpis(state);
@@ -903,22 +932,13 @@ function updateOverview(container, state, conn) {
   const mainSlot = container.querySelector('#ov-main-slot');
   if (!mainSlot) return;
 
-  // Skip a background refresh while the occurrence editor overlay is open.
-  if (isOccurrenceEditOpen(container)) return;
+  // Skip tearing down editors on poll / hass updates. Replacing #ov-secondary-slot
+  // (or the occurrence overlay) closes native date/time pickers even if values
+  // are restored afterwards.
+  if (shouldHoldOverviewMain(container, mainSlot)) return;
 
-  // Skip a background refresh (poll / hass update) while the user is actively
-  // dragging/typing the manual SoC input — replacing it mid-interaction is
-  // more jarring than showing a slightly stale value for one refresh cycle.
-  const activeId = document.activeElement?.id;
-  if (activeId === 'soc-slider' || activeId === 'soc-number-input') return;
-
-  // The departure-edit form and session-details panel are toggled open by
-  // JS (style.display) rather than re-rendered, so a background refresh
-  // would otherwise silently close them and discard an in-progress edit.
-  // Capture their state and restore it across the rebuild below.
-  const depFormOpen = mainSlot.querySelector('#departure-form')?.style.display === 'block';
-  const depTimeVal = mainSlot.querySelector('#dep-time-input')?.value;
-  const depSocVal = mainSlot.querySelector('#dep-soc-input')?.value;
+  // The session-details panel is toggled open by JS (style.display) rather than
+  // re-rendered; capture and restore it across the rebuild below.
   const sessionOpen = mainSlot.querySelector('#session-details-panel')?.style.display === 'block';
 
   withPreservedScroll(container, () => {
@@ -930,16 +950,6 @@ function updateOverview(container, state, conn) {
     }
   });
 
-  if (depFormOpen) {
-    const newForm = mainSlot.querySelector('#departure-form');
-    if (newForm) {
-      newForm.style.display = 'block';
-      const newTimeInput = mainSlot.querySelector('#dep-time-input');
-      const newSocInput = mainSlot.querySelector('#dep-soc-input');
-      if (newTimeInput && depTimeVal) newTimeInput.value = depTimeVal;
-      if (newSocInput && depSocVal) newSocInput.value = depSocVal;
-    }
-  }
   if (sessionOpen) {
     const newPanel = mainSlot.querySelector('#session-details-panel');
     const newToggleBtn = mainSlot.querySelector('#btn-toggle-session');

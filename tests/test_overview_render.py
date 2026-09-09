@@ -17,6 +17,7 @@ SCHEDULE_HARNESS = ROOT / "tests" / "overview_schedule.harness.mjs"
 DAILY_SAVINGS_HARNESS = ROOT / "tests" / "daily_savings.harness.mjs"
 SCROLL_PRESERVE_HARNESS = ROOT / "tests" / "scroll_preserve.harness.mjs"
 FORECAST_GRID_ANCHOR_HARNESS = ROOT / "tests" / "forecast_grid_anchor.harness.mjs"
+EDITOR_REFRESH_HARNESS = ROOT / "tests" / "overview_editor_refresh.harness.mjs"
 
 
 def test_overview_render_harness_passes() -> None:
@@ -47,3 +48,8 @@ def test_scroll_preserve_harness_passes() -> None:
 def test_forecast_grid_anchor_harness_passes() -> None:
     """Forecast index -> timestamp conversions must anchor at state.plan_start."""
     run_harness(FORECAST_GRID_ANCHOR_HARNESS)
+
+
+def test_overview_editor_refresh_harness_passes() -> None:
+    """Open overview departure/occurrence editors must survive background refresh."""
+    run_harness(EDITOR_REFRESH_HARNESS)
