@@ -1,16 +1,25 @@
 /**
  * overview.js — EV smart-charging Overview page.
  *
- * Layout: compact system-status bar (Tier 0), hero answer block (Tier 1),
- * unified history→NOW→forecast timeline (Tier 2), plan summary (Tier 3), and
- * departure/session grid (Tier 4). Single render-then-wire entry point:
- * renderOverview().
+ * Layout: compact system-status bar, hero answer block, Away and Departure
+ * next-item sections, then the charging-plan timeline, windows, and the
+ * remaining cards. Add reuses the schedules-page form and stays on this page.
+ * Single render-then-wire entry point: renderOverview().
  */
 
 import { formatPrice, formatTime, priceCurrencyLabel, currencySymbol, forecastAnchorMs, showToast } from '../utils.js';
 import { buildSmartChargingControl, wireSmartChargingControl } from '../ui-smart-charging.js';
 import { buildCardNameHtml } from '../ui-card.js';
 import { buildTodayScheduleCard, wireTodayScheduleButtons } from '../overview-schedule-today.js';
+import { buildNextScheduleSectionsHtml } from '../overview-next-schedules.js';
+import {
+  buildConfigCardHtml,
+  collectDraftFromCard,
+  newAwayDraft,
+  newDepartureDraft,
+  validateDraft,
+  wireScheduleConfigFields,
+} from '../schedule-config-form.js';
 import {
   isOccurrenceEditOpen,
   openOccurrenceEditOverlay,
@@ -329,93 +338,6 @@ function settleStatusBarEnter(barEl) {
   window.setTimeout(finish, 900);
 }
 
-// ── Departure inline card (WP2 — always-visible with inline edit) ──────────
-
-function buildDepartureInline(state, plan = null) {
-  const depTime    = state.departure_time || null;
-  const targetSoc  = state.target_soc_pct ?? 80;
-  const carMaxSoc  = state.car_max_soc_pct ?? 100;
-
-  function toLocalInput(isoStr) {
-    if (!isoStr) return '';
-    try {
-      const d = new Date(isoStr);
-      if (isNaN(d)) return '';
-      const pad = n => String(n).padStart(2, '0');
-      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    } catch { return ''; }
-  }
-
-  function timeRemaining(isoStr) {
-    if (!isoStr) return null;
-    const ms = new Date(isoStr).getTime() - Date.now();
-    if (ms <= 0) return 'Departure passed';
-    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
-    return h > 0 ? `in ${h}h ${m}m` : `in ${m}m`;
-  }
-
-  function shortDepTime(isoStr) {
-    if (!isoStr) return '';
-    try {
-      const d = new Date(isoStr);
-      if (isNaN(d)) return '';
-      const time = d.toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit', hour12:false });
-      const day  = d.toLocaleDateString(undefined, { weekday:'short' });
-      return `${time} ${day}`;
-    } catch { return ''; }
-  }
-
-  const remaining = timeRemaining(depTime);
-  const shortTime = shortDepTime(depTime);
-
-  // Early warning: plan finishes after departure.
-  let lateWarning = '';
-  if (depTime && plan && plan.targetReachedMs != null) {
-    const depMs = new Date(depTime).getTime();
-    if (!isNaN(depMs) && plan.targetReachedMs > depMs) {
-      lateWarning = `<div class="text-amber form-hint">Plan finishes after departure</div>`;
-    }
-  }
-
-  const depDisplay = depTime
-    ? `<div class="departure-inline">
-        <div style="flex:1">
-          <div class="departure-inline__remaining">${remaining || ''}</div>
-          <div class="departure-inline__time">${shortTime}</div>
-          ${lateWarning}
-        </div>
-        <span class="departure-inline__target">&rarr; ${Math.round(targetSoc)}%</span>
-      </div>`
-    : `<div class="departure-inline__empty">
-        No departure set &mdash;
-        <button class="toggle-link" id="btn-edit-departure-empty">Set departure time</button>
-      </div>`;
-
-  return `
-    <div class="card card--named" style="margin-bottom:16px;">
-      ${buildCardNameHtml('Next Departure', '<button class="btn-secondary btn-sm" id="btn-edit-departure">Edit</button>')}
-      <div class="card-body">
-        ${depDisplay}
-        <div id="departure-form" style="display:none;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
-          <div class="form-group">
-            <label class="form-label">Departure time</label>
-            <input type="datetime-local" class="form-input" id="dep-time-input" value="${toLocalInput(depTime)}">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Target SoC (%)</label>
-            <input type="number" class="form-input" id="dep-soc-input" min="0" max="${carMaxSoc}" step="1" value="${Math.min(Math.round(targetSoc), carMaxSoc)}">
-            ${ carMaxSoc < 100 ? `<div class="form-hint">Car charge limit is set to ${carMaxSoc}%. To charge higher, update this in Tuning.</div>` : '' }
-          </div>
-          <div style="display:flex;gap:8px;margin-top:8px;">
-            <button class="btn-primary btn-sm" id="btn-save-departure">Save</button>
-            <button class="btn-secondary btn-sm" id="btn-cancel-departure">Cancel</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
 // ── Mode ladder (single status line) ───────────────────────────────────────
 
 function computeMode(state, kpis, plan) {
@@ -722,7 +644,6 @@ let overviewTimelineCtrl = null;
 function buildOverviewSecondaryHtml(state, kpis, plan) {
   return `
     ${buildTodayScheduleCard(state, buildCardNameHtml)}
-    ${buildDepartureInline(state, plan)}
     ${buildSessionCard(state, kpis, plan)}
   `;
 }
@@ -740,6 +661,7 @@ function buildOverviewMainHtml(state, kpis, conn, plan) {
   return `
     <div id="ov-banners-slot">${buildBanners(state)}</div>
     <div id="ov-hero-slot">${buildHeroStatus(state, kpis, conn, plan)}</div>
+    <div id="ov-next-schedules-slot">${buildNextScheduleSectionsHtml(state)}</div>
     <div id="ov-manual-soc-slot">${buildManualSocCard(state)}</div>
 
     <div class="card card--named ov-timeline-card" style="margin-bottom:16px;">
@@ -763,6 +685,7 @@ function setSlotHtml(slot, html) {
 function patchOverviewMain(mainSlot, state, kpis, conn, plan) {
   setSlotHtml(mainSlot.querySelector('#ov-banners-slot'), buildBanners(state));
   setSlotHtml(mainSlot.querySelector('#ov-hero-slot'), buildHeroStatus(state, kpis, conn, plan));
+  setSlotHtml(mainSlot.querySelector('#ov-next-schedules-slot'), buildNextScheduleSectionsHtml(state));
   setSlotHtml(mainSlot.querySelector('#ov-manual-soc-slot'), buildManualSocCard(state));
   setSlotHtml(mainSlot.querySelector('#ov-plan-slot'), buildPlanSummary(state, plan));
   setSlotHtml(
@@ -839,57 +762,13 @@ function wireOverviewInteractions(container, state, conn, refresh) {
     });
   }
 
-  const depForm = container.querySelector('#departure-form');
-  const editDepBtn = container.querySelector('#btn-edit-departure');
-  editDepBtn?.addEventListener('click', () => {
-    depForm.style.display = depForm.style.display === 'none' ? 'block' : 'none';
+  container.querySelector('#btn-ov-add-away')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    openOverviewScheduleAdd(container, state, conn, refresh, 'away');
   });
-
-  const editDepEmptyBtn = container.querySelector('#btn-edit-departure-empty');
-  editDepEmptyBtn?.addEventListener('click', () => {
-    if (depForm) depForm.style.display = depForm.style.display === 'none' ? 'block' : 'none';
-  });
-
-  container.querySelector('#btn-cancel-departure')?.addEventListener('click', () => {
-    if (depForm) depForm.style.display = 'none';
-  });
-
-  container.querySelector('#btn-save-departure')?.addEventListener('click', async () => {
-    const timeInput = container.querySelector('#dep-time-input');
-    const socInput  = container.querySelector('#dep-soc-input');
-    const parsed = timeInput?.value ? new Date(timeInput.value) : null;
-    const isoTime = parsed && !isNaN(parsed.getTime()) ? parsed.toISOString() : null;
-    const targetSoc = socInput ? parseFloat(socInput.value) : 80;
-    if (!isoTime) { showToast('Invalid departure time.', 'error'); return; }
-    const saveBtn = container.querySelector('#btn-save-departure');
-    saveBtn.disabled = true; saveBtn.textContent = 'Saving...';
-    let saved = false;
-    try {
-      // Background polls keep this editor mounted so the native picker stays
-      // open. The write itself succeeds either way; without closing first and
-      // releasing that hold, refresh() is a no-op and the button stays on
-      // "Saving...". A null result is a swallowed websocket failure.
-      const result = await conn.setDeparture(isoTime, targetSoc);
-      if (result == null) throw new Error('set_departure failed');
-      saved = true;
-      if (depForm) depForm.style.display = 'none';
-      timeInput?.blur?.();
-      socInput?.blur?.();
-      showToast('Departure time saved.');
-      await refresh({ releaseDepartureEditor: true });
-    } catch (e) {
-      if (!saved) showToast('Failed to save departure.', 'error');
-    } finally {
-      const liveBtn = container.querySelector('#btn-save-departure');
-      if (liveBtn && liveBtn.textContent === 'Saving...') {
-        liveBtn.disabled = false;
-        liveBtn.textContent = 'Save';
-      }
-      if (saved) {
-        const liveForm = container.querySelector('#departure-form');
-        if (liveForm) liveForm.style.display = 'none';
-      }
-    }
+  container.querySelector('#btn-ov-add-departure')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    openOverviewScheduleAdd(container, state, conn, refresh, 'departure');
   });
 
   wireTodayScheduleButtons(container, conn, refresh, (scheduleId, date) => {
@@ -923,28 +802,93 @@ function overviewActiveElement(container) {
   return typeof document !== 'undefined' ? document.activeElement : null;
 }
 
-function isDepartureEditorOpen(container, mainSlot) {
-  const form = mainSlot?.querySelector('#departure-form')
-    || container?.querySelector('#departure-form');
-  if (form?.style?.display === 'block') return true;
+let overviewAddOpen = false;
 
-  const active = overviewActiveElement(container);
-  if (!active) return false;
-  if (active.id === 'dep-time-input' || active.id === 'dep-soc-input') return true;
-  const type = active.type || active.getAttribute?.('type');
-  return type === 'datetime-local' || type === 'time';
+function overviewAddHost(container) {
+  return container?.querySelector?.('#ov-schedule-add-host') || null;
 }
 
-function shouldHoldOverviewMain(container, mainSlot, options = {}) {
+function isOverviewAddOpen(container) {
+  const host = overviewAddHost(container);
+  if (host?.querySelector?.('.sch-config-overlay')) return true;
+  return overviewAddOpen && Boolean(host?.innerHTML);
+}
+
+function closeOverviewScheduleAdd(container) {
+  overviewAddOpen = false;
+  const host = overviewAddHost(container);
+  if (host) host.innerHTML = '';
+}
+
+async function existingSchedulesForAdd(state, conn) {
+  if (typeof conn.getSchedules === 'function') {
+    const loaded = await conn.getSchedules();
+    if (Array.isArray(loaded)) return loaded.slice();
+  }
+  if (Array.isArray(state.schedules)) return state.schedules.slice();
+  return null;
+}
+
+function openOverviewScheduleAdd(container, state, conn, refresh, kind) {
+  const host = overviewAddHost(container);
+  if (!host) return;
+  const draft = kind === 'away' ? newAwayDraft() : newDepartureDraft();
+  const defaultTargetSoc = state.target_soc_pct ?? 80;
+  const defaultMinSoc = state.min_soc_pct ?? 20;
+  overviewAddOpen = true;
+  host.innerHTML = buildConfigCardHtml(draft, false, defaultTargetSoc, defaultMinSoc);
+  const overlay = host.querySelector('.sch-config-overlay');
+  if (!overlay) return;
+  wireScheduleConfigFields(overlay);
+
+  const close = () => closeOverviewScheduleAdd(container);
+  overlay.querySelector('.sch-config-close')?.addEventListener('click', close);
+  overlay.querySelector('.sch-config-cancel')?.addEventListener('click', close);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) close();
+  });
+
+  overlay.querySelector('.sch-config-save')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const next = collectDraftFromCard(overlay, draft, defaultTargetSoc);
+    const err = validateDraft(next);
+    if (err) {
+      showToast(err, 'error');
+      return;
+    }
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+    }
+    try {
+      const existing = await existingSchedulesForAdd(state, conn);
+      if (!existing) throw new Error('schedules unavailable');
+      const idx = existing.findIndex((s) => (s.id || s.schedule_id) === next.id);
+      if (idx >= 0) existing[idx] = next;
+      else existing.push(next);
+      const result = await conn.saveSchedules(existing);
+      if (result == null) throw new Error('save failed');
+      showToast('Schedule saved.');
+      closeOverviewScheduleAdd(container);
+      await refresh();
+    } catch {
+      showToast('Failed to save schedule.', 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Save';
+      }
+    }
+  });
+}
+
+function shouldHoldOverviewMain(container) {
   if (isOccurrenceEditOpen(container)) return true;
-  // Polls must not tear down an open departure picker. A successful Save
-  // passes releaseDepartureEditor so the card can show the stored departure.
-  if (!options.releaseDepartureEditor && isDepartureEditorOpen(container, mainSlot)) return true;
+  if (isOverviewAddOpen(container)) return true;
   const activeId = overviewActiveElement(container)?.id;
   return activeId === 'soc-slider' || activeId === 'soc-number-input';
 }
 
-function updateOverview(container, state, conn, options = {}) {
+function updateOverview(container, state, conn) {
   const kpis = computeKpis(state);
   const plan = computePlanKpis(state);
   const statusModel = computeStatusBarModel(state, kpis);
@@ -957,7 +901,7 @@ function updateOverview(container, state, conn, options = {}) {
   // Skip tearing down editors on poll / hass updates. Replacing #ov-secondary-slot
   // (or the occurrence overlay) closes native date/time pickers even if values
   // are restored afterwards.
-  if (shouldHoldOverviewMain(container, mainSlot, options)) return;
+  if (shouldHoldOverviewMain(container)) return;
 
   // The session-details panel is toggled open by JS (style.display) rather than
   // re-rendered; capture and restore it across the rebuild below.
@@ -993,11 +937,13 @@ function mountOverview(container, state, conn) {
   const kpis = computeKpis(state);
   const plan = computePlanKpis(state);
   const statusModel = computeStatusBarModel(state, kpis);
+  overviewAddOpen = false;
 
   container.innerHTML = `
     <div id="ov-overview-root">
       <div id="ov-status-slot">${buildSystemStatusCardHtml(statusModel, { enter: true })}</div>
       <div id="ov-main-slot">${buildOverviewMainHtml(state, kpis, conn, plan)}</div>
+      <div id="ov-schedule-add-host"></div>
     </div>
   `;
 

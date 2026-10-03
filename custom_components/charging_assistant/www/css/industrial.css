@@ -2572,6 +2572,24 @@
   padding: 14px 16px;
 }
 
+a.sch-list-item {
+  text-decoration: none;
+  color: inherit;
+}
+
+.ov-next-schedules {
+  margin-bottom: 8px;
+}
+
+.ov-next-section {
+  margin-bottom: 16px;
+}
+
+/* Keep the overview Add dialog in view on a long page. */
+#ov-schedule-add-host .sch-config-overlay {
+  position: fixed;
+}
+
 .sch-list-item--disabled {
   opacity: 0.55;
 }
@@ -2592,7 +2610,7 @@
 .sch-config-overlay {
   position: absolute;
   inset: 0;
-  z-index: 100;
+  z-index: 200;
   display: flex;
   align-items: center;
   justify-content: center;

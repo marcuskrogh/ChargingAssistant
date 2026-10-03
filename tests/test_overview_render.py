@@ -18,6 +18,7 @@ DAILY_SAVINGS_HARNESS = ROOT / "tests" / "daily_savings.harness.mjs"
 SCROLL_PRESERVE_HARNESS = ROOT / "tests" / "scroll_preserve.harness.mjs"
 FORECAST_GRID_ANCHOR_HARNESS = ROOT / "tests" / "forecast_grid_anchor.harness.mjs"
 EDITOR_REFRESH_HARNESS = ROOT / "tests" / "overview_editor_refresh.harness.mjs"
+NEXT_SCHEDULES_HARNESS = ROOT / "tests" / "overview_next_schedules.harness.mjs"
 
 
 def test_overview_render_harness_passes() -> None:
@@ -51,5 +52,10 @@ def test_forecast_grid_anchor_harness_passes() -> None:
 
 
 def test_overview_editor_refresh_harness_passes() -> None:
-    """Open departure editors survive background refresh, and Save still closes."""
+    """Overview Add stays open across refresh and saves without leaving the page."""
     run_harness(EDITOR_REFRESH_HARNESS)
+
+
+def test_overview_next_schedules_harness_passes() -> None:
+    """Away and Departure sit under the hero and summarize the next schedule."""
+    run_harness(NEXT_SCHEDULES_HARNESS)
