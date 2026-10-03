@@ -221,6 +221,7 @@ async function main() {
   );
 
   await testDepartureSaveClosesEditor(renderOverview);
+  await testDepartureUpdateClosesEditor(renderOverview);
   await testDepartureSaveFailureStaysOpen(renderOverview);
   await testDepartureCancelClosesWithoutSaving(renderOverview);
   await testSetDeparturePropagatesWebsocketFailure();
@@ -308,6 +309,64 @@ async function testDepartureSaveClosesEditor(renderOverview) {
       'successful save must confirm',
     );
     assert(dom.timeInput === dom.container.getRootNode().activeElement, 'focused picker must not be required to blur for the save to finish');
+  } finally {
+    toasts.restore();
+  }
+}
+
+async function testDepartureUpdateClosesEditor(renderOverview) {
+  const toasts = installToastCapture();
+  try {
+    const existing = new Date(Date.now() + 21 * 3600 * 1000 + 5 * 60 * 1000).toISOString();
+    const box = {
+      current: { departure_time: existing, target_soc_pct: 80 },
+      sets: [],
+      gets: 0,
+      fail: null,
+    };
+    const conn = departureConn(box);
+    const dom = createOverviewTestDom();
+    const page = renderOverview(dom.container, baseState(box.current), conn);
+    assert(
+      !dom.secondaryHtml().includes('No departure set'),
+      'an existing departure must already be on the card',
+    );
+
+    dom.departureForm.style.display = 'block';
+    dom.timeInput.value = '2026-10-10T16:36';
+    dom.socInput.value = '100';
+    dom.saveBtn.textContent = 'Save';
+    dom.setActive(dom.timeInput);
+    const writesBefore = dom.writes.secondary;
+    page.update(baseState({ ...box.current, session_energy: 1 }));
+    assert(
+      dom.writes.secondary === writesBefore,
+      'editing an existing departure must keep the overview from rebuilding',
+    );
+    assert(dom.departureForm.style.display === 'block', 'the editor stays open while the new time is edited');
+    assert(dom.saveBtn.textContent === 'Save', 'a background refresh must not leave the button on Saving...');
+
+    await dom.saveBtn.click();
+
+    assert(box.sets.length === 1, 'updating a departure must send one set_departure command');
+    const savedAt = new Date(box.sets[0].iso);
+    assert(savedAt.getFullYear() === 2026 && savedAt.getMonth() === 9 && savedAt.getDate() === 10, 'updated date');
+    assert(savedAt.getHours() === 16 && savedAt.getMinutes() === 36, 'updated local time');
+    assert(box.sets[0].soc === 100, 'updated target SoC');
+    assert(box.gets === 1, 'a successful update must refresh panel state once');
+    assert(dom.writes.secondary > writesBefore, 'a successful update must rebuild the card that was held open');
+    assert(dom.departureForm.style.display === 'none', 'a successful update must close the editor');
+    assert(dom.saveBtn.disabled === false, 'a successful update must re-enable Save');
+    assert(dom.saveBtn.textContent === 'Save', 'a successful update must clear Saving...');
+    const html = dom.secondaryHtml();
+    assert(html.includes('value="2026-10-10T16:36"'), 'the rebuilt card must store the updated departure');
+    assert(html.includes('&rarr; 100%'), 'the rebuilt card must show the updated target SoC');
+    assert(html.includes('id="btn-save-departure">Save'), 'the rebuilt card must render an idle Save button');
+    assert(!html.includes('Saving...'), 'the rebuilt card must not stay on Saving...');
+    assert(
+      toasts.toasts.some((t) => t.textContent === 'Departure time saved.'),
+      'a successful update must confirm',
+    );
   } finally {
     toasts.restore();
   }

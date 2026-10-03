@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import inspect
+import logging
 from typing import Any, Awaitable, Callable, Dict, Optional, Union
 
 from homeassistant.core import HomeAssistant
@@ -12,6 +13,8 @@ import voluptuous as vol
 from .config_runtime import CONFIG_UPDATE_KEYS
 from .config_persistence import persist_config_updates
 from .const import CHARGER_TYPE_ACCEPTED, DEFAULT_TARGET_SOC, DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
 
 CoordinatorHandler = Callable[..., Union[Any, Awaitable[Any]]]
 
@@ -34,17 +37,37 @@ async def _run_coordinator_command(
     handler: CoordinatorHandler,
     *,
     refresh: bool = False,
+    background_refresh: bool = False,
     default_result: Optional[Any] = None,
 ) -> None:
-    """Run a coordinator-backed WebSocket command with uniform error handling."""
+    """Run a coordinator-backed WebSocket command with uniform error handling.
+
+    ``background_refresh`` acknowledges the command as soon as the write has
+    been applied, then recalculates the plan without holding the panel on
+    Saving. The departure is already stored before that recalculation.
+    """
     try:
         coordinator = _get_coordinator(hass)
         result = handler(coordinator, msg)
         if inspect.isawaitable(result):
             result = await result
+        payload = default_result if result is None else result
+        if background_refresh:
+            connection.send_result(msg["id"], payload)
+
+            async def _refresh_after_save() -> None:
+                try:
+                    await coordinator.async_refresh()
+                except Exception:
+                    _LOGGER.exception(
+                        "Charging Assistant: plan refresh after %s failed", error_code,
+                    )
+
+            hass.async_create_task(_refresh_after_save())
+            return
         if refresh:
             await coordinator.async_refresh()
-        connection.send_result(msg["id"], default_result if result is None else result)
+        connection.send_result(msg["id"], payload)
     except Exception as err:
         connection.send_error(msg["id"], error_code, str(err))
 
@@ -89,7 +112,7 @@ def register_websocket_api(hass: HomeAssistant) -> None:
         await _run_coordinator_command(
             hass, connection, msg, "set_departure_failed",
             lambda c, m: c.set_departure(m["departure_time"], float(m.get("target_soc", DEFAULT_TARGET_SOC))),
-            refresh=True,
+            background_refresh=True,
             default_result={"ok": True},
         )
 

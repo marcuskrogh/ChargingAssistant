@@ -144,6 +144,14 @@ async def test_ws_get_statistics_and_month_comparison(hass, ws_handlers, live_co
 async def test_ws_set_departure_and_smart_charging_refresh(hass, ws_handlers, live_coordinator):
     conn = ws_connection()
 
+    scheduled = []
+
+    def _schedule(coro, *args, **kwargs):
+        scheduled.append(coro)
+        return MagicMock()
+
+    hass.async_create_task = MagicMock(side_effect=_schedule)
+
     await ws_handlers["ws_set_departure"](
         hass,
         conn,
@@ -152,8 +160,11 @@ async def test_ws_set_departure_and_smart_charging_refresh(hass, ws_handlers, li
     live_coordinator.set_departure.assert_called_once_with(
         "2024-06-15T14:00:00+00:00", 85.0,
     )
-    live_coordinator.async_refresh.assert_awaited()
     conn.send_result.assert_called_with(4, {"ok": True})
+    assert live_coordinator.async_refresh.await_count == 0
+    assert len(scheduled) == 1
+    await scheduled[0]
+    live_coordinator.async_refresh.assert_awaited()
 
     live_coordinator.async_refresh.reset_mock()
     await ws_handlers["ws_set_smart_charging"](hass, conn, {"id": 5, "enabled": False})
