@@ -1,6 +1,8 @@
 /**
  * Regression: Overview background refresh must not tear down an open
  * departure editor (native datetime picker) or occurrence overlay.
+ * A successful Next Departure save must still close the editor, clear
+ * "Saving...", and show the stored departure. A failed save must not.
  *
  * Run: node tests/overview_editor_refresh.harness.mjs
  */
@@ -56,7 +58,9 @@ function createOverviewTestDom() {
       dataset: {},
       value: '',
       textContent: '',
-      type: id === 'dep-time-input' ? 'datetime-local' : undefined,
+      type: id === 'dep-time-input' ? 'datetime-local' : (id === 'dep-soc-input' ? 'number' : undefined),
+      disabled: false,
+      _listeners: {},
       _html: '',
       get innerHTML() { return this._html; },
       set innerHTML(v) {
@@ -68,7 +72,14 @@ function createOverviewTestDom() {
         const found = resolve(sel);
         return found ? [found] : [];
       },
-      addEventListener() {},
+      addEventListener(type, fn) {
+        (this._listeners[type] = this._listeners[type] || []).push(fn);
+      },
+      async click() {
+        const fns = [...(this._listeners.click || [])];
+        const event = { stopPropagation() {}, preventDefault() {} };
+        for (const fn of fns) await fn(event);
+      },
       setAttribute() {},
       getAttribute() { return null; },
       appendChild(child) {
@@ -119,6 +130,10 @@ function createOverviewTestDom() {
     writes,
     departureForm: nodes.get('departure-form'),
     timeInput: nodes.get('dep-time-input'),
+    socInput: nodes.get('dep-soc-input'),
+    saveBtn: nodes.get('btn-save-departure'),
+    cancelBtn: nodes.get('btn-cancel-departure'),
+    secondaryHtml() { return nodes.get('ov-secondary-slot').innerHTML; },
     extras,
     setActive(el) { activeElement = el; },
   };
@@ -205,7 +220,174 @@ async function main() {
     'background update must resume after editors close',
   );
 
+  await testDepartureSaveClosesEditor(renderOverview);
+  await testDepartureSaveFailureStaysOpen(renderOverview);
+  await testDepartureCancelClosesWithoutSaving(renderOverview);
+  await testSetDeparturePropagatesWebsocketFailure();
+
   console.log('overview editor refresh harness: ok');
+}
+
+function installToastCapture() {
+  const toasts = [];
+  const previousDocument = globalThis.document;
+  const previousSetTimeout = globalThis.setTimeout;
+  globalThis.document = {
+    createElement() {
+      return { className: '', textContent: '', remove() {} };
+    },
+    body: {
+      appendChild(node) { toasts.push({ className: node.className, textContent: node.textContent }); },
+    },
+    activeElement: null,
+  };
+  globalThis.setTimeout = () => 0;
+  return {
+    toasts,
+    restore() {
+      globalThis.document = previousDocument;
+      globalThis.setTimeout = previousSetTimeout;
+    },
+  };
+}
+
+function departureConn(box) {
+  return {
+    async getState() {
+      box.gets += 1;
+      return baseState(box.current);
+    },
+    async setSmartCharging() { return {}; },
+    async setDeparture(iso, soc) {
+      box.sets.push({ iso, soc });
+      if (box.fail === 'throw') throw new Error('set_departure_failed');
+      if (box.fail === 'null') return null;
+      box.current = { ...box.current, departure_time: iso, target_soc_pct: soc };
+      return { ok: true };
+    },
+  };
+}
+
+function renderEmptyDeparture(renderOverview, conn) {
+  const dom = createOverviewTestDom();
+  const page = renderOverview(dom.container, baseState({ departure_time: null, target_soc_pct: 80 }), conn);
+  assert(dom.secondaryHtml().includes('No departure set'), 'empty overview must offer to set a departure');
+  dom.departureForm.style.display = 'block';
+  dom.timeInput.value = '2026-10-04T16:36';
+  dom.socInput.value = '100';
+  dom.setActive(dom.timeInput);
+  return { dom, page };
+}
+
+async function testDepartureSaveClosesEditor(renderOverview) {
+  const toasts = installToastCapture();
+  try {
+    const box = { current: { departure_time: null, target_soc_pct: 80 }, sets: [], gets: 0, fail: null };
+    const { dom } = renderEmptyDeparture(renderOverview, departureConn(box));
+    const writesBefore = dom.writes.secondary;
+
+    await dom.saveBtn.click();
+
+    assert(box.sets.length === 1, 'save must send one set_departure command');
+    const savedAt = new Date(box.sets[0].iso);
+    assert(savedAt.getFullYear() === 2026 && savedAt.getMonth() === 9 && savedAt.getDate() === 4, 'saved date');
+    assert(savedAt.getHours() === 16 && savedAt.getMinutes() === 36, 'saved local time');
+    assert(box.sets[0].soc === 100, 'saved target SoC');
+    assert(box.gets === 1, 'successful save must refresh panel state once');
+    assert(dom.writes.secondary > writesBefore, 'successful save must rebuild the overview while the editor was open');
+    assert(dom.departureForm.style.display === 'none', 'successful save must close the departure editor');
+    assert(dom.saveBtn.disabled === false, 'successful save must clear the saving disabled state');
+    assert(dom.saveBtn.textContent === 'Save', 'successful save must restore the Save label');
+    const html = dom.secondaryHtml();
+    assert(!html.includes('No departure set'), 'overview must show the saved departure without a reload');
+    assert(html.includes('&rarr; 100%'), 'overview must show the saved target SoC');
+    assert(html.includes('id="btn-save-departure">Save'), 'rebuilt card must render an idle Save button');
+    assert(!html.includes('Saving...'), 'rebuilt card must not stay on Saving...');
+    assert(
+      toasts.toasts.some((t) => t.textContent === 'Departure time saved.'),
+      'successful save must confirm',
+    );
+    assert(dom.timeInput === dom.container.getRootNode().activeElement, 'focused picker must not be required to blur for the save to finish');
+  } finally {
+    toasts.restore();
+  }
+}
+
+async function testDepartureSaveFailureStaysOpen(renderOverview) {
+  const toasts = installToastCapture();
+  try {
+    for (const fail of ['throw', 'null']) {
+      toasts.toasts.length = 0;
+      const box = { current: { departure_time: null, target_soc_pct: 80 }, sets: [], gets: 0, fail };
+      const { dom, page } = renderEmptyDeparture(renderOverview, departureConn(box));
+      const writesBefore = dom.writes.secondary;
+
+      await dom.saveBtn.click();
+
+      assert(box.sets.length === 1, `${fail} failure must still attempt the write`);
+      assert(box.gets === 0, `${fail} failure must not refresh as if the save worked`);
+      assert(dom.writes.secondary === writesBefore, `${fail} failure must not rebuild the overview`);
+      assert(dom.departureForm.style.display === 'block', `${fail} failure must leave the editor open`);
+      assert(dom.saveBtn.disabled === false, `${fail} failure must re-enable Save`);
+      assert(dom.saveBtn.textContent === 'Save', `${fail} failure must clear Saving...`);
+      assert(dom.secondaryHtml().includes('No departure set'), `${fail} failure must not show a departure that was not stored`);
+      assert(
+        toasts.toasts.some((t) => t.className.includes('toast--error') && t.textContent === 'Failed to save departure.'),
+        `${fail} failure must show an error`,
+      );
+      assert(
+        !toasts.toasts.some((t) => t.textContent === 'Departure time saved.'),
+        `${fail} failure must not be treated as success`,
+      );
+
+      page.update(baseState({ departure_time: null, session_energy: 1 }));
+      assert(dom.writes.secondary === writesBefore, 'open editor must still survive a background refresh after a failed save');
+    }
+  } finally {
+    toasts.restore();
+  }
+}
+
+async function testDepartureCancelClosesWithoutSaving(renderOverview) {
+  const box = { current: { departure_time: null, target_soc_pct: 80 }, sets: [], gets: 0, fail: null };
+  const { dom } = renderEmptyDeparture(renderOverview, departureConn(box));
+  const writesBefore = dom.writes.secondary;
+  await dom.cancelBtn.click();
+  assert(dom.departureForm.style.display === 'none', 'cancel must close the departure editor');
+  assert(box.sets.length === 0, 'cancel must not write a departure');
+  assert(dom.writes.secondary === writesBefore, 'cancel must not rebuild the overview by itself');
+}
+
+async function testSetDeparturePropagatesWebsocketFailure() {
+  const { HAConnection } = await import(
+    pathToFileURL(join(WWW, 'js/ha-connection.js')).href,
+  );
+  const previousWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const failing = new HAConnection({
+      async callWS() { throw new Error('set_departure_failed'); },
+    });
+    let threw = false;
+    try {
+      await failing.setDeparture('2026-10-04T14:36:00.000Z', 100);
+    } catch (err) {
+      threw = err?.message === 'set_departure_failed';
+    }
+    assert(threw, 'setDeparture must reject when the websocket command fails');
+
+    let sent = null;
+    const ok = new HAConnection({
+      async callWS(msg) { sent = msg; return { ok: true }; },
+    });
+    const result = await ok.setDeparture('2026-10-04T14:36:00.000Z', 100);
+    assert(result?.ok === true, 'setDeparture must return the websocket result');
+    assert(sent?.type === 'charging_assistant/set_departure', 'setDeparture must call charging_assistant/set_departure');
+    assert(sent?.departure_time === '2026-10-04T14:36:00.000Z', 'setDeparture must send the departure time');
+    assert(sent?.target_soc === 100, 'setDeparture must send the target SoC');
+  } finally {
+    console.warn = previousWarn;
+  }
 }
 
 main().catch((err) => {

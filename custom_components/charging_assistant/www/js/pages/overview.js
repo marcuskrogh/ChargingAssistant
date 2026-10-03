@@ -857,18 +857,38 @@ function wireOverviewInteractions(container, state, conn, refresh) {
   container.querySelector('#btn-save-departure')?.addEventListener('click', async () => {
     const timeInput = container.querySelector('#dep-time-input');
     const socInput  = container.querySelector('#dep-soc-input');
-    const isoTime   = timeInput ? new Date(timeInput.value).toISOString() : null;
-    const targetSoc = socInput  ? parseFloat(socInput.value) : 80;
-    if (!isoTime || isNaN(new Date(isoTime))) { showToast('Invalid departure time.', 'error'); return; }
+    const parsed = timeInput?.value ? new Date(timeInput.value) : null;
+    const isoTime = parsed && !isNaN(parsed.getTime()) ? parsed.toISOString() : null;
+    const targetSoc = socInput ? parseFloat(socInput.value) : 80;
+    if (!isoTime) { showToast('Invalid departure time.', 'error'); return; }
     const saveBtn = container.querySelector('#btn-save-departure');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving...';
+    let saved = false;
     try {
-      await conn.setDeparture(isoTime, targetSoc);
+      // Background polls keep this editor mounted so the native picker stays
+      // open. The write itself succeeds either way; without closing first and
+      // releasing that hold, refresh() is a no-op and the button stays on
+      // "Saving...". A null result is a swallowed websocket failure.
+      const result = await conn.setDeparture(isoTime, targetSoc);
+      if (result == null) throw new Error('set_departure failed');
+      saved = true;
+      if (depForm) depForm.style.display = 'none';
+      timeInput?.blur?.();
+      socInput?.blur?.();
       showToast('Departure time saved.');
-      await refresh();
+      await refresh({ releaseDepartureEditor: true });
     } catch (e) {
-      showToast('Failed to save departure.', 'error');
-      saveBtn.disabled = false; saveBtn.textContent = 'Save';
+      if (!saved) showToast('Failed to save departure.', 'error');
+    } finally {
+      const liveBtn = container.querySelector('#btn-save-departure');
+      if (liveBtn && liveBtn.textContent === 'Saving...') {
+        liveBtn.disabled = false;
+        liveBtn.textContent = 'Save';
+      }
+      if (saved) {
+        const liveForm = container.querySelector('#departure-form');
+        if (liveForm) liveForm.style.display = 'none';
+      }
     }
   });
 
@@ -915,14 +935,16 @@ function isDepartureEditorOpen(container, mainSlot) {
   return type === 'datetime-local' || type === 'time';
 }
 
-function shouldHoldOverviewMain(container, mainSlot) {
+function shouldHoldOverviewMain(container, mainSlot, options = {}) {
   if (isOccurrenceEditOpen(container)) return true;
-  if (isDepartureEditorOpen(container, mainSlot)) return true;
+  // Polls must not tear down an open departure picker. A successful Save
+  // passes releaseDepartureEditor so the card can show the stored departure.
+  if (!options.releaseDepartureEditor && isDepartureEditorOpen(container, mainSlot)) return true;
   const activeId = overviewActiveElement(container)?.id;
   return activeId === 'soc-slider' || activeId === 'soc-number-input';
 }
 
-function updateOverview(container, state, conn) {
+function updateOverview(container, state, conn, options = {}) {
   const kpis = computeKpis(state);
   const plan = computePlanKpis(state);
   const statusModel = computeStatusBarModel(state, kpis);
@@ -935,7 +957,7 @@ function updateOverview(container, state, conn) {
   // Skip tearing down editors on poll / hass updates. Replacing #ov-secondary-slot
   // (or the occurrence overlay) closes native date/time pickers even if values
   // are restored afterwards.
-  if (shouldHoldOverviewMain(container, mainSlot)) return;
+  if (shouldHoldOverviewMain(container, mainSlot, options)) return;
 
   // The session-details panel is toggled open by JS (style.display) rather than
   // re-rendered; capture and restore it across the rebuild below.
@@ -960,9 +982,9 @@ function updateOverview(container, state, conn) {
     }
   }
 
-  const refresh = async () => {
+  const refresh = async (refreshOptions) => {
     const newState = await conn.getState();
-    updateOverview(container, newState, conn);
+    updateOverview(container, newState, conn, refreshOptions || {});
   };
   wireOverviewInteractions(container, state, conn, refresh);
 }
@@ -983,9 +1005,9 @@ function mountOverview(container, state, conn) {
 
   wireOverviewTimeline(container.querySelector('#ov-main-slot'), state, kpis, plan);
 
-  const refresh = async () => {
+  const refresh = async (refreshOptions) => {
     const newState = await conn.getState();
-    updateOverview(container, newState, conn);
+    updateOverview(container, newState, conn, refreshOptions || {});
   };
   wireOverviewInteractions(container, state, conn, refresh);
 

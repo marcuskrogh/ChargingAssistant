@@ -51,5 +51,5 @@ def test_forecast_grid_anchor_harness_passes() -> None:
 
 
 def test_overview_editor_refresh_harness_passes() -> None:
-    """Open overview departure/occurrence editors must survive background refresh."""
+    """Open departure editors survive background refresh, and Save still closes."""
     run_harness(EDITOR_REFRESH_HARNESS)
