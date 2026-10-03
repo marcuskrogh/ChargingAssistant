@@ -92,7 +92,7 @@ export class HAConnection {
       });
     } catch (e) {
       console.warn('[HAConnection] setDeparture failed:', e);
-      return null;
+      throw e;
     }
   }
 
