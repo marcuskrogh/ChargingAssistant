@@ -1,8 +1,6 @@
 /**
- * Regression: Overview background refresh must not tear down an open
- * departure editor (native datetime picker) or occurrence overlay.
- * A successful Next Departure save must still close the editor, clear
- * "Saving...", and show the stored departure. A failed save must not.
+ * Overview Add popup stays mounted across refresh, saves a schedule, and
+ * does not leave the overview. The inline departure editor is gone.
  *
  * Run: node tests/overview_editor_refresh.harness.mjs
  */
@@ -31,8 +29,93 @@ function makeClassList() {
   };
 }
 
+function makeEl(tag) {
+  const el = {
+    tag,
+    id: '',
+    className: '',
+    classList: makeClassList(),
+    dataset: {},
+    style: { display: '' },
+    value: '',
+    checked: false,
+    type: '',
+    disabled: false,
+    textContent: '',
+    children: [],
+    _listeners: {},
+    addEventListener(type, fn) {
+      (this._listeners[type] = this._listeners[type] || []).push(fn);
+    },
+    async click() {
+      const event = {
+        stopPropagation() {},
+        preventDefault() {},
+        currentTarget: this,
+        target: this,
+      };
+      for (const fn of [...(this._listeners.click || [])]) await fn(event);
+    },
+  };
+  el.querySelector = (sel) => query(el, sel)[0] || null;
+  el.querySelectorAll = (sel) => query(el, sel);
+  return el;
+}
+
+function walk(el, out = []) {
+  for (const child of el.children) {
+    out.push(child);
+    walk(child, out);
+  }
+  return out;
+}
+
+function query(root, sel) {
+  const wantChecked = sel.endsWith(':checked');
+  const base = wantChecked ? sel.slice(0, -':checked'.length) : sel;
+  return walk(root).filter((el) => {
+    if (wantChecked && !el.checked) return false;
+    if (base.startsWith('#')) return el.id === base.slice(1);
+    if (base.startsWith('.')) return el.classList.contains(base.slice(1));
+    return el.tag === base;
+  });
+}
+
+function parseFragment(html) {
+  const root = makeEl('div');
+  const tagRe = /<([a-z0-9-]+)([^>]*)>|<\/([a-z0-9-]+)>/gi;
+  const stack = [root];
+  const voidTags = new Set(['input', 'br', 'img', 'hr']);
+  let match;
+  while ((match = tagRe.exec(html))) {
+    if (match[3]) {
+      if (stack.length > 1) stack.pop();
+      continue;
+    }
+    const el = makeEl(match[1].toLowerCase());
+    const attrs = match[2] || '';
+    const id = /id="([^"]*)"/.exec(attrs);
+    if (id) el.id = id[1];
+    const cls = /class="([^"]*)"/.exec(attrs);
+    if (cls) {
+      el.className = cls[1];
+      cls[1].split(/\s+/).filter(Boolean).forEach((name) => el.classList.add(name));
+    }
+    const value = /value="([^"]*)"/.exec(attrs);
+    if (value) el.value = value[1];
+    if (/(?:^|\s)checked(?:\s|=|>|$)/.test(attrs)) el.checked = true;
+    const type = /type="([^"]*)"/.exec(attrs);
+    if (type) el.type = type[1];
+    const dataDay = /data-day="([^"]*)"/.exec(attrs);
+    if (dataDay) el.dataset.day = dataDay[1];
+    stack[stack.length - 1].children.push(el);
+    if (!voidTags.has(el.tag) && !attrs.trimEnd().endsWith('/')) stack.push(el);
+  }
+  return root;
+}
+
 function createOverviewTestDom() {
-  const writes = { secondary: 0 };
+  const writes = { secondary: 0, next: 0 };
   const nodes = new Map();
   const extras = [];
 
@@ -52,13 +135,12 @@ function createOverviewTestDom() {
   function makeNode(id) {
     const node = {
       id,
-      style: { display: id === 'departure-form' || id === 'session-details-panel' ? 'none' : '' },
+      style: { display: id === 'session-details-panel' ? 'none' : '' },
       classList: makeClassList(),
       className: '',
       dataset: {},
       value: '',
       textContent: '',
-      type: id === 'dep-time-input' ? 'datetime-local' : (id === 'dep-soc-input' ? 'number' : undefined),
       disabled: false,
       _listeners: {},
       _html: '',
@@ -66,6 +148,7 @@ function createOverviewTestDom() {
       set innerHTML(v) {
         this._html = String(v);
         if (id === 'ov-secondary-slot') writes.secondary += 1;
+        if (id === 'ov-next-schedules-slot') writes.next += 1;
       },
       querySelector: resolve,
       querySelectorAll(sel) {
@@ -76,9 +159,13 @@ function createOverviewTestDom() {
         (this._listeners[type] = this._listeners[type] || []).push(fn);
       },
       async click() {
-        const fns = [...(this._listeners.click || [])];
-        const event = { stopPropagation() {}, preventDefault() {} };
-        for (const fn of fns) await fn(event);
+        const event = {
+          stopPropagation() {},
+          preventDefault() {},
+          currentTarget: this,
+          target: this,
+        };
+        for (const fn of [...(this._listeners.click || [])]) await fn(event);
       },
       setAttribute() {},
       getAttribute() { return null; },
@@ -97,12 +184,23 @@ function createOverviewTestDom() {
   [
     'ov-overview-root', 'ov-status-slot', 'ov-status-bar', 'ov-main-slot',
     'ov-banners-slot', 'ov-hero-slot', 'ov-manual-soc-slot', 'ov-plan-slot',
-    'ov-secondary-slot', 'ov-timeline-host', 'departure-form', 'dep-time-input',
-    'dep-soc-input', 'btn-edit-departure', 'btn-edit-departure-empty',
-    'btn-cancel-departure', 'btn-save-departure', 'btn-toggle-session',
-    'session-details-panel', 'soc-slider', 'soc-number-input', 'btn-set-soc',
-    'btn-force-charge',
+    'ov-next-schedules-slot', 'ov-secondary-slot', 'ov-timeline-host',
+    'btn-ov-add-away', 'btn-ov-add-departure',
+    'btn-toggle-session', 'session-details-panel', 'soc-slider', 'soc-number-input',
+    'btn-set-soc', 'btn-force-charge',
   ].forEach(makeNode);
+
+  const host = makeNode('ov-schedule-add-host');
+  host._root = null;
+  host.querySelector = (sel) => (host._root ? host._root.querySelector(sel) : null);
+  host.querySelectorAll = (sel) => (host._root ? host._root.querySelectorAll(sel) : []);
+  Object.defineProperty(host, 'innerHTML', {
+    get() { return host._html; },
+    set(v) {
+      host._html = String(v);
+      host._root = v ? parseFragment(v) : null;
+    },
+  });
 
   let activeElement = null;
   const shadowRoot = {
@@ -128,12 +226,11 @@ function createOverviewTestDom() {
   return {
     container,
     writes,
-    departureForm: nodes.get('departure-form'),
-    timeInput: nodes.get('dep-time-input'),
-    socInput: nodes.get('dep-soc-input'),
-    saveBtn: nodes.get('btn-save-departure'),
-    cancelBtn: nodes.get('btn-cancel-departure'),
-    secondaryHtml() { return nodes.get('ov-secondary-slot').innerHTML; },
+    host,
+    addAway: nodes.get('btn-ov-add-away'),
+    addDeparture: nodes.get('btn-ov-add-departure'),
+    nextHtml() { return nodes.get('ov-next-schedules-slot').innerHTML; },
+    heroHtml() { return nodes.get('ov-hero-slot').innerHTML; },
     extras,
     setActive(el) { activeElement = el; },
   };
@@ -157,76 +254,9 @@ function baseState(overrides = {}) {
     power_forecast: [0, 3.6, 3.6, 0, 3.6, 0],
     soc_forecast: [55, 62, 70, 78, 80, 80],
     price_now: 0.12,
-    departure_time: new Date(Date.now() + 5 * 3600 * 1000).toISOString(),
+    schedules: [],
     ...overrides,
   };
-}
-
-async function main() {
-  const { renderOverview } = await import(
-    pathToFileURL(join(WWW, 'js/pages/overview.js')).href,
-  );
-
-  const conn = {
-    async getState() { return baseState(); },
-    async setSmartCharging() { return {}; },
-    async setDeparture() { return {}; },
-  };
-
-  const dom = createOverviewTestDom();
-  const page = renderOverview(dom.container, baseState(), conn);
-  assert(typeof page.update === 'function', 'overview must expose update()');
-
-  page.update(baseState({ session_energy: 1.1 }));
-  const afterIdle = dom.writes.secondary;
-  assert(afterIdle >= 1, 'idle background update must patch the secondary slot');
-
-  dom.departureForm.style.display = 'block';
-  dom.timeInput.value = '2026-09-10T07:30';
-  page.update(baseState({ session_energy: 2.2 }));
-  assert(
-    dom.writes.secondary === afterIdle,
-    'open departure editor must not be rebuilt on background refresh',
-  );
-  assert(
-    dom.departureForm.style.display === 'block',
-    'departure form must stay open across background refresh',
-  );
-  assert(
-    dom.timeInput.value === '2026-09-10T07:30',
-    'in-progress datetime value must be preserved',
-  );
-
-  dom.departureForm.style.display = 'none';
-  const overlay = {
-    id: 'occurrence-edit-overlay-slot',
-    remove() {
-      const idx = dom.extras.indexOf(this);
-      if (idx >= 0) dom.extras.splice(idx, 1);
-    },
-  };
-  dom.container.appendChild(overlay);
-  const afterClosedForm = dom.writes.secondary;
-  page.update(baseState({ session_energy: 3.3 }));
-  assert(
-    dom.writes.secondary === afterClosedForm,
-    'open occurrence overlay must not rebuild overview editors',
-  );
-
-  overlay.remove();
-  page.update(baseState({ session_energy: 4.4 }));
-  assert(
-    dom.writes.secondary > afterClosedForm,
-    'background update must resume after editors close',
-  );
-
-  await testDepartureSaveClosesEditor(renderOverview);
-  await testDepartureUpdateClosesEditor(renderOverview);
-  await testDepartureSaveFailureStaysOpen(renderOverview);
-  await testDepartureCancelClosesWithoutSaving(renderOverview);
-  await testSetDeparturePropagatesWebsocketFailure();
-
-  console.log('overview editor refresh harness: ok');
 }
 
 function installToastCapture() {
@@ -252,169 +282,211 @@ function installToastCapture() {
   };
 }
 
-function departureConn(box) {
+function scheduleConn(box) {
   return {
     async getState() {
       box.gets += 1;
-      return baseState(box.current);
+      return baseState({ schedules: box.schedules, ...box.current });
     },
     async setSmartCharging() { return {}; },
-    async setDeparture(iso, soc) {
-      box.sets.push({ iso, soc });
-      if (box.fail === 'throw') throw new Error('set_departure_failed');
-      if (box.fail === 'null') return null;
-      box.current = { ...box.current, departure_time: iso, target_soc_pct: soc };
+    async getSchedules() {
+      box.getschedules += 1;
+      if (box.getFail) return null;
+      return box.schedules.slice();
+    },
+    async saveSchedules(schedules) {
+      box.saves.push(schedules);
+      if (box.fail) return null;
+      box.schedules = schedules.map((s) => ({ ...s }));
       return { ok: true };
     },
   };
 }
 
-function renderEmptyDeparture(renderOverview, conn) {
+async function main() {
+  const { renderOverview } = await import(
+    pathToFileURL(join(WWW, 'js/pages/overview.js')).href,
+  );
+
+  const conn = scheduleConn({
+    schedules: [], saves: [], gets: 0, getschedules: 0, fail: false, getFail: false, current: {},
+  });
   const dom = createOverviewTestDom();
-  const page = renderOverview(dom.container, baseState({ departure_time: null, target_soc_pct: 80 }), conn);
-  assert(dom.secondaryHtml().includes('No departure set'), 'empty overview must offer to set a departure');
-  dom.departureForm.style.display = 'block';
-  dom.timeInput.value = '2026-10-04T16:36';
-  dom.socInput.value = '100';
-  dom.setActive(dom.timeInput);
-  return { dom, page };
+  const page = renderOverview(dom.container, baseState(), conn);
+  assert(typeof page.update === 'function', 'overview must expose update()');
+  assert(dom.heroHtml().includes('ov-hero'), 'hero is on the overview');
+  assert(!dom.nextHtml().includes('departure-form'), 'inline editor is not mounted');
+  assert(!dom.heroHtml().includes('departure-form'), 'hero does not include the old departure editor');
+
+  page.update(baseState({ session_energy: 1.1 }));
+  const afterIdle = dom.writes.secondary;
+  assert(afterIdle >= 1, 'idle background update must patch the overview');
+
+  await dom.addDeparture.click();
+  assert(dom.host.innerHTML.includes('sch-config-overlay'), 'Add departure opens the schedule popup');
+  assert(dom.host.innerHTML.includes('Add departure'), 'popup title matches the schedules add form');
+  assert(dom.host.innerHTML.includes('sch-config-datetime'), 'popup has the departure date field');
+  assert(dom.host.innerHTML.includes('sch-config-recurring'), 'popup has the recurring field');
+  assert(dom.host.innerHTML.includes('sch-config-custom-target'), 'popup has the optional target field');
+  assert(!dom.host.innerHTML.includes('sch-config-delete'), 'overview add has no delete');
+  assert(dom.heroHtml().includes('ov-hero'), 'Add stays on the overview');
+  const datetime = dom.host.querySelector('.sch-config-datetime');
+  datetime.value = '2026-10-04T16:36';
+  page.update(baseState({ session_energy: 2.2 }));
+  assert(dom.writes.secondary === afterIdle, 'open add popup must not be rebuilt on background refresh');
+  assert(dom.host.querySelector('.sch-config-datetime').value === '2026-10-04T16:36', 'in-progress departure value must be preserved');
+
+  const overlay = {
+    id: 'occurrence-edit-overlay-slot',
+    remove() {
+      const idx = dom.extras.indexOf(this);
+      if (idx >= 0) dom.extras.splice(idx, 1);
+    },
+  };
+  dom.host.innerHTML = '';
+  dom.container.appendChild(overlay);
+  const afterClosedForm = dom.writes.secondary;
+  page.update(baseState({ session_energy: 3.3 }));
+  assert(dom.writes.secondary === afterClosedForm, 'open occurrence overlay must not rebuild overview editors');
+  overlay.remove();
+  page.update(baseState({ session_energy: 4.4 }));
+  assert(dom.writes.secondary > afterClosedForm, 'background update must resume after editors close');
+
+  await testDepartureAddSavesOnOverview(renderOverview);
+  await testAwayAddUsesScheduleFields(renderOverview);
+  await testAddSaveFailureStaysOpen(renderOverview);
+  await testAddCancelClosesWithoutSaving(renderOverview);
+  await testAddValidationDoesNotSave(renderOverview);
+  await testSetDeparturePropagatesWebsocketFailure();
+
+  console.log('overview editor refresh harness: ok');
 }
 
-async function testDepartureSaveClosesEditor(renderOverview) {
+async function testDepartureAddSavesOnOverview(renderOverview) {
   const toasts = installToastCapture();
   try {
-    const box = { current: { departure_time: null, target_soc_pct: 80 }, sets: [], gets: 0, fail: null };
-    const { dom } = renderEmptyDeparture(renderOverview, departureConn(box));
-    const writesBefore = dom.writes.secondary;
+    const kept = { id: 'away-keep', type: 'away', enabled: true, days: [0], away_start: '08:00', away_end: '16:00' };
+    const box = {
+      schedules: [kept], saves: [], gets: 0, getschedules: 0, fail: false, getFail: false, current: {},
+    };
+    const dom = createOverviewTestDom();
+    renderOverview(dom.container, baseState({ schedules: box.schedules }), scheduleConn(box));
+    await dom.addDeparture.click();
+    dom.host.querySelector('.sch-config-datetime').value = '2026-10-04T16:36';
+    const writesBefore = dom.writes.next;
+    await dom.host.querySelector('.sch-config-save').click();
 
-    await dom.saveBtn.click();
-
-    assert(box.sets.length === 1, 'save must send one set_departure command');
-    const savedAt = new Date(box.sets[0].iso);
+    assert(box.saves.length === 1, 'save must send the schedule list');
+    assert(box.saves[0].some((s) => s.id === 'away-keep'), 'save must keep existing schedules');
+    const saved = box.saves[0].find((s) => s.type === 'departure');
+    assert(saved, 'save must append a departure schedule');
+    assert(saved.recurring === false, 'the schedules add draft is a one-off until recurring is checked');
+    const savedAt = new Date(saved.datetime);
     assert(savedAt.getFullYear() === 2026 && savedAt.getMonth() === 9 && savedAt.getDate() === 4, 'saved date');
     assert(savedAt.getHours() === 16 && savedAt.getMinutes() === 36, 'saved local time');
-    assert(box.sets[0].soc === 100, 'saved target SoC');
     assert(box.gets === 1, 'successful save must refresh panel state once');
-    assert(dom.writes.secondary > writesBefore, 'successful save must rebuild the overview while the editor was open');
-    assert(dom.departureForm.style.display === 'none', 'successful save must close the departure editor');
-    assert(dom.saveBtn.disabled === false, 'successful save must clear the saving disabled state');
-    assert(dom.saveBtn.textContent === 'Save', 'successful save must restore the Save label');
-    const html = dom.secondaryHtml();
-    assert(!html.includes('No departure set'), 'overview must show the saved departure without a reload');
-    assert(html.includes('&rarr; 100%'), 'overview must show the saved target SoC');
-    assert(html.includes('id="btn-save-departure">Save'), 'rebuilt card must render an idle Save button');
-    assert(!html.includes('Saving...'), 'rebuilt card must not stay on Saving...');
+    assert(dom.writes.next > writesBefore, 'successful save must rebuild the next-item sections');
+    assert(dom.host.innerHTML === '', 'successful save must close the popup');
+    assert(dom.heroHtml().includes('ov-hero'), 'save must not navigate away from the overview');
+    assert(dom.nextHtml().includes(`href="#schedule/edit/${saved.id}"`), 'the new departure becomes the next item link');
+    assert(dom.nextHtml().includes('16:36'), 'the next departure summary shows the saved time');
     assert(
-      toasts.toasts.some((t) => t.textContent === 'Departure time saved.'),
+      toasts.toasts.some((t) => t.textContent === 'Schedule saved.'),
       'successful save must confirm',
     );
-    assert(dom.timeInput === dom.container.getRootNode().activeElement, 'focused picker must not be required to blur for the save to finish');
   } finally {
     toasts.restore();
   }
 }
 
-async function testDepartureUpdateClosesEditor(renderOverview) {
+async function testAwayAddUsesScheduleFields(renderOverview) {
   const toasts = installToastCapture();
   try {
-    const existing = new Date(Date.now() + 21 * 3600 * 1000 + 5 * 60 * 1000).toISOString();
     const box = {
-      current: { departure_time: existing, target_soc_pct: 80 },
-      sets: [],
-      gets: 0,
-      fail: null,
+      schedules: [], saves: [], gets: 0, getschedules: 0, fail: false, getFail: true, current: {},
     };
-    const conn = departureConn(box);
     const dom = createOverviewTestDom();
-    const page = renderOverview(dom.container, baseState(box.current), conn);
-    assert(
-      !dom.secondaryHtml().includes('No departure set'),
-      'an existing departure must already be on the card',
-    );
-
-    dom.departureForm.style.display = 'block';
-    dom.timeInput.value = '2026-10-10T16:36';
-    dom.socInput.value = '100';
-    dom.saveBtn.textContent = 'Save';
-    dom.setActive(dom.timeInput);
-    const writesBefore = dom.writes.secondary;
-    page.update(baseState({ ...box.current, session_energy: 1 }));
-    assert(
-      dom.writes.secondary === writesBefore,
-      'editing an existing departure must keep the overview from rebuilding',
-    );
-    assert(dom.departureForm.style.display === 'block', 'the editor stays open while the new time is edited');
-    assert(dom.saveBtn.textContent === 'Save', 'a background refresh must not leave the button on Saving...');
-
-    await dom.saveBtn.click();
-
-    assert(box.sets.length === 1, 'updating a departure must send one set_departure command');
-    const savedAt = new Date(box.sets[0].iso);
-    assert(savedAt.getFullYear() === 2026 && savedAt.getMonth() === 9 && savedAt.getDate() === 10, 'updated date');
-    assert(savedAt.getHours() === 16 && savedAt.getMinutes() === 36, 'updated local time');
-    assert(box.sets[0].soc === 100, 'updated target SoC');
-    assert(box.gets === 1, 'a successful update must refresh panel state once');
-    assert(dom.writes.secondary > writesBefore, 'a successful update must rebuild the card that was held open');
-    assert(dom.departureForm.style.display === 'none', 'a successful update must close the editor');
-    assert(dom.saveBtn.disabled === false, 'a successful update must re-enable Save');
-    assert(dom.saveBtn.textContent === 'Save', 'a successful update must clear Saving...');
-    const html = dom.secondaryHtml();
-    assert(html.includes('value="2026-10-10T16:36"'), 'the rebuilt card must store the updated departure');
-    assert(html.includes('&rarr; 100%'), 'the rebuilt card must show the updated target SoC');
-    assert(html.includes('id="btn-save-departure">Save'), 'the rebuilt card must render an idle Save button');
-    assert(!html.includes('Saving...'), 'the rebuilt card must not stay on Saving...');
-    assert(
-      toasts.toasts.some((t) => t.textContent === 'Departure time saved.'),
-      'a successful update must confirm',
-    );
+    const state = baseState({
+      schedules: [{ id: 'dep-keep', type: 'departure', enabled: true, recurring: true, days: [1], time: '07:00' }],
+    });
+    box.schedules = state.schedules.slice();
+    renderOverview(dom.container, state, scheduleConn(box));
+    await dom.addAway.click();
+    const html = dom.host.innerHTML;
+    assert(html.includes('Add away schedule'), 'away popup uses the schedules add title');
+    assert(html.includes('sch-config-away-start') && html.includes('sch-config-away-end'), 'away popup has from and until');
+    assert(html.includes('sch-config-dep-at-start'), 'away popup has departure at start');
+    assert(!html.includes('sch-config-delete'), 'away add has no remove');
+    await dom.host.querySelector('.sch-config-save').click();
+    const saved = box.saves[0].find((s) => s.type === 'away');
+    assert(saved.away_start === '08:00' && saved.away_end === '16:00', 'away save uses the schedule form defaults');
+    assert(saved.days.length === 5, 'away save keeps the weekday selection');
+    assert(box.saves[0].some((s) => s.id === 'dep-keep'), 'a failed schedule reload falls back to the overview list');
   } finally {
     toasts.restore();
   }
 }
 
-async function testDepartureSaveFailureStaysOpen(renderOverview) {
+async function testAddSaveFailureStaysOpen(renderOverview) {
   const toasts = installToastCapture();
   try {
-    for (const fail of ['throw', 'null']) {
-      toasts.toasts.length = 0;
-      const box = { current: { departure_time: null, target_soc_pct: 80 }, sets: [], gets: 0, fail };
-      const { dom, page } = renderEmptyDeparture(renderOverview, departureConn(box));
-      const writesBefore = dom.writes.secondary;
-
-      await dom.saveBtn.click();
-
-      assert(box.sets.length === 1, `${fail} failure must still attempt the write`);
-      assert(box.gets === 0, `${fail} failure must not refresh as if the save worked`);
-      assert(dom.writes.secondary === writesBefore, `${fail} failure must not rebuild the overview`);
-      assert(dom.departureForm.style.display === 'block', `${fail} failure must leave the editor open`);
-      assert(dom.saveBtn.disabled === false, `${fail} failure must re-enable Save`);
-      assert(dom.saveBtn.textContent === 'Save', `${fail} failure must clear Saving...`);
-      assert(dom.secondaryHtml().includes('No departure set'), `${fail} failure must not show a departure that was not stored`);
-      assert(
-        toasts.toasts.some((t) => t.className.includes('toast--error') && t.textContent === 'Failed to save departure.'),
-        `${fail} failure must show an error`,
-      );
-      assert(
-        !toasts.toasts.some((t) => t.textContent === 'Departure time saved.'),
-        `${fail} failure must not be treated as success`,
-      );
-
-      page.update(baseState({ departure_time: null, session_energy: 1 }));
-      assert(dom.writes.secondary === writesBefore, 'open editor must still survive a background refresh after a failed save');
-    }
+    const box = {
+      schedules: [], saves: [], gets: 0, getschedules: 0, fail: true, getFail: false, current: {},
+    };
+    const dom = createOverviewTestDom();
+    const page = renderOverview(dom.container, baseState(), scheduleConn(box));
+    await dom.addDeparture.click();
+    const writesBefore = dom.writes.secondary;
+    await dom.host.querySelector('.sch-config-save').click();
+    assert(box.saves.length === 1, 'a failed save must still attempt the write');
+    assert(box.gets === 0, 'a failed save must not refresh as if it worked');
+    assert(dom.host.querySelector('.sch-config-overlay'), 'a failed save must leave the popup open');
+    assert(dom.writes.secondary === writesBefore, 'a failed save must not rebuild the overview');
+    const saveBtn = dom.host.querySelector('.sch-config-save');
+    assert(saveBtn.disabled === false && saveBtn.textContent === 'Save', 'a failed save must restore Save');
+    assert(
+      toasts.toasts.some((t) => t.className.includes('toast--error') && t.textContent === 'Failed to save schedule.'),
+      'a failed save must show an error',
+    );
+    page.update(baseState({ session_energy: 1 }));
+    assert(dom.writes.secondary === writesBefore, 'open popup must still survive a background refresh after a failed save');
   } finally {
     toasts.restore();
   }
 }
 
-async function testDepartureCancelClosesWithoutSaving(renderOverview) {
-  const box = { current: { departure_time: null, target_soc_pct: 80 }, sets: [], gets: 0, fail: null };
-  const { dom } = renderEmptyDeparture(renderOverview, departureConn(box));
-  const writesBefore = dom.writes.secondary;
-  await dom.cancelBtn.click();
-  assert(dom.departureForm.style.display === 'none', 'cancel must close the departure editor');
-  assert(box.sets.length === 0, 'cancel must not write a departure');
-  assert(dom.writes.secondary === writesBefore, 'cancel must not rebuild the overview by itself');
+async function testAddCancelClosesWithoutSaving(renderOverview) {
+  const box = {
+    schedules: [], saves: [], gets: 0, getschedules: 0, fail: false, getFail: false, current: {},
+  };
+  const dom = createOverviewTestDom();
+  renderOverview(dom.container, baseState(), scheduleConn(box));
+  await dom.addAway.click();
+  await dom.host.querySelector('.sch-config-cancel').click();
+  assert(dom.host.innerHTML === '', 'cancel must close the popup');
+  assert(box.saves.length === 0, 'cancel must not write a schedule');
+}
+
+async function testAddValidationDoesNotSave(renderOverview) {
+  const toasts = installToastCapture();
+  try {
+    const box = {
+      schedules: [], saves: [], gets: 0, getschedules: 0, fail: false, getFail: false, current: {},
+    };
+    const dom = createOverviewTestDom();
+    renderOverview(dom.container, baseState(), scheduleConn(box));
+    await dom.addDeparture.click();
+    dom.host.querySelector('.sch-config-datetime').value = '';
+    await dom.host.querySelector('.sch-config-save').click();
+    assert(box.saves.length === 0, 'invalid add must not write a schedule');
+    assert(dom.host.querySelector('.sch-config-overlay'), 'invalid add must keep the popup open');
+    assert(
+      toasts.toasts.some((t) => t.textContent === 'Departure date and time are required.'),
+      'invalid add must explain what is missing',
+    );
+  } finally {
+    toasts.restore();
+  }
 }
 
 async function testSetDeparturePropagatesWebsocketFailure() {

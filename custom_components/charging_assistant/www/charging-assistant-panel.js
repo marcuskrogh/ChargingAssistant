@@ -23,7 +23,7 @@ const PANEL_VERSION = (() => {
     /* fall through */
   }
   // Last-resort fallback; keep in sync with PANEL_VERSION in const.py.
-  return '40';
+  return '41';
 })();
 
 const IMPORT_MAP_ID = 'charging-assistant-importmap';
@@ -66,11 +66,22 @@ function _ensureImportMap(version) {
         '../panel-hash.js': tag('/js/panel-hash.js'),
         '../ui-smart-charging.js': tag('/js/ui-smart-charging.js'),
         '../overview-schedule-today.js': tag('/js/overview-schedule-today.js'),
+        '../overview-next-schedules.js': tag('/js/overview-next-schedules.js'),
+        '../schedule-config-form.js': tag('/js/schedule-config-form.js'),
+        '../schedule-expand.js': tag('/js/schedule-expand.js'),
+        '../schedule-occurrence-edit.js': tag('/js/schedule-occurrence-edit.js'),
+        '../scroll-preserve.js': tag('/js/scroll-preserve.js'),
         './overview.js': tag('/js/pages/overview.js'),
+        './schedule.js': tag('/js/pages/schedule.js'),
       },
       [`${BASE_PATH}/js/`]: {
         './utils.js': tag('/js/utils.js'),
         './panel-hash.js': tag('/js/panel-hash.js'),
+        './schedule-config-form.js': tag('/js/schedule-config-form.js'),
+        './schedule-expand.js': tag('/js/schedule-expand.js'),
+        './schedule-occurrence-edit.js': tag('/js/schedule-occurrence-edit.js'),
+        './overview-next-schedules.js': tag('/js/overview-next-schedules.js'),
+        './timeline-constraints.js': tag('/js/timeline-constraints.js'),
       },
     },
   });

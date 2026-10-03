@@ -212,7 +212,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "40"   # bump on every frontend change
+PANEL_VERSION = "41"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys
