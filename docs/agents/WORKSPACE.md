@@ -44,6 +44,7 @@ Agreed agent workspace setup for this repository.
 | Merge strategy | squash |
 | Require `gh` for review/ship | true |
 | One delivery PR per Task | true (define→ship closed-loop; reuse branch/PR on Next) |
+| Shipping procedure | automatic |
 
 ## Pipeline
 
