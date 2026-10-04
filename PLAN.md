@@ -1,29 +1,24 @@
-# Implementation plan: Overview Away and Departure sections
+# Implementation plan: Mobile panel scroll reaches the real ends
 
 ## Summary
-- On the overview page, keep the charging-car hero first.
-- Place two matching sections directly under it: Away, then Departure. Each shows the next configured item and an Add control, including when nothing is configured.
-- Charging plan plots and the other cards (charging windows, session, and the rest) sit below those sections.
-- Add opens the schedules-page add popup for that type and leaves the overview in place.
-- Tapping the next away period or the next departure opens the schedule page, where edit and remove stay.
-- Remove the inline one-off departure editor. The departure section is a next-item summary of scheduled departures, parallel to away.
+- On every panel page, a fast mobile scroll stops short of the real top and the real bottom. A second slow drag is required.
+- The page layout and what each page shows stay as they are. The shared scroll container is the fix.
+- A fast programmatic scroll lands on the true top and the true bottom.
 
 ## Scope / Decisions / Constraints
-- Away is the first of the two sections. Departure is the second. Both use the same section layout (title, Add, one next item or an empty line).
-- The next item is the soonest enabled occurrence that has not ended. Skipped occurrences are not the next item. A manual one-off `departure_time` is not this summary.
-- When a type has no enabled schedule, the section still renders with Add and an empty line. When schedules exist but none are upcoming, the section still renders with Add.
-- Add reuses the schedules-page add form (same fields, same draft). It does not navigate away. Edit and remove are not on these overview sections.
-- Tapping the next item opens `#schedule/edit/<id>` so edit and remove stay on the schedule page.
-- Match the existing dark mobile panel. Bump the panel cache version.
-- Do not install this on a live Home Assistant and do not restart core as part of the change.
+- One scrollport: the panel `.shell`, sized to the stable small viewport (`100svh`), not `100vh` or `100dvh`.
+- The sticky top bar stays. Desktop layout stays.
+- Do not change overview Away and Departure, or any other page content.
+- Bump the panel cache version in `const.py` and the panel asset query.
+- Do not install this on a live Home Assistant and do not restart core.
 
 ## Classification
-- Class: feature
+- Class: bug
 - Confidence: high
-- Why: New overview sections and add flow, with the product decisions already approved.
+- Why: A fast fling stops before the real ends on every page; the correct ends are known.
 
 ## Workflow
-- Template: feature-standard
+- Template: fix-fast
 - Parameters:
   - implement.mode: single
   - implement.verify: tests
@@ -36,7 +31,7 @@
   - side_paths: none
   - sandbox: none
 - Chain: architect → implement → test → restructure → review → ship
-- Rationale: One panel surface with a shared form seam; tests and a structure pass cover the layout and the removed editor.
+- Rationale: One shared scrollport rule; the blast radius is the mobile shell CSS.
 
 ## Inputs
 - Research: none
@@ -44,28 +39,23 @@
 - Sandbox: none
 
 ## Pass criteria
-- The charging-car hero renders before the Away section, and Away renders before Departure.
-- Away and Departure both render when nothing is configured, and each shows an Add control.
-- With schedules configured, each section shows only the next upcoming item of that type.
-- Charging plan, charging windows, and session render below the two sections.
-- Add away and Add departure open the shared schedules add form (same fields, no delete) and do not leave the overview.
-- The next away item and the next departure item link to the schedule page edit route. Those sections have no edit or remove controls.
-- The overview no longer renders the inline departure editor (`departure-form`, edit, or save).
-- An open Add popup survives a background overview refresh. A failed save leaves it open. Cancel does not write schedules.
-- Panel cache version is bumped in `const.py` and the panel script fallback.
+- From the top of any panel page, a fast scroll reaches the real bottom. From the bottom, a fast scroll reaches the real top. A second slow drag is not required.
+- A fast programmatic scroll lands on scroll offset 0 and on the true maximum (`scrollHeight - clientHeight`) with no ancestor inset left over.
+- The sticky mobile top bar still sticks inside `.shell`.
+- Overview Away and Departure stay under the charging-car hero.
+- Panel cache version is bumped in `const.py` and the panel script fallback, and the stylesheet and script keep the `?v=` query.
 
 ## Work packages
-1. Shared schedule add form used by the schedules page and overview.
-2. Overview Away and Departure sections, popup, and removal of the inline departure editor.
-3. Panel cache bump, harness locks, and layout styles for the sections.
+1. Mobile shell scrollport in `industrial.css`.
+2. Panel cache bump and a harness that locks a fast scroll to the true ends.
 
 ## Open items
-- None. Product decisions above are settled.
+- None.
 
 ## Tracker
-- Provider: none (user-directed ship)
-- Task: overview away and departure sections
-- Branch: cursor/overview-away-departure-12f9
+- Provider: user-directed (no new tracker issue)
+- Task: mobile panel scroll reaches the real ends
+- Branch: cursor/mobile-scroll-ends-e475
 - PR: opened at ship
-- Classification: feature
-- Workflow: feature-standard
+- Classification: bug
+- Workflow: fix-fast

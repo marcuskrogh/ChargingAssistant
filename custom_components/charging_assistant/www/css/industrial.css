@@ -760,13 +760,28 @@
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 
 @media (max-width: 768px) {
-  /* Make .shell the scroll container so position:sticky inside it is reliable.
-     Without this, the scroll container is an ancestor in HA's light DOM and
-     sticky has no reliable reference point inside the shadow DOM. */
+  /* One scrollport, and it must match the visible slot.
+     The base min-height: 100vh used to beat height: 100dvh, so .shell was
+     the large viewport while the Home Assistant panel slot is the dynamic
+     one. The leftover inset scrolled on the ancestor. A fling ends on
+     .shell and stops short of the true top and bottom; a slow drag then
+     chains to the ancestor. 100dvh also resizes as the URL bar shows or
+     hides and aborts that fling. 100svh stays put and is never taller
+     than the visible slot, so a fast scroll lands on the real ends.
+     .shell stays the scroll container so the sticky top bar still works. */
+  :host {
+    display: block;
+    height: 100svh;
+    max-height: 100svh;
+    overflow: hidden;
+  }
+
   .shell {
-    height: 100dvh;
+    height: 100svh;
+    min-height: 0;
+    max-height: 100svh;
     overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
   }
 
   /* Stick the HA top bar (sidebar burger button) to the top of .shell */
