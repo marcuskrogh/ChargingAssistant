@@ -8,6 +8,7 @@ import {
   assert,
   installPanelGlobals,
   loadPanelClass,
+  waitUntil,
 } from './harness/panel-dom.mjs';
 
 installPanelGlobals({ panelVersion: '18', reactiveHash: true, navLinks: true });
@@ -22,9 +23,7 @@ async function main() {
     },
   };
   panel.connectedCallback();
-  await new Promise((r) => setTimeout(r, 50));
-
-  assert(panel._router, 'router must exist after boot');
+  await waitUntil(() => panel._router, 'router must exist after boot');
 
   const renderCounts = {};
   panel._pageFactories = Object.fromEntries(

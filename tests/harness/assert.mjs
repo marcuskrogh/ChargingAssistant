@@ -4,3 +4,12 @@ export function assert(condition, message) {
     throw new Error(message || 'Assertion failed');
   }
 }
+
+/** Poll until `predicate` holds. Boot imports can outrun a fixed 50ms sleep. */
+export async function waitUntil(predicate, message, timeoutMs = 2000) {
+  const start = Date.now();
+  while (!predicate()) {
+    if (Date.now() - start > timeoutMs) assert(false, message);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}

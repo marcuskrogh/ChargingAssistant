@@ -1,15 +1,15 @@
-# Architecture: Overview Away and Departure sections
+# Architecture: Mobile panel scroll reaches the real ends
 
 ## Shape
-- Lives: panel overview page (`www/js/pages/overview.js`) plus the schedule add form (`www/js/schedule-config-form.js`) and the next-item helper (`www/js/overview-next-schedules.js`).
-- Depends on: schedule occurrence expansion (`schedule-expand.js`), schedule save commands (`getSchedules` / `saveSchedules`), and the hash router for `#schedule/edit/<id>`. No new backend model. The overview does not import the schedules page.
-- Seams: `buildConfigCardHtml` / `collectDraftFromCard` / `validateDraft` for the shared add form; `findNextScheduleItem` and `buildNextScheduleSectionsHtml` for the two sections; overview hold while `#ov-schedule-add-host` contains the open popup.
-- Will not add: a second schedule schema, overview edit/remove, or a new Home Assistant service.
+- Lives: mobile rules in `custom_components/charging_assistant/www/css/industrial.css` (the `.shell` scrollport and the panel `:host`). Cache token in `const.py` and the panel script fallback.
+- Depends on: the existing shadow-DOM shell. No new module.
+- Seams: the Node panel harness reads the stylesheet and applies a fast programmatic scroll against the used shell height.
+- Will not add: a scroll-physics helper, scroll-snap, or a second scroll container.
 
 ## Neighbourhood
-- Opened modules/boundaries: overview layout, schedule page (form moved, save/delete unchanged), panel cache version, industrial.css section/overlay tweaks.
-- Major refinement (or none): none. The schedules page remains the editor. Overview only adds and summarizes.
+- Opened modules/boundaries: panel shell CSS and the panel cache token.
+- Major refinement (or none): none. The shell stays the sticky scrollport.
 
 ## Tracker
-- Task: overview away and departure sections
-- Branch: cursor/overview-away-departure-12f9
+- Task: mobile panel scroll reaches the real ends
+- Branch: cursor/mobile-scroll-ends-e475
