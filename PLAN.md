@@ -56,6 +56,7 @@
 - Provider: user-directed (no new tracker issue)
 - Task: mobile panel scroll reaches the real ends
 - Branch: cursor/mobile-scroll-ends-e475
-- PR: opened at ship
+- PR: https://github.com/marcuskrogh/ChargingAssistant/pull/110
+- Next: Done
 - Classification: bug
 - Workflow: fix-fast
