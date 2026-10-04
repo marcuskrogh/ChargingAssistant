@@ -52,19 +52,14 @@ function mediaBlock(text, header) {
 }
 
 function ruleBody(block, selector) {
-  let depth = 0;
   for (let i = 0; i < block.length; i += 1) {
     if (block[i] !== '{') continue;
-    if (depth === 0) {
-      const head = block.slice(0, i);
-      const prev = head.lastIndexOf('}');
-      const sel = head.slice(prev + 1).trim();
-      if (sel === selector) return blockAt(block, i);
-    }
-    depth += 1;
+    const head = block.slice(0, i);
+    const prev = head.lastIndexOf('}');
+    const sel = head.slice(prev + 1).trim();
+    if (sel === selector) return blockAt(block, i);
     const inner = blockAt(block, i);
     i += inner.length + 1;
-    depth -= 1;
   }
   return null;
 }

@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assert } from './harness/assert.mjs';
+import { assert, waitUntil } from './harness/assert.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PANEL_PATH = join(
@@ -174,9 +174,7 @@ async function main() {
     connection: { sendMessagePromise: async () => ({}) },
   };
   panel.connectedCallback();
-  await new Promise((r) => setTimeout(r, 50));
-
-  assert(panel._router, 'router must exist after boot');
+  await waitUntil(() => panel._router, 'router must exist after boot');
 
   // Stub out the page factories; this harness only asserts routing.
   panel._pageFactories = Object.fromEntries(

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assert } from './assert.mjs';
+import { assert, waitUntil } from './assert.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const ROOT = join(__dirname, '..', '..');
@@ -416,4 +416,4 @@ export async function bootWithMocks(panel) {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export { assert };
+export { assert, waitUntil };
