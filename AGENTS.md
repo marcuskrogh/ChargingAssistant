@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Shared standards and conventions live in marcuskrogh/home (`docs/README.md`).
+
 ## Cursor Cloud specific instructions
 
 ### Agent skills
