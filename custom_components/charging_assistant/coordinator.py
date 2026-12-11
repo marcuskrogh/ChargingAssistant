@@ -45,6 +45,7 @@ from .const import (
     CONF_MAX_CHARGE_POWER,
     CONF_MIN_CHARGE_POWER,
     CONF_CAR_MAX_SOC,
+    CONF_CHARGE_LIMIT_ENTITY,
     CONF_MIN_SOC,
     CONF_PERSISTED_SCHEDULES,
     CONF_PERSISTED_SKIP_DATES,
@@ -159,6 +160,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._target_soc_pct: float = float(_get(CONF_TARGET_SOC, DEFAULT_TARGET_SOC))
         self._min_soc_pct: float = float(_get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
         self._car_max_soc_pct: float = float(_get(CONF_CAR_MAX_SOC, DEFAULT_CAR_MAX_SOC))
+        self._charge_limit_entity: str = str(_get(CONF_CHARGE_LIMIT_ENTITY, "") or "").strip()
         self._smart_charging_enabled: bool = bool(_get(CONF_SMART_CHARGING_ENABLED, DEFAULT_SMART_CHARGING_ENABLED))
         self._schedule_store = ScheduleStore.from_entry_data(_get)
         self._plot_history_hours: float = float(_get(CONF_PLOT_HISTORY_HOURS, DEFAULT_PLOT_HISTORY_HOURS))
@@ -225,6 +227,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             at_home_sensor=self._at_home_sensor,
             car_telemetry_link_sensor=self._car_telemetry_link_sensor,
             charger_entity=self._charger_entity,
+            charge_limit_entity=self._charge_limit_entity,
             price_entity=self._price_entity,
             price_net_tariff=self._price_net_tariff,
             price_spot_surcharge=self._price_spot_surcharge,
@@ -237,6 +240,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._unsub_price_entity: Optional[Callable[[], None]] = None
         self._unsub_car_link_source: Optional[Callable[[], None]] = None
         self._unsub_car_connected_sensor: Optional[Callable[[], None]] = None
+        self._unsub_charge_limit: Optional[Callable[[], None]] = None
 
         # Self-learning schedule prediction: long-horizon plugged-in log plus
         # the nightly-trained weekly presence model.
@@ -410,6 +414,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         self._async_setup_price_entity_listener()
         self._async_setup_car_link_source_listener()
         self._async_setup_car_connected_listener()
+        self._async_setup_charge_limit_listener()
         self._presence.setup_listeners()
 
     def async_shutdown_listeners(self) -> None:
@@ -423,6 +428,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         if self._unsub_car_connected_sensor:
             self._unsub_car_connected_sensor()
             self._unsub_car_connected_sensor = None
+        if self._unsub_charge_limit:
+            self._unsub_charge_limit()
+            self._unsub_charge_limit = None
         self._presence.shutdown_listeners()
 
     def _async_setup_price_entity_listener(self) -> None:
@@ -496,6 +504,34 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             _on_car_connected_changed,
         )
 
+    def _async_setup_charge_limit_listener(self) -> None:
+        """Replan when the car reports a new charge limit.
+
+        The planner keeps the old ceiling until the entity state shows the
+        value we wrote. ESPHome/BLE often publishes that state after the
+        service call returns, so this listener is what lifts the cap without
+        waiting for the next interval.
+        """
+        if self._unsub_charge_limit:
+            self._unsub_charge_limit()
+            self._unsub_charge_limit = None
+
+        if not self._charge_limit_entity:
+            return
+
+        @callback
+        def _on_charge_limit_changed(event) -> None:
+            new_state = event.data.get("new_state")
+            if new_state is None or new_state.state in ("unknown", "unavailable"):
+                return
+            self.hass.async_create_task(self.async_refresh())
+
+        self._unsub_charge_limit = async_track_state_change_event(
+            self.hass,
+            [self._charge_limit_entity],
+            _on_charge_limit_changed,
+        )
+
     async def _async_handle_car_disconnected(self) -> None:
         """Stop charging immediately when the cable is unplugged."""
         self._car_connected = False
@@ -539,6 +575,44 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             max_charge_power_kw=self._effective_max_charge_power(),
             min_charge_power_kw=self._min_charge_power,
             soc=self._current_soc_pct / 100.0,
+        )
+
+    def _charge_limit_command_pct(self, now: datetime, grid_start: datetime) -> float:
+        """SoC percent to write on the car, capped by the configured ceiling.
+
+        The car's charge limit is a ceiling for the whole plugged-in session,
+        so the command is the highest SoC the current horizon asks for — the
+        default target, a manual departure, or a one-off/override that is
+        higher — and never above ``car_max_soc``.
+        """
+        ceiling = float(self._car_max_soc_pct)
+        best = float(self._target_soc_pct)
+        if self._smart_charging_enabled:
+            constraints, _cleared = engine_compute_departure_constraints(
+                self._schedule_engine_config(),
+                now,
+                grid_start,
+                self._departure_time,
+            )
+            for _step, fraction in constraints:
+                best = max(best, float(fraction) * 100.0)
+        return float(min(max(best, 0.0), ceiling))
+
+    def _planner_soc_max_fraction(self, reachable_pct: Optional[float]) -> float:
+        """Planner ceiling. No charge-limit entity keeps ``car_max_soc``."""
+        ceiling = float(self._car_max_soc_pct) / 100.0
+        if reachable_pct is None:
+            return ceiling
+        return min(ceiling, max(0.0, float(reachable_pct)) / 100.0)
+
+    async def _sync_car_charge_limit(
+        self,
+        now: datetime,
+        grid_start: datetime,
+    ) -> Optional[float]:
+        return await self._entities.sync_charge_limit(
+            self._charge_limit_command_pct(now, grid_start),
+            plugged_in=self._car_connected,
         )
 
     # ------------------------------------------------------------------
@@ -588,14 +662,21 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             elif not self._price_forecast:
                 self._price_forecast = []
 
-        # 3. Check force-charge override (only when plugged in)
+        # 3. Align the car's own charge limit, then plan only as high as the
+        #    limit the car currently reports. Unset entity: identical to before.
+        reachable_pct = await self._sync_car_charge_limit(now, grid_start)
+        soc_max = self._planner_soc_max_fraction(reachable_pct)
+        self._battery.soc_max = soc_max
+        limit_tightened = soc_max < (self._car_max_soc_pct / 100.0) - 1e-6
+
+        # 4. Check force-charge override (only when plugged in)
         force_charging = (
             self._car_connected
             and self._force_charge_until is not None
             and now < self._force_charge_until
         )
 
-        # 4. Compute optimal charging power (applied to hardware)
+        # 5. Compute optimal charging power (applied to hardware)
         optimal_power_kw: float = 0.0
 
         if self._car_connected and force_charging:
@@ -603,6 +684,13 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
         elif self._smart_charging_enabled:
             departure_constraints = self._compute_departure_constraints(now, grid_start)
             avail = self._compute_availability(now, grid_start)
+            target_soc = self._target_soc_pct / 100.0
+            if limit_tightened:
+                target_soc = min(target_soc, soc_max)
+                departure_constraints = [
+                    (step, min(float(target), soc_max))
+                    for step, target in departure_constraints
+                ]
 
             try:
                 solution = self._controller.solve(
@@ -610,9 +698,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                     battery_model=self._battery,
                     prices=self._price_forecast,
                     availability=avail,
-                    target_soc=self._target_soc_pct / 100.0,
+                    target_soc=target_soc,
                     soc_min=self._min_soc_pct / 100.0,
-                    soc_max=self._car_max_soc_pct / 100.0,
+                    soc_max=soc_max,
                     departure_constraints=departure_constraints,
                     first_step_seconds=first_step_seconds,
                 )
@@ -625,13 +713,18 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
                 _LOGGER.error("Charging Assistant MPC failed: %s", exc)
                 optimal_power_kw = 0.0
         elif self._car_connected:
-            # Dumb mode: charge at max if battery not full
-            if self._current_soc_pct < (self._target_soc_pct - 0.5):
+            # Dumb mode: charge at max until the active goal. A configured
+            # charge-limit entity that still reports a lower ceiling holds
+            # the goal down until that write is visible on the entity.
+            goal_pct = float(self._target_soc_pct)
+            if reachable_pct is not None:
+                goal_pct = min(goal_pct, float(reachable_pct), float(self._car_max_soc_pct))
+            if self._current_soc_pct < (goal_pct - 0.5):
                 optimal_power_kw = self._max_charge_power
             else:
                 optimal_power_kw = 0.0
 
-        # 5. Apply charging command (no-op in advisory mode)
+        # 6. Apply charging command (no-op in advisory mode)
         applied_power_kw = (
             self._entities.effective_charging_power(optimal_power_kw)
             if self._car_connected
@@ -647,7 +740,7 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
             if self._current_price is not None:
                 self._session_cost += applied_power_kw * dt_h * self._current_price
 
-        # 6. Store history point
+        # 7. Store history point
         self._history.append({
             "t": now.isoformat(),
             "soc": self._current_soc_pct,
@@ -915,6 +1008,9 @@ class ChargingAssistantCoordinator(DataUpdateCoordinator):
 
         if effects.rebind_car_link_listener:
             self._async_setup_car_link_source_listener()
+
+        if effects.rebind_charge_limit_listener:
+            self._async_setup_charge_limit_listener()
 
         if effects.rebind_presence_listener:
             self._presence.update_car_connected_sensor(self._car_connected_sensor)

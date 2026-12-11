@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from datetime import datetime, timezone
 from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple
@@ -26,6 +27,103 @@ class CarLinkSnapshot:
     stale_age_s: Optional[float] = None
 
 
+@dataclass(frozen=True)
+class ChargeLimitReading:
+    """Numeric charge-limit entity, with the range used to clip writes."""
+
+    value: float
+    minimum: float
+    maximum: float
+    step: Optional[float]
+
+
+_CHARGE_LIMIT_UNAVAILABLE = ("unknown", "unavailable", "none", "")
+_CHARGE_LIMIT_DOMAINS = ("number", "input_number")
+_CHARGE_LIMIT_MATCH_TOLERANCE = 1e-3
+
+
+def quantize_to_number_range(
+    value: float,
+    minimum: float,
+    maximum: float,
+    step: Optional[float],
+) -> float:
+    """Clip ``value`` into ``[minimum, maximum]`` and round it to ``step``.
+
+    Halfway cases round away from zero (up for a positive SoC) so a target
+    that lands on a step boundary is not left one step short.
+    """
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        numeric = 0.0
+    try:
+        low = float(minimum)
+    except (TypeError, ValueError):
+        low = 0.0
+    try:
+        high = float(maximum)
+    except (TypeError, ValueError):
+        high = 100.0
+    if high < low:
+        low, high = high, low
+    clipped = float(min(max(numeric, low), high))
+
+    step_f: Optional[float]
+    try:
+        step_f = None if step is None else float(step)
+    except (TypeError, ValueError):
+        step_f = None
+    if step_f is None or step_f <= 0.0:
+        return round(clipped, 6)
+
+    nearest = math.floor((clipped - low) / step_f + 0.5)
+    quantized = low + nearest * step_f
+    if quantized > high + 1e-9:
+        nearest -= 1
+        quantized = low + nearest * step_f
+    if quantized < low - 1e-9:
+        nearest += 1
+        quantized = low + nearest * step_f
+    quantized = float(min(max(quantized, low), high))
+    return _clean_number(quantized, step_f)
+
+
+def _clean_number(value: float, step: float) -> float:
+    """Drop binary float noise without inventing decimals the step doesn't have."""
+    step_text = f"{step:.8f}".rstrip("0").rstrip(".")
+    places = len(step_text.split(".", 1)[1]) if "." in step_text else 0
+    cleaned = round(float(value), places)
+    if places == 0:
+        return float(round(cleaned))
+    return cleaned
+
+
+def _charge_limit_values_match(current: float, desired: float) -> bool:
+    return abs(float(current) - float(desired)) <= _CHARGE_LIMIT_MATCH_TOLERANCE
+
+
+def _attr_float(attrs: dict, key: str, default: float) -> float:
+    if key not in attrs or attrs[key] is None:
+        return default
+    try:
+        return float(attrs[key])
+    except (TypeError, ValueError):
+        return default
+
+
+def _attr_step(attrs: dict) -> Optional[float]:
+    if "step" not in attrs or attrs["step"] is None:
+        return None
+    try:
+        step = float(attrs["step"])
+    except (TypeError, ValueError):
+        return None
+    if step <= 0.0:
+        return None
+    return step
+
+
 class EntityIO:
     """Reads sensors and writes charger commands for the coordinator."""
 
@@ -38,6 +136,7 @@ class EntityIO:
         at_home_sensor: str = "",
         car_telemetry_link_sensor: str = "",
         charger_entity: str = "",
+        charge_limit_entity: str = "",
         price_entity: str = "",
         price_net_tariff: float = 0.0,
         price_spot_surcharge: float = 0.0,
@@ -50,6 +149,9 @@ class EntityIO:
         self.at_home_sensor = at_home_sensor
         self.car_telemetry_link_sensor = car_telemetry_link_sensor
         self.charger_entity = charger_entity
+        self.charge_limit_entity = str(charge_limit_entity or "")
+        self._charge_limit_last_pct: Optional[float] = None
+        self._charge_limit_unavailable_logged = False
         self.price_entity = price_entity
         self.price_net_tariff = price_net_tariff
         self.price_spot_surcharge = price_spot_surcharge
@@ -243,6 +345,101 @@ class EntityIO:
         except Exception as exc:
             _LOGGER.warning("Charging Assistant: failed to apply charging command: %s", exc)
 
+    def _read_charge_limit(self) -> Optional[ChargeLimitReading]:
+        """Return the charge-limit entity, or None when it cannot be read."""
+        if not self.charge_limit_entity:
+            return None
+        state = self.hass.states.get(self.charge_limit_entity)
+        if state is None or state.state in _CHARGE_LIMIT_UNAVAILABLE:
+            return None
+        try:
+            value = float(state.state)
+        except (TypeError, ValueError):
+            return None
+        attrs = state.attributes if isinstance(getattr(state, "attributes", None), dict) else {}
+        return ChargeLimitReading(
+            value=value,
+            minimum=_attr_float(attrs, "min", 0.0),
+            maximum=_attr_float(attrs, "max", 100.0),
+            step=_attr_step(attrs),
+        )
+
+    async def sync_charge_limit(
+        self,
+        target_pct: float,
+        *,
+        plugged_in: bool,
+    ) -> Optional[float]:
+        """Write ``target_pct`` to the car charge-limit entity when it should change.
+
+        Returns the SoC percent the car can actually reach, or None when no
+        entity is configured or none has ever been observed. A write counts
+        as confirmed only once the entity state shows it: a successful service
+        call whose state is still the old value does not raise the ceiling.
+        Failures are logged and swallowed so charger control keeps running.
+        """
+        if not self.charge_limit_entity:
+            return None
+
+        reading = self._read_charge_limit()
+        if reading is None:
+            if plugged_in and not self._charge_limit_unavailable_logged:
+                _LOGGER.warning(
+                    "Charging Assistant: charge limit entity %s is unavailable; "
+                    "not updating the car's charge limit",
+                    self.charge_limit_entity,
+                )
+                self._charge_limit_unavailable_logged = True
+            return self._charge_limit_last_pct
+
+        self._charge_limit_unavailable_logged = False
+        self._charge_limit_last_pct = reading.value
+        desired = quantize_to_number_range(
+            target_pct, reading.minimum, reading.maximum, reading.step,
+        )
+        if not plugged_in or _charge_limit_values_match(reading.value, desired):
+            return reading.value
+
+        domain = self.charge_limit_entity.split(".", 1)[0]
+        if domain not in _CHARGE_LIMIT_DOMAINS:
+            _LOGGER.warning(
+                "Charging Assistant: charge limit entity %s must be a number or "
+                "input_number; not writing",
+                self.charge_limit_entity,
+            )
+            return reading.value
+
+        try:
+            await self.hass.services.async_call(
+                domain,
+                "set_value",
+                {"entity_id": self.charge_limit_entity, "value": desired},
+                blocking=True,
+            )
+        except Exception as exc:
+            _LOGGER.warning(
+                "Charging Assistant: failed to set car charge limit on %s: %s",
+                self.charge_limit_entity,
+                exc,
+            )
+            return reading.value
+
+        _LOGGER.info(
+            "Charging Assistant: set car charge limit %s to %s",
+            self.charge_limit_entity,
+            desired,
+        )
+        refreshed = self._read_charge_limit()
+        if refreshed is None:
+            return reading.value
+        self._charge_limit_last_pct = refreshed.value
+        if (
+            _charge_limit_values_match(refreshed.value, desired)
+            or not _charge_limit_values_match(refreshed.value, reading.value)
+        ):
+            return refreshed.value
+        return reading.value
+
     def read_current_price(
         self,
         *,
@@ -289,6 +486,7 @@ class EntityIO:
         car_link_source: Optional[str] = None,
         car_online_sensor: Optional[str] = None,
         charger_entity: Optional[str] = None,
+        charge_limit_entity: Optional[str] = None,
         price_entity: Optional[str] = None,
         price_net_tariff: Optional[float] = None,
         price_spot_surcharge: Optional[float] = None,
@@ -313,6 +511,12 @@ class EntityIO:
             self.car_telemetry_link_sensor = link_sensor
         if charger_entity is not None:
             self.charger_entity = charger_entity
+        if charge_limit_entity is not None:
+            new_id = str(charge_limit_entity or "").strip()
+            if new_id != self.charge_limit_entity:
+                self._charge_limit_last_pct = None
+                self._charge_limit_unavailable_logged = False
+            self.charge_limit_entity = new_id
         if price_entity is not None:
             self.price_entity = price_entity
         if price_net_tariff is not None:

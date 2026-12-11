@@ -10,6 +10,8 @@ def normalize_config_value(key: str, value: Any) -> Any:
     """Clamp or coerce a single config field to valid physical limits."""
     if key in ("target_soc", "min_soc", "car_max_soc"):
         return float(np.clip(float(value), 0.0, 100.0))
+    if key == "charge_limit_entity":
+        return str(value or "").strip()
     if key == "charge_efficiency":
         return float(np.clip(float(value), 0.0, 1.0))
     if key == "horizon":
