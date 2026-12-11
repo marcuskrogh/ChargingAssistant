@@ -17,6 +17,7 @@ from .const import (
     CONF_CAR_TELEMETRY_LINK_SENSOR,
     CONF_CAR_TELEMETRY_STALE_SECONDS,
     CONF_CAR_MAX_SOC,
+    CONF_CHARGE_LIMIT_ENTITY,
     CONF_CHARGE_EFFICIENCY,
     CONF_CHARGER_ENTITY,
     CONF_CHARGER_TYPE,
@@ -55,6 +56,7 @@ class RuntimeConfigField:
     rebind_price_listener: bool = False
     rebind_presence_listener: bool = False
     rebind_car_link_listener: bool = False
+    rebind_charge_limit_listener: bool = False
     sync_entity_io: bool = False
 
 
@@ -81,6 +83,14 @@ RUNTIME_CONFIG_FIELDS: Tuple[RuntimeConfigField, ...] = (
     RuntimeConfigField("target_soc", CONF_TARGET_SOC, "_target_soc_pct", _float, rebuild_battery=True),
     RuntimeConfigField("min_soc", CONF_MIN_SOC, "_min_soc_pct", _float, rebuild_battery=True),
     RuntimeConfigField("car_max_soc", CONF_CAR_MAX_SOC, "_car_max_soc_pct", _float, rebuild_battery=True),
+    RuntimeConfigField(
+        "charge_limit_entity",
+        CONF_CHARGE_LIMIT_ENTITY,
+        "_charge_limit_entity",
+        _str,
+        sync_entity_io=True,
+        rebind_charge_limit_listener=True,
+    ),
     RuntimeConfigField("grid_limit", CONF_GRID_LIMIT, "_grid_limit", _float),
     RuntimeConfigField("departure_penalty", CONF_DEPARTURE_PENALTY, "_departure_penalty", _float),
     RuntimeConfigField("time_penalty", CONF_TIME_PENALTY, "_time_penalty", _float),
@@ -135,6 +145,7 @@ class ConfigUpdateEffects:
     rebind_price_listener: bool = False
     rebind_presence_listener: bool = False
     rebind_car_link_listener: bool = False
+    rebind_charge_limit_listener: bool = False
 
 
 def build_config_snapshot(coordinator: Any) -> Dict[str, Any]:
@@ -153,6 +164,9 @@ def apply_config_updates(coordinator: Any, updates: Dict[str, Any]) -> ConfigUpd
         if field is None:
             continue
         normalized = normalize_config_value(key, value)
+        if key == "charge_limit_entity":
+            # Persist the stripped entity id, not the raw panel string.
+            updates[key] = normalized
         setattr(coordinator, field.attr, field.cast(normalized))
         if field.rebuild_battery:
             effects.rebuild_battery = True
@@ -164,6 +178,8 @@ def apply_config_updates(coordinator: Any, updates: Dict[str, Any]) -> ConfigUpd
             effects.rebind_presence_listener = True
         if field.rebind_car_link_listener:
             effects.rebind_car_link_listener = True
+        if field.rebind_charge_limit_listener:
+            effects.rebind_charge_limit_listener = True
     if "charger_type" in updates:
         coordinator._charger_type = normalize_charger_type(
             coordinator._charger_type,

@@ -145,6 +145,7 @@ def register_websocket_api(hass: HomeAssistant) -> None:
         vol.Optional("target_soc"): vol.Coerce(float),
         vol.Optional("min_soc"): vol.Coerce(float),
         vol.Optional("car_max_soc"): vol.Coerce(float),
+        vol.Optional("charge_limit_entity"): str,
         vol.Optional("grid_limit"): vol.Coerce(float),
         vol.Optional("departure_penalty"): vol.Coerce(float),
         vol.Optional("time_penalty"): vol.Coerce(float),

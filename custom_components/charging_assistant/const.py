@@ -39,7 +39,8 @@ CONF_PLOT_FORECAST_HOURS = "plot_forecast_hours" # hours of forecast shown in UI
 # Persisted runtime state
 CONF_TARGET_SOC = "target_soc"                   # % target SoC at departure
 CONF_MIN_SOC = "min_soc"                         # % minimum SoC at scheduled away/departure
-CONF_CAR_MAX_SOC = "car_max_soc"                 # % the car's own internal charge limit
+CONF_CAR_MAX_SOC = "car_max_soc"                 # % hard ceiling for planning and for the car limit write
+CONF_CHARGE_LIMIT_ENTITY = "charge_limit_entity"  # optional number/input_number written with the active target
 CONF_DEPARTURE_TIME = "departure_time"           # ISO datetime string for next departure
 CONF_SESSION_ENERGY = "session_energy_kwh"       # persisted in-session charging energy
 CONF_SESSION_COST = "session_cost"               # persisted in-session charging cost
@@ -212,7 +213,7 @@ PANEL_STATIC_PATH = "/ha-charging-assistant-panel"
 PANEL_COMPONENT_NAME = "ha-charging-assistant-panel"
 PANEL_JS_FILE = "/ha-charging-assistant-panel/charging-assistant-panel.js"
 PANEL_ICON_JS = "/ha-charging-assistant-panel/charging-assistant-icons.js"
-PANEL_VERSION = "42"   # bump on every frontend change
+PANEL_VERSION = "43"   # bump on every frontend change
 
 # ---------------------------------------------------------------------------
 # Sensor attribute / state keys

@@ -362,6 +362,15 @@ async function main() {
   console.log('overview editor refresh harness: ok');
 }
 
+function upcomingLocalDeparture() {
+  const when = new Date();
+  when.setDate(when.getDate() + 21);
+  when.setHours(16, 36, 0, 0);
+  const pad = (n) => String(n).padStart(2, '0');
+  const value = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T16:36`;
+  return { when, value };
+}
+
 async function testDepartureAddSavesOnOverview(renderOverview) {
   const toasts = installToastCapture();
   try {
@@ -369,10 +378,11 @@ async function testDepartureAddSavesOnOverview(renderOverview) {
     const box = {
       schedules: [kept], saves: [], gets: 0, getschedules: 0, fail: false, getFail: false, current: {},
     };
+    const departure = upcomingLocalDeparture();
     const dom = createOverviewTestDom();
     renderOverview(dom.container, baseState({ schedules: box.schedules }), scheduleConn(box));
     await dom.addDeparture.click();
-    dom.host.querySelector('.sch-config-datetime').value = '2026-10-04T16:36';
+    dom.host.querySelector('.sch-config-datetime').value = departure.value;
     const writesBefore = dom.writes.next;
     await dom.host.querySelector('.sch-config-save').click();
 
@@ -382,7 +392,12 @@ async function testDepartureAddSavesOnOverview(renderOverview) {
     assert(saved, 'save must append a departure schedule');
     assert(saved.recurring === false, 'the schedules add draft is a one-off until recurring is checked');
     const savedAt = new Date(saved.datetime);
-    assert(savedAt.getFullYear() === 2026 && savedAt.getMonth() === 9 && savedAt.getDate() === 4, 'saved date');
+    assert(
+      savedAt.getFullYear() === departure.when.getFullYear()
+        && savedAt.getMonth() === departure.when.getMonth()
+        && savedAt.getDate() === departure.when.getDate(),
+      'saved date',
+    );
     assert(savedAt.getHours() === 16 && savedAt.getMinutes() === 36, 'saved local time');
     assert(box.gets === 1, 'successful save must refresh panel state once');
     assert(dom.writes.next > writesBefore, 'successful save must rebuild the next-item sections');

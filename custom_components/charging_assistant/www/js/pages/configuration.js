@@ -440,7 +440,7 @@ export function renderConfiguration(container, state, conn, hass, slug) {
   if (page === 'vehicle') return renderVehicle(container, conn);
   if (page === 'sensors') return renderSensors(container, state, conn, hass);
   if (page === 'price') return renderPrice(container, conn, hass);
-  if (page === 'targets') return renderTargets(container, conn);
+  if (page === 'targets') return renderTargets(container, conn, hass);
   if (page === 'display') return renderDisplay(container, conn);
   if (page === 'system') return renderSystem(container, state, conn);
   return renderLanding(container, state, conn);
@@ -473,7 +473,7 @@ const LANDING_CARDS = [
     hash: '#configuration/targets',
     icon: ICONS.targets,
     title: 'Charge Targets',
-    desc: 'Default departure target, minimum SoC floor and the car’s own charge limit.',
+    desc: 'Default departure target, minimum SoC floor, and the car’s charge limit — including an optional entity to set on the car.',
   },
   {
     hash: '#configuration/display',
@@ -784,7 +784,7 @@ function renderPrice(container, conn, hass) {
 // Charge Targets
 // ---------------------------------------------------------------------------
 
-function renderTargets(container, conn) {
+function renderTargets(container, conn, hass) {
   const { body } = configPageShell(container, {
     backLabel: 'CONFIGURATION',
     backHash: '#configuration',
@@ -799,6 +799,7 @@ function renderTargets(container, conn) {
       target_soc: config.target_soc,
       min_soc: config.min_soc,
       car_max_soc: config.car_max_soc,
+      charge_limit_entity: config.charge_limit_entity || '',
     };
 
     body.innerHTML = '';
@@ -819,13 +820,20 @@ function renderTargets(container, conn) {
       }),
       numberField(working, 'car_max_soc', 'Car charge limit', {
         step: 1, unit: '%', min: 0, max: 100,
-        hint: 'The charge limit set in your car/charger app. 100 if you always charge to full.',
+        hint: 'Hard ceiling for planning and for the value written to the car. 100 if the car may charge to full.',
       }),
+      entitySelectorField(container, hass, working, 'charge_limit_entity', 'Car charge limit entity',
+        ['number', 'input_number'],
+        {
+          hint: 'Optional. When the car is plugged in and this entity is available, Charging Assistant sets it to the active target (never above Car charge limit) so the car does not stop early. Leave empty to leave the car’s own limit unchanged.',
+          emptyText: 'Not set — the car’s charge limit is left unchanged.',
+        }),
     ));
     body.appendChild(card);
 
     wireApply(actions, conn, () => {
       const updates = numberUpdates(working, ['target_soc', 'min_soc', 'car_max_soc']);
+      updates.charge_limit_entity = working.charge_limit_entity || '';
       if (updates.min_soc != null) {
         const target = updates.target_soc != null ? updates.target_soc : Number(config.target_soc);
         if (!isNaN(target) && updates.min_soc > target) {
